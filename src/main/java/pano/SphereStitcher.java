@@ -164,12 +164,20 @@ class SphereStitcher {
     RenduSpherique.Resultat apercu(Calage calage, int largeurMax, Suivi suivi) throws IOException {
         int[][] tailles = calage.reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
         int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMax);
-        return rendu.dessiner(calage.reduites::get, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, suivi);
+        return rendu.dessiner(calage.reduites::get, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, false, suivi);
     }
 
-    /** @param source photos d'origine ; les piles sont fusionnées au passage */
     RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
                                      int largeurMax, Suivi suivi) throws IOException {
+        return dessiner(source, tailles, calage, largeurMax, false, suivi);
+    }
+
+    /**
+     * @param source photos d'origine ; les piles sont fusionnées au passage
+     * @param fin    résultat en 16 bits par couleur plutôt que 8
+     */
+    RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
+                                     int largeurMax, boolean fin, Suivi suivi) throws IOException {
         int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMax);
         int[][] utiles = tailles.clone();
         for (var pile : calage.piles) {           // fusionner plus fin que le panorama coûterait des gigaoctets pour rien
@@ -177,7 +185,7 @@ class SphereStitcher {
             double echelle = Math.min(1, 1.1 * largeur / (2 * Math.PI * pile.objectif().focale() * Math.max(t[0], t[1])));
             utiles[pile.reference()] = new int[]{(int) Math.round(t[0] * echelle), (int) Math.round(t[1] * echelle)};
         }
-        return rendu.dessiner(calage.source(source, utiles), utiles, calage.alignement, calage.exposition, calage.coutures, largeur, suivi);
+        return rendu.dessiner(calage.source(source, utiles), utiles, calage.alignement, calage.exposition, calage.coutures, largeur, fin, suivi);
     }
 
     /** Plus grande largeur raisonnable : la fusion demande environ 25 octets par pixel de panorama. */

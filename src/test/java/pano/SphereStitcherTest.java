@@ -343,6 +343,30 @@ class SphereStitcherTest {
         assertNotEquals(optiques.get(0), optiques.get(1));
     }
 
+    /** Mêmes photos en 8 et en 16 bits : même sphère, mais avec les nuances intermédiaires. */
+    @Test
+    void conserveLes16Bits() throws Exception {
+        photographier(FISHEYE);
+        List<Mat> fines = photos.stream().map(p -> {
+            Mat f = new Mat();
+            p.convertTo(f, CV_16U, 257, 0);
+            return f;
+        }).toList();
+        SphereStitcher assembleur = new SphereStitcher();
+        var calage = assembleur.caler(photos, false, MUET);
+        int[][] tailles = photos.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        try (var r8 = assembleur.dessiner(photos::get, tailles, calage, 1024, false, MUET);
+             var r16 = assembleur.dessiner(fines::get, tailles, calage, 1024, true, MUET)) {
+            assertEquals(CV_16UC3, r16.image().type());
+            Mat ramenee = ImageService.en8Bits(r16.image()), ecart = new Mat(), arrondie = new Mat();
+            absdiff(r8.image(), ramenee, ecart);
+            assertTrue(mean(ecart).get(0) < 0.5, "écart moyen " + mean(ecart).get(0));
+            ramenee.convertTo(arrondie, CV_16U, 257, 0);
+            absdiff(r16.image(), arrondie, ecart);
+            assertTrue(mean(ecart).get(0) > 20, "les 16 bits ne sont pas un simple 8 bits agrandi");
+        }
+    }
+
     /** Luminosité moyenne de {@code image} dans les zones foncées, puis claires, de {@code modele}. */
     private static double[] moyennes(Mat modele, Mat image) {
         Mat gris = new Mat(), valeurs = new Mat(), fonces = new Mat(), clairs = new Mat();

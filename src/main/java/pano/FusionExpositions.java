@@ -150,9 +150,11 @@ final class FusionExpositions {
         Mat resultat = new Mat();
         try (PointerScope memoire = new PointerScope()) {
             Mat reference = reduire(source.photo(pile.reference), largeur, hauteur);
-            List<Mat> vues = new ArrayList<>(List.of(reference));
+            int profondeur = reference.depth();
+            List<Mat> vues = new ArrayList<>(List.of(flottante(reference)));
             for (int k = 0; k < pile.autres.length; k++)
-                vues.add(recaler(reduire(source.photo(pile.autres[k]), largeur, hauteur), reference, pile.objectif, pile.rotations[k]));
+                vues.add(recaler(flottante(reduire(source.photo(pile.autres[k]), largeur, hauteur)), vues.getFirst(),
+                        pile.objectif, pile.rotations[k]));
             Mat fusion = new Mat();
             try (MergeMertens melange = createMergeMertens()) {
                 melange.process(new MatVector(vues.toArray(Mat[]::new)), fusion);
@@ -161,7 +163,7 @@ final class FusionExpositions {
                 vues.sort(Comparator.comparingDouble(FusionExpositions::clarte));
                 doser(fusion, vues.getFirst(), vues.getLast(), tons);
             }
-            fusion.convertTo(resultat, CV_8U, 255, 0);
+            fusion.convertTo(resultat, profondeur, profondeur == CV_16U ? 65535 : 255, 0);
         }
         return resultat;
     }
@@ -172,14 +174,14 @@ final class FusionExpositions {
         double[] dosages = new double[1025];
         for (int k = 0; k < dosages.length; k++) dosages[k] = tons.dosage(k / 1024.0);
         try (FloatIndexer f = fusion.createIndexer(); FloatIndexer g = gris.createIndexer();
-             UByteIndexer s = sombre.createIndexer(); UByteIndexer c = claire.createIndexer()) {
+             FloatIndexer s = sombre.createIndexer(); FloatIndexer c = claire.createIndexer()) {
             IntStream.range(0, fusion.rows()).parallel().forEach(y -> {
                 for (int x = 0; x < fusion.cols(); x++) {
                     double d = dosages[(int) (1024 * Math.clamp(g.get(y, x), 0f, 1f))], part = Math.abs(d);
                     if (part == 0) continue;
-                    UByteIndexer cible = d < 0 ? s : c;
+                    FloatIndexer cible = d < 0 ? s : c;
                     for (int b = 0; b < 3; b++)
-                        f.put(y, x, b, (float) ((1 - part) * f.get(y, x, b) + part * cible.get(y, x, b) / 255.0));
+                        f.put(y, x, b, (float) ((1 - part) * f.get(y, x, b) + part * Math.clamp(cible.get(y, x, b), 0f, 255f) / 255));
                 }
             });
         }
@@ -218,6 +220,13 @@ final class FusionExpositions {
         multiply(grandA, gris, resultat);
         add(resultat, grandB, resultat);
         return resultat;
+    }
+
+    /** Valeurs de 0 à 255 à virgule, pour mélanger sans perte des photos 8 et 16 bits. */
+    private static Mat flottante(Mat photo) {
+        Mat f = new Mat();
+        photo.convertTo(f, CV_32F, photo.depth() == CV_16U ? 255.0 / 65535 : 1, 0);
+        return f;
     }
 
     private static Mat reduire(Mat photo, int largeur, int hauteur) {

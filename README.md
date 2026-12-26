@@ -85,7 +85,25 @@ automatiquement, pour déterminer l'objectif. Les points sont perdus à la ferme
 Si une carte compatible OpenCL (NVIDIA, AMD, Intel) est détectée, elle accélère la comparaison
 des photos. Décochez la case pour tout calculer sur le processeur ; le résultat est équivalent.
 
-Formats lus : JPEG, PNG, TIFF, BMP, WebP, INSP. Le HEIC (iPhone) n'est pas pris en charge.
+## Formats de fichiers
+
+| Lecture | Précision |
+|---|---|
+| JPEG, BMP, WebP, INSP | 8 bits par couleur |
+| PNG | 8 ou 16 bits |
+| TIFF | 8, 12, 16 bits, ou 32 bits à virgule |
+| RAW : CR2, CR3, CRW, NEF, NRW, ARW, SR2, SRF, DNG, RAF, ORF, RW2, RWL, PEF, SRW, 3FR, ERF, KDC, MRW, IIQ | 16 bits |
+
+L'enregistrement se fait en JPEG, TIFF ou PNG. Si au moins une photo a plus de 8 bits, le TIFF et le
+PNG sont écrits en 16 bits, à choisir pour retoucher ensuite. Seul le JPEG porte les métadonnées 360°.
+
+Les RAW sont développés de façon neutre, avec la balance des blancs de l'appareil et les mêmes réglages
+pour toutes les photos. Le rendu diffère donc du JPEG de l'appareil. Si une vue existe en RAW et en
+JPEG de même nom, déposés ensemble, seul le RAW est utilisé.
+
+Non pris en charge : HEIC (iPhone), RAW des appareils sortis après 2023 environ (limite de la version
+de LibRaw disponible) et DNG compressés avec perte. Les profils de couleur des fichiers sont ignorés :
+exportez vos TIFF en sRVB. Les photos ignorées sont toujours signalées.
 
 ## Créer un exécutable Windows
 
@@ -120,4 +138,5 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `FusionExpositions`, `Tons` | Regroupement et fusion des expositions d'une même vue, dosage des tons |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
 | `CarteGraphique` | Détection et activation d'OpenCL |
+| `LecteurRaw` | Développement des RAW (LibRaw) |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |

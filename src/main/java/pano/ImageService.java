@@ -10,6 +10,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import org.bytedeco.javacpp.BytePointer;
+import org.bytedeco.javacpp.DoublePointer;
 import org.bytedeco.javacpp.IntPointer;
 import org.bytedeco.javacpp.indexer.UByteIndexer;
 import org.bytedeco.opencv.opencv_core.Mat;
@@ -18,20 +19,25 @@ import org.bytedeco.opencv.opencv_core.Size;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 
+import static org.bytedeco.opencv.global.opencv_core.*;
 import static org.bytedeco.opencv.global.opencv_imgcodecs.*;
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
 
 /** Lecture, écriture et conversion des images. */
 class ImageService {
 
-    static final List<String> EXTENSIONS = List.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp", "insp");
+    static final List<String> EXTENSIONS = Stream.concat(
+            Stream.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp", "insp"), LecteurRaw.EXTENSIONS.stream()).toList();
 
     private static final int[] BALISES_OPTIQUE = {ExifIFD0Directory.TAG_MODEL, ExifSubIFDDirectory.TAG_LENS_MODEL,
             ExifSubIFDDirectory.TAG_FOCAL_LENGTH, ExifSubIFDDirectory.TAG_35MM_FILM_EQUIV_FOCAL_LENGTH,
@@ -45,29 +51,50 @@ class ImageService {
         return point < 0 ? "" : nom.substring(point + 1).toLowerCase(Locale.ROOT);
     }
 
+    static boolean estRaw(Path fichier) {
+        return LecteurRaw.EXTENSIONS.contains(extension(fichier));
+    }
+
     /** Une photo, ou deux pour un fichier « double fisheye ». */
     List<Photo> importer(Path fichier) throws IOException {
-        try (Mat pleine = charger(fichier)) {
-            if (!estDoubleFisheye(pleine)) return List.of(preparer(fichier, Photo.Partie.ENTIERE, pleine));
+        boolean raw = estRaw(fichier);
+        try (Mat image = raw ? LecteurRaw.lire(fichier, true) : charger(fichier); Mat temoin = reduire8(image, COTE_APERCU)) {
+            int[] taille = raw ? LecteurRaw.taille(fichier) : new int[]{image.cols(), image.rows()};
+            if (!estDoubleFisheye(temoin)) return List.of(preparer(fichier, Photo.Partie.ENTIERE, image, taille));
             List<Photo> moities = new ArrayList<>();
             for (Photo.Partie partie : List.of(Photo.Partie.GAUCHE, Photo.Partie.DROITE))
-                try (Mat moitie = extraire(pleine, partie)) {
-                    moities.add(preparer(fichier, partie, moitie));
+                try (Mat moitie = extraire(image, partie)) {
+                    moities.add(preparer(fichier, partie, moitie, new int[]{taille[0] / 2, taille[1]}));
                 }
             return moities;
         }
     }
 
-    private Photo preparer(Path fichier, Photo.Partie partie, Mat pleine) {
-        Mat reduite = reduire(pleine, COTE_APERCU);
+    private Photo preparer(Path fichier, Photo.Partie partie, Mat image, int[] taille) {
+        Mat reduite = reduire8(image, COTE_APERCU);
         try (Mat vignette = reduire(reduite, COTE_VIGNETTE)) {
-            return new Photo(fichier, partie, reglage(fichier), reduite, versImage(vignette), pleine.cols(), pleine.rows());
+            return new Photo(fichier, partie, reglage(fichier), reduite, versImage(vignette),
+                    image.depth() != CV_8U, taille[0], taille[1]);
         }
+    }
+
+    private Mat reduire8(Mat image, int cote) {
+        try (Mat reduite = reduire(image, cote)) {
+            return en8Bits(reduite);
+        }
+    }
+
+    /** Copie en 8 bits par couleur. */
+    static Mat en8Bits(Mat image) {
+        Mat resultat = new Mat();
+        image.convertTo(resultat, CV_8U, image.depth() == CV_8U ? 1 : 255.0 / 65535, 0);
+        return resultat;
     }
 
     /** Ce qui distingue deux optiques : appareil, objectif, focale et zoom numérique. */
     private static String reglage(Path fichier) {
         try {
+            if (estRaw(fichier)) return LecteurRaw.reglage(fichier);
             Metadata lues = ImageMetadataReader.readMetadata(fichier.toFile());
             StringBuilder texte = new StringBuilder();
             for (Directory d : lues.getDirectories())
@@ -125,24 +152,51 @@ class ImageService {
         return coinsNoirs > 0.97 * coins && eclaires > 0.5 * points;
     }
 
-    /** Lit par octets, car imread peut échouer sur les chemins accentués sous Windows. */
+    /** Image en couleurs, 8 ou 16 bits selon le fichier. Lue par octets, car imread échoue sur certains chemins accentués. */
     Mat charger(Path fichier) throws IOException {
+        if (estRaw(fichier)) return LecteurRaw.lire(fichier, false);
         byte[] octets = Files.readAllBytes(fichier);
         if (octets.length == 0) throw new IOException("Fichier vide : " + fichier);
         try (Mat tampon = new Mat(octets)) {
-            Mat image = imdecode(tampon, IMREAD_COLOR);
+            Mat image = imdecode(tampon, IMREAD_COLOR | IMREAD_ANYDEPTH);
             if (image == null || image.empty()) throw new IOException("Image illisible : " + fichier);
+            if (image.depth() == CV_8U) return image;
+            double echelle = switch (image.depth()) {
+                case CV_16U -> extension(fichier).startsWith("tif") && maximum(image) <= 4095 ? 65535 / 4095.0 : 1;
+                case CV_32F, CV_64F -> 65535;     // nombres à virgule, de 0 à 1
+                default -> throw new IOException("Profondeur de couleur non prise en charge : " + fichier);
+            };
+            if (image.depth() != CV_16U || echelle != 1) image.convertTo(image, CV_16U, echelle, 0);
             return image;
         }
     }
 
+    /** Sert à reconnaître les valeurs 12 bits rangées telles quelles dans un fichier 16 bits. */
+    private static double maximum(Mat image) {
+        try (Mat plat = image.reshape(1); DoublePointer min = new DoublePointer(1); DoublePointer max = new DoublePointer(1)) {
+            minMaxLoc(plat, min, max, null, null, null);
+            return max.get();
+        }
+    }
+
+    /** Le TIFF et le PNG gardent les 16 bits ; le JPEG n'en a que 8. */
     void enregistrer(Mat image, Path fichier) throws IOException {
-        Files.write(fichier, encoder(image, fichier));
+        String format = extension(fichier);
+        if (format.startsWith("tif") || format.equals("png")) {
+            try (BytePointer tampon = new BytePointer(); IntPointer options = new IntPointer(0L)) {
+                if (!imencode("." + format, image, tampon, options)) throw new IOException("L'image n'a pas pu être encodée.");
+                try (FileChannel sortie = FileChannel.open(fichier, StandardOpenOption.CREATE,
+                        StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                    ByteBuffer octets = tampon.asByteBuffer();
+                    while (octets.hasRemaining()) sortie.write(octets);
+                }
+            }
+        } else Files.write(fichier, encoderJpeg(image));
     }
 
     /** JPEG reconnu comme photo 360° par les visionneuses (métadonnées « Photo Sphere » de Google). */
     void enregistrerSphere(Mat image, Path fichier) throws IOException {
-        byte[] jpeg = encoder(image, fichier);
+        byte[] jpeg = encoderJpeg(image);
         byte[] xmp = ("http://ns.adobe.com/xap/1.0/\0" + """
                 <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
                 <rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/"
@@ -161,14 +215,13 @@ class ImageService {
         Files.write(fichier, sortie.array());
     }
 
-    private byte[] encoder(Mat image, Path fichier) throws IOException {
-        boolean png = extension(fichier).equals("png");
-        if (!png && Math.max(image.cols(), image.rows()) > 65_500)
-            throw new IOException("Panorama trop grand pour le format JPEG : choisissez PNG.");
+    private byte[] encoderJpeg(Mat image) throws IOException {
+        if (Math.max(image.cols(), image.rows()) > 65_500)
+            throw new IOException("Panorama trop grand pour le format JPEG : choisissez PNG ou TIFF.");
 
-        try (BytePointer tampon = new BytePointer();
-             IntPointer options = png ? new IntPointer(0L) : new IntPointer(IMWRITE_JPEG_QUALITY, 95)) {
-            if (!imencode(png ? ".png" : ".jpg", image, tampon, options))
+        try (Mat image8 = en8Bits(image); BytePointer tampon = new BytePointer();
+             IntPointer options = new IntPointer(IMWRITE_JPEG_QUALITY, 95)) {
+            if (!imencode(".jpg", image8, tampon, options))
                 throw new IOException("L'image n'a pas pu être encodée.");
             byte[] octets = new byte[Math.toIntExact(tampon.limit())];
             tampon.get(octets);

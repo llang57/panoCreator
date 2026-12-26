@@ -5,6 +5,7 @@ import org.bytedeco.opencv.opencv_core.*;
 import org.bytedeco.opencv.opencv_stitching.MultiBandBlender;
 
 import java.io.IOException;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
@@ -23,6 +24,7 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
 class RenduSpherique {
 
     private static final int BANDES = 5;
+    private static final int PRECISION = 64;     // la fusion calcule sur 14 bits, assez pour ne rien perdre de visible
     private static final int DEBORD = 256;       // colonnes répétées de part et d'autre du raccord
     private static final int MARGE = 96;         // contexte nécessaire à la fusion autour de chaque zone
     private static final int TRANCHE = 128;
@@ -54,9 +56,12 @@ class RenduSpherique {
         return (int) Math.min(maximum, Math.max(512, 2 * Math.PI * focale)) / 64 * 64;
     }
 
-    /** @param tailles largeur et hauteur de chaque photo telle que fournie par la source */
+    /**
+     * @param tailles largeur et hauteur de chaque photo telle que fournie par la source
+     * @param fin     résultat en 16 bits par couleur plutôt que 8
+     */
     Resultat dessiner(Source source, int[][] tailles, AlignementSpherique.Resultat alignement,
-                      Exposition exposition, Coutures coutures, int largeur, Suivi suivi) throws IOException {
+                      Exposition exposition, Coutures coutures, int largeur, boolean fin, Suivi suivi) throws IOException {
         int hauteur = largeur / 2, n = tailles.length;
         Projection[] projections = new Projection[n];
         for (int i = 0; i < n; i++)
@@ -94,7 +99,8 @@ class RenduSpherique {
             suivi.etape("Fusion…", 0.87);
             Mat fusionnee = new Mat(), masque = new Mat();
             fusion.blend(fusionnee, masque);
-            new Mat(fusionnee, new Rect(DEBORD, 0, largeur, hauteur)).convertTo(resultat, CV_8U);
+            new Mat(fusionnee, new Rect(DEBORD, 0, largeur, hauteur))
+                    .convertTo(resultat, fin ? CV_16U : CV_8U, (fin ? 65535.0 / 255 : 1) / PRECISION, 0);
         }
         return new Resultat(resultat, presence, couverture);
     }
@@ -211,6 +217,8 @@ class RenduSpherique {
         ByteBuffer valides = masque.createBuffer(), attribution = zones.createBuffer();
         float[] gain = new float[3];
         for (int c = 0; c < 3; c++) gain[c] = (float) Math.exp(exposition.gains()[indice][c]);
+        boolean profonde = photo.depth() == CV_16U;
+        float echelle = PRECISION * (profonde ? 255f / 65535 : 1);
         double v1 = exposition.vignettage(indice)[0], v2 = exposition.vignettage(indice)[1];
 
         int tranches = (h + TRANCHE - 1) / TRANCHE;
@@ -238,15 +246,19 @@ class RenduSpherique {
                     valides.put((debut + y) * l, m);
                 }
                 remap(photo, brute, mx, my, INTER_CUBIC, BORDER_REPLICATE, Scalar.BLACK);
-                byte[] source = new byte[3 * l];
-                short[] sortie = new short[3 * l];
-                ByteBuffer lu = brute.createBuffer();
+                byte[] octets = new byte[3 * l];
+                short[] mots = new short[3 * l], sortie = new short[3 * l];
+                Buffer lu = brute.createBuffer();
                 for (int y = 0; y < lignes; y++) {
-                    lu.get(y * 3 * l, source);
+                    if (profonde) ((ShortBuffer) lu).get(y * 3 * l, mots);
+                    else ((ByteBuffer) lu).get(y * 3 * l, octets);
                     for (int x = 0; x < l; x++) {
                         float k = correction[y * l + x];
-                        for (int c = 0; c < 3; c++)
-                            sortie[3 * x + c] = k < 0 ? 0 : (short) Math.min(255, (source[3 * x + c] & 0xFF) * k * gain[c] + 0.5f);
+                        for (int c = 0; c < 3; c++) {
+                            int valeur = profonde ? mots[3 * x + c] & 0xFFFF : octets[3 * x + c] & 0xFF;
+                            sortie[3 * x + c] = k < 0 ? 0
+                                    : (short) Math.min(255 * PRECISION, valeur * echelle * k * gain[c] + 0.5f);
+                        }
                     }
                     prolonger(sortie, correction, y * l, l);
                     pixels.put((debut + y) * 3 * l, sortie);

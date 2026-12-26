@@ -33,7 +33,7 @@ class MainController {
 
     private static final int LARGEUR_APERCU = 4096;
 
-    private record Import(List<Photo> photos, List<String> refusees) {
+    private record Import(List<Photo> photos, List<String> refusees, int doublons) {
     }
 
     private record Apercu(Image image, Set<Integer> utilisees, Sphere sphere, String message) {
@@ -148,15 +148,16 @@ class MainController {
         if (choix != null) importer(choix.stream().map(File::toPath).toList());
     }
 
-    void importer(List<Path> fichiers) {
-        if (fichiers.isEmpty()) return;
-        dernierDossier = fichiers.getFirst().toAbsolutePath().getParent().toFile();
+    void importer(List<Path> deposes) {
+        if (deposes.isEmpty()) return;
+        dernierDossier = deposes.getFirst().toAbsolutePath().getParent().toFile();
 
         Task<Import> tache = new Task<>() {
             @Override
             protected Import call() {
                 List<Photo> lues = new ArrayList<>();
                 List<String> refusees = new ArrayList<>();
+                List<Path> fichiers = sansDoublonsRaw(deposes);
                 for (int i = 0; i < fichiers.size(); i++) {
                     Path fichier = fichiers.get(i);
                     updateMessage("Lecture de " + fichier.getFileName() + "…");
@@ -169,7 +170,7 @@ class MainController {
                         refusees.add(fichier.getFileName().toString());
                     }
                 }
-                return new Import(lues, refusees);
+                return new Import(lues, refusees, deposes.size() - fichiers.size());
             }
         };
         tache.setOnSucceeded(e -> {
@@ -177,6 +178,10 @@ class MainController {
             for (Photo photo : tache.getValue().photos())
                 if (photos.stream().noneMatch(p -> p.id().equals(photo.id()))) photos.add(photo);
             photosModifiees(tache.getValue().refusees());
+            if (tache.getValue().doublons() > 0) {
+                avertissementImport += " " + tache.getValue().doublons() + " JPEG ignoré(s) : le RAW de même nom est utilisé.";
+                if (photos.size() < 2) vue.afficherStatut("Ajoutez encore au moins une photo." + avertissementImport, false);
+            }
         });
         tache.setOnFailed(e -> {
             importsEnCours--;
@@ -184,6 +189,18 @@ class MainController {
         });
         importsEnCours++;
         lancer(tache);
+    }
+
+    /** Beaucoup d'appareils enregistrent chaque vue en RAW et en JPEG : la compter deux fois fausserait l'assemblage. */
+    static List<Path> sansDoublonsRaw(List<Path> fichiers) {
+        Set<String> raws = fichiers.stream().filter(ImageService::estRaw).map(MainController::sansExtension).collect(Collectors.toSet());
+        return fichiers.stream().filter(f -> !List.of("jpg", "jpeg").contains(ImageService.extension(f))
+                || !raws.contains(sansExtension(f))).toList();
+    }
+
+    private static String sansExtension(Path fichier) {
+        String chemin = fichier.toAbsolutePath().toString().toLowerCase(java.util.Locale.ROOT);
+        return chemin.substring(0, chemin.lastIndexOf('.'));
     }
 
     private void photosModifiees() {
@@ -347,7 +364,9 @@ class MainController {
             var piles = FusionExpositions.detecter(reduites, alignement);
             int vues = alignement.utilisees().size() - piles.stream().mapToInt(p -> p.autres().length).sum();
             boolean toutes = alignement.utilisees().size() == selection.size();
-            boolean special = !piles.isEmpty() || toutes && alignement.optiques().size() > 1 || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
+            boolean special = !piles.isEmpty() || toutes && alignement.optiques().size() > 1
+                    || toutes && selection.stream().anyMatch(Photo::fine)      // le Stitcher ne connaît que les 8 bits
+                    || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
             if (!special || vues < 2) return null;
             calage = SphereStitcher.recentrer(spherique.completer(reduites, alignement, (m, f) -> suivi.etape(m, 0.8 * f)));
         } catch (StitchException e) {
@@ -438,19 +457,20 @@ class MainController {
         dialogue.setTitle("Enregistrer le panorama");
         dialogue.setInitialDirectory(dossierInitial());
         dialogue.setInitialFileName(photo360() ? "sphere.jpg" : "panorama.jpg");
-        dialogue.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("Image JPEG", "*.jpg", "*.jpeg"));
+        boolean fine = sphere != null && photos.stream().anyMatch(Photo::fine);
+        String profondeur = fine ? "16 bits, " : "";
+        FileChooser.ExtensionFilter jpeg = new FileChooser.ExtensionFilter("Image JPEG", "*.jpg", "*.jpeg"),
+                tiff = new FileChooser.ExtensionFilter("Image TIFF (" + profondeur + "pour la retouche)", "*.tif", "*.tiff"),
+                png = new FileChooser.ExtensionFilter("Image PNG (" + profondeur + "sans perte)", "*.png");
         // Les visionneuses 360° ne reconnaissent les sphères qu'en JPEG.
-        if (!photo360()) dialogue.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Image PNG (sans perte)", "*.png"));
+        dialogue.getExtensionFilters().addAll(jpeg, tiff, png);
         File choix = dialogue.showSaveDialog(vue.getScene().getWindow());
         if (choix == null) return;
 
         Path destination = choix.toPath();
-        if (!(photo360() ? List.of("jpg", "jpeg") : List.of("jpg", "jpeg", "png")).contains(ImageService.extension(destination))) {
-            boolean png = dialogue.getSelectedExtensionFilter() != null
-                    && dialogue.getSelectedExtensionFilter().getExtensions().contains("*.png");
-            destination = destination.resolveSibling(destination.getFileName() + (png ? ".png" : ".jpg"));
+        if (!List.of("jpg", "jpeg", "tif", "tiff", "png").contains(ImageService.extension(destination))) {
+            FileChooser.ExtensionFilter choisi = dialogue.getSelectedExtensionFilter();
+            destination = destination.resolveSibling(destination.getFileName() + (choisi == png ? ".png" : choisi == tiff ? ".tif" : ".jpg"));
             // Windows n'a demandé confirmation que pour le nom sans extension.
             if (Files.exists(destination)) {
                 vue.afficherStatut("Le fichier " + destination.getFileName()
@@ -481,7 +501,9 @@ class MainController {
                     for (Photo photo : selection) {
                         updateMessage("Lecture de " + photo.nom() + "…");
                         updateProgress(pleines.size(), selection.size() + 1);
-                        pleines.add(images.charger(photo));
+                        try (Mat pleine = images.charger(photo)) {
+                            pleines.add(ImageService.en8Bits(pleine));
+                        }
                     }
                     updateMessage("Assemblage en pleine résolution…");
                     updateProgress(-1, 1);
@@ -515,18 +537,23 @@ class MainController {
     private String exporterSphere(Sphere calee, Path destination, Suivi suivi) throws IOException {
         int[][] tailles = calee.photos.stream().map(p -> new int[]{p.largeur(), p.hauteur()}).toArray(int[][]::new);
         RenduSpherique.Source source = i -> images.charger(calee.photos.get(i));
-        var rendu = spherique.dessiner(source, tailles, calee.calage, SphereStitcher.largeurMaxExport(), suivi);
+        boolean jpeg = List.of("jpg", "jpeg").contains(ImageService.extension(destination));
+        boolean fin = !jpeg && calee.photos.stream().anyMatch(Photo::fine);
+        String profondeur = fin ? ", 16 bits par couleur)." : ").";
+        var rendu = spherique.dessiner(source, tailles, calee.calage, SphereStitcher.largeurMaxExport(), fin, suivi);
         try (rendu) {
             suivi.etape("Enregistrement…", 0.95);
             if (calee.simple) {
                 try (Mat image = SphereStitcher.decouper(rendu, calee.recadrer)) {
                     images.enregistrer(image, destination);
-                    return "Panorama enregistré : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels).";
+                    return "Panorama enregistré : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels" + profondeur;
                 }
             }
             Mat image = rendu.image();
-            images.enregistrerSphere(image, destination);
-            return "Photo sphérique enregistrée : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels).";
+            if (jpeg) images.enregistrerSphere(image, destination);
+            else images.enregistrer(image, destination);
+            return "Photo sphérique enregistrée : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels" + profondeur
+                    + (jpeg ? "" : " Pour une visionneuse 360°, enregistrez aussi en JPEG.");
         }
     }
 
