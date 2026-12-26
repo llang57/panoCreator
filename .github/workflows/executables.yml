@@ -118,7 +118,7 @@ jobs:
             Windows)
               (cd target/dist && 7z a -tzip "../../sortie/$base-windows-portable.zip" PanoCreator > /dev/null)
               jpackage --type exe --name PanoCreator --app-version "$VERSION" --app-image target/dist/PanoCreator \
-                --vendor PanoCreator --win-per-user-install --win-menu --win-shortcut --win-dir-chooser \
+                --vendor PanoCreator --win-per-user-install --win-menu --win-menu-group PanoCreator --win-shortcut --win-dir-chooser \
                 --win-upgrade-uuid 5f0b6c0e-3d0c-4d0f-9a55-7c1f3f2b8e41 --dest installateur
               mv installateur/*.exe "sortie/$base-windows-installateur.exe" ;;
             Linux)
