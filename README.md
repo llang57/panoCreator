@@ -48,6 +48,13 @@ Si le panorama est penché ou couché, parce que le capteur est monté tourné d
 « Points de contrôle… » et utilisez « Panorama entier » en bas de la fenêtre, avec 90° ou -90°
 d'inclinaison le plus souvent.
 
+### Expositions multiples (HDR)
+
+Si une même vue existe en plusieurs expositions (bracketing), déposez toutes les photos : elles sont
+regroupées et fusionnées automatiquement, dans les deux modes. L'exposition médiane sert de
+référence ; les photos claires apportent le détail des ombres, les sombres celui des fenêtres et du ciel.
+Le résultat est une image ordinaire, directement affichable, et non un fichier HDR.
+
 ### Photos non placées : points de contrôle
 
 Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée automatiquement.
@@ -84,7 +91,9 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
   même endroit sans eux. Un appareil déplacé entre deux photos peut laisser des décalages visibles.
 - Les deux objectifs d'une caméra 360° sont séparés de quelques centimètres : un objet à moins d'un
   mètre environ, placé sur le raccord, peut rester dédoublé ou coupé.
-- Un seul objectif par sphère, et pas de fusion HDR.
+- Expositions multiples : un objet qui bouge entre deux expositions peut laisser une trace fantôme.
+  Une photo presque entièrement blanche ou noire peut être écartée, ce qui est signalé.
+- Un seul objectif par sphère.
 
 ## Code
 
@@ -98,6 +107,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |
 | `Exposition` | Gains par photo et vignettage |
 | `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
+| `FusionExpositions` | Regroupement et fusion des expositions d'une même vue |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
 | `CarteGraphique` | Détection et activation d'OpenCL |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |

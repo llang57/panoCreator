@@ -9,6 +9,7 @@ import org.bytedeco.opencv.opencv_features2d.SIFT;
 import java.util.*;
 import java.util.Arrays;
 import java.util.concurrent.CancellationException;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.bytedeco.opencv.global.opencv_core.*;
@@ -34,6 +35,10 @@ class AlignementSpherique {
             return objectifs[groupes[i]];
         }
 
+        Resultat avec(double[][] nouvelles) {
+            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts);
+        }
+
         /** Objectifs des photos placées. */
         List<Objectif> optiques() {
             return utilisees().stream().map(i -> groupes[i]).distinct().map(g -> objectifs[g]).toList();
@@ -55,14 +60,18 @@ class AlignementSpherique {
         private final int[] groupes;
         private final Objectif[] gabarits;        // disque image de chaque groupe, optique encore inconnue
         private final List<Paire> paires;
+        private final List<Paire> repetitions;    // autres expositions d'une vue, reliées à la principale
 
-        private Detection(int[] groupes, Objectif[] gabarits, List<Paire> paires) {
+        private Detection(int[] groupes, Objectif[] gabarits, List<Paire> paires, List<Paire> repetitions) {
             this.groupes = groupes;
             this.gabarits = gabarits;
             this.paires = paires;
+            this.repetitions = repetitions;
         }
     }
 
+    /** Déplacement médian, sur la photo, en dessous duquel deux photos montrent la même vue. */
+    private static final double IMMOBILE = 0.06;
     static final double ERREUR_SUSPECTE = 0.01;
     private static final double POIDS_MANUEL = 5;      // un clic vaut plusieurs points automatiques
     private static final int POINTS_MAX = 3000;
@@ -98,7 +107,7 @@ class AlignementSpherique {
             gabarits[g] = mesurerDisque(IntStream.range(0, groupes.length).filter(i -> groupes[i] == groupe)
                     .mapToObj(photos::get).toList());
         }
-        return new Detection(groupes, gabarits, apparier(photos, groupes, gabarits, suivi));
+        return apparier(photos, groupes, gabarits, suivi);
     }
 
     Resultat aligner(Detection detection, List<Manuel> manuels, Suivi suivi) throws StitchException {
@@ -121,6 +130,11 @@ class AlignementSpherique {
             Ajustement b = placer(fins, manuels, a.objectifs.clone(), groupes, suivi);
             if (b.nombre() >= a.nombre()) a = b;
         }
+        for (Lien l : valider(detection.repetitions, a.objectifs, groupes, SEUIL_FIN)) {
+            if (a.rotations[l.i] == null) continue;
+            if (a.rotations[l.j] == null) a.rotations[l.j] = Rotation.produit(a.rotations[l.i], l.relative);
+            a.liens.add(l);
+        }
         a.optimiser(60, 0.0006, Ajustement.TOUT);
         double erreur = a.erreurMediane();
         Ajustement fin = a;
@@ -137,7 +151,7 @@ class AlignementSpherique {
 
     // ---- Points communs ----
 
-    private List<Paire> apparier(List<Mat> photos, int[] groupes, Objectif[] gabarits, Suivi suivi) {
+    private Detection apparier(List<Mat> photos, int[] groupes, Objectif[] gabarits, Suivi suivi) {
         int n = photos.size();
         double[][][] points = new double[n][][];
         try (PointerScope memoire = new PointerScope()) {
@@ -165,26 +179,34 @@ class AlignementSpherique {
                 }
                 descripteurs[i] = d;
             }
+            // Une seule exposition par vue sert à relier les vues entre elles.
+            List<Paire> repetitions = comparer(FusionExpositions.pressentir(photos, groupes), points, descripteurs, suivi);
+            repetitions.removeIf(p -> p.couples.length < COUPLES_MIN || deplacement(p) > IMMOBILE);
+            Set<Integer> secondaires = repetitions.stream().map(Paire::j).collect(Collectors.toSet());
+
             List<int[]> combinaisons = new ArrayList<>();
             for (int i = 0; i < n; i++)
                 for (int j = i + 1; j < n; j++)
-                    if (points[i].length > 1 && points[j].length > 1) combinaisons.add(new int[]{i, j});
-
-            List<Paire> paires = null;
-            if (carteGraphique) {
-                try {
-                    paires = comparerSurCarte(combinaisons, points, descripteurs, suivi);
-                } catch (RuntimeException e) {
-                    if (e instanceof CancellationException) throw e;
-                    System.err.println("Carte graphique inutilisable, calcul sur le processeur : " + e.getMessage());
-                }
-            }
-            if (paires == null) paires = comparerSurProcesseur(combinaisons, points, descripteurs, suivi);
+                    if (!secondaires.contains(i) && !secondaires.contains(j)) combinaisons.add(new int[]{i, j});
+            List<Paire> paires = comparer(combinaisons, points, descripteurs, suivi);
             paires.removeIf(p -> p.couples.length < COUPLES_MIN);
             paires.sort(Comparator.comparingInt((Paire p) -> -p.couples.length)
                     .thenComparingInt(Paire::i).thenComparingInt(Paire::j));   // résultat reproductible
-            return paires;
+            return new Detection(groupes, gabarits, paires, repetitions);
         }
+    }
+
+    private List<Paire> comparer(List<int[]> toutes, double[][][] points, Mat[] descripteurs, Suivi suivi) {
+        List<int[]> combinaisons = toutes.stream().filter(c -> points[c[0]].length > 1 && points[c[1]].length > 1).toList();
+        if (carteGraphique && !combinaisons.isEmpty()) {
+            try {
+                return comparerSurCarte(combinaisons, points, descripteurs, suivi);
+            } catch (RuntimeException e) {
+                if (e instanceof CancellationException) throw e;
+                System.err.println("Carte graphique inutilisable, calcul sur le processeur : " + e.getMessage());
+            }
+        }
+        return comparerSurProcesseur(combinaisons, points, descripteurs, suivi);
     }
 
     private static List<Paire> comparerSurProcesseur(List<int[]> combinaisons, double[][][] points,
@@ -249,7 +271,11 @@ class AlignementSpherique {
      * tous les groupes sont supposés avoir la même optique, à un ajustement près.
      */
     private static Objectif[] chercherObjectifs(List<Paire> paires, int[] groupes, Objectif[] gabarits) {
+        // Deux photos prises dans la même direction se superposent quel que soit l'objectif.
+        List<Paire> parlantes = paires.stream().filter(p -> deplacement(p) > IMMOBILE).toList();
+        if (!parlantes.isEmpty()) paires = parlantes;
         Objectif[] trouves = new Objectif[gabarits.length];
+        List<Paire> retenues = paires;
         int premier = groupeSuivant(paires, groupes, trouves);
         if (premier < 0) {
             Objectif commun = balayer(paires, groupes, gabarits, trouves, -1);
@@ -258,13 +284,19 @@ class AlignementSpherique {
         }
         for (int g = premier; g >= 0; g = groupeSuivant(paires, groupes, trouves)) {
             int groupe = g;
-            List<Paire> utiles = paires.stream().filter(p -> exploitable(p, groupe, groupes, trouves)).toList();
+            List<Paire> utiles = retenues.stream().filter(p -> exploitable(p, groupe, groupes, trouves)).toList();
             Objectif o = balayer(utiles, groupes, gabarits, trouves, g);
             trouves[g] = gabarits[g].essayer(o.type(), o.focale());
         }
         for (int g = 0; g < trouves.length; g++)          // photos isolées : même optique, faute de mieux
             if (trouves[g] == null) trouves[g] = gabarits[g].essayer(trouves[premier].type(), trouves[premier].focale());
         return trouves;
+    }
+
+    /** Déplacement médian des points communs entre les deux photos. */
+    private static double deplacement(Paire p) {
+        double[] d = Arrays.stream(p.couples).mapToDouble(c -> Math.hypot(c[0] - c[2], c[1] - c[3])).sorted().toArray();
+        return d[d.length / 2];
     }
 
     /** Vrai si la paire renseigne sur le groupe : l'autre photo est du même groupe ou d'un groupe connu. */
@@ -346,12 +378,14 @@ class AlignementSpherique {
         double cote = Math.max(l, h), cx = milieu(colonnes, h), cy = milieu(lignes, l), pas = 0.002;
         double coin = Math.hypot(l, h) / 2 / cote;
         for (double r = coin - 0.01; r > 0.15; r -= pas) {
-            int allumes = 0;
+            int allumes = 0, dedans = 0;
             for (int k = 0; k < 360; k++) {
                 int x = (int) (cx + r * cote * Math.cos(Math.toRadians(k))), y = (int) (cy + r * cote * Math.sin(Math.toRadians(k)));
-                if (x >= 0 && y >= 0 && x < l && y < h && eclaire[y][x]) allumes++;
+                if (x < 0 || y < 0 || x >= l || y >= h) continue;
+                dedans++;
+                if (eclaire[y][x]) allumes++;
             }
-            if (allumes > 20) return r > coin - 0.03 ? sansDisque : new Objectif(Objectif.Type.EQUIDISTANT, 1, 0, 0,
+            if (allumes > Math.max(2, 0.06 * dedans)) return r > coin - 0.03 ? sansDisque : new Objectif(Objectif.Type.EQUIDISTANT, 1, 0, 0,
                     r - 2 * pas, (cx - l / 2.0) / cote, (cy - h / 2.0) / cote);
         }
         return sansDisque;

@@ -249,4 +249,34 @@ class SphereStitcherTest {
             assertTrue(rendu.couverture() > 0.995);
         }
     }
+
+    /** Chaque vue existe en trois expositions : elles doivent être regroupées puis fusionnées. */
+    @Test
+    void fusionneLesExpositions() throws Exception {
+        photographier(FISHEYE);
+        List<Mat> toutes = new ArrayList<>();
+        for (Mat photo : photos)
+            for (double gain : new double[]{0.4, 1, 2.2}) {
+                Mat exposee = new Mat();
+                photo.convertTo(exposee, CV_8U, gain, 0);
+                toutes.add(exposee);
+            }
+        SphereStitcher assembleur = new SphereStitcher();
+        var calage = assembleur.caler(toutes, false, MUET);
+
+        assertEquals(photos.size(), calage.piles().size());
+        for (var pile : calage.piles()) {
+            assertEquals(1, pile.reference() % 3, "l'exposition moyenne sert de référence");
+            assertEquals(2, pile.autres().length);
+            for (int autre : pile.autres()) assertEquals(pile.reference() / 3, autre / 3);
+        }
+        assertEquals(toutes.size(), calage.utilisees().size());
+        assertEquals(photos.size(), calage.alignement().utilisees().size());
+        assertEquals(FISHEYE.angleDeVue(), calage.alignement().objectif(0).angleDeVue(), 1);
+        try (var rendu = assembleur.apercu(calage, 1024, MUET)) {
+            assertTrue(rendu.couverture() > 0.97);
+        }
+        // Sans variation d'exposition, rien n'est fusionné.
+        assertTrue(assembleur.caler(photos, false, MUET).piles().isEmpty());
+    }
 }

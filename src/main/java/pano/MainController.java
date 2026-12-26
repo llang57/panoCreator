@@ -267,14 +267,14 @@ class MainController {
         Map<Integer, Position> parIndice = new HashMap<>();
         placements.forEach((fichier, position) -> parIndice.put(indices.get(fichier), position));
         var calage = spherique.caler(reduites, groupes(selection), manuels, parIndice, orientation, carte, (m, f) -> suivi.etape(m, 0.8 * f));
-        var rendu = spherique.dessiner(reduites::get, tailles(reduites), calage, LARGEUR_APERCU,
+        var rendu = spherique.apercu(calage, LARGEUR_APERCU,
                 (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
         try (rendu) {
             Mat image = rendu.image();
-            String message = rendu.couverture() > 0.999 ? "Sphère complète, prête à être enregistrée."
-                    : "Sphère couverte à " + (int) (rendu.couverture() * 100) + " % : les zones noires n'ont pas été photographiées ou pas raccordées.";
+            String message = rendu.couverture() > 0.9999 ? "Sphère complète, prête à être enregistrée."
+                    : "Sphère couverte à " + Math.floor(rendu.couverture() * 1000) / 10 + " % : les zones noires n'ont pas été photographiées ou pas raccordées.";
             message += " " + optiques(calage);
-            return new Apercu(images.versImage(image), calage.alignement().utilisees(), new Sphere(selection, calage, choisis, false, false), message);
+            return new Apercu(images.versImage(image), calage.utilisees(), new Sphere(selection, calage, choisis, false, false), message);
         }
     }
 
@@ -285,14 +285,17 @@ class MainController {
         SphereStitcher.Calage calage;
         try {
             var alignement = spherique.aligner(reduites, groupes(selection), List.of(), carte, (m, f) -> suivi.etape(m, 0.8 * f));
-            if (alignement.optiques().stream().allMatch(o -> o.type() == Objectif.Type.RECTILIGNE)) return null;
+            var piles = FusionExpositions.detecter(reduites, alignement);
+            int vues = alignement.utilisees().size() - piles.stream().mapToInt(p -> p.autres().length).sum();
+            boolean special = !piles.isEmpty() || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
+            if (!special || vues < 2) return null;
             calage = SphereStitcher.recentrer(spherique.completer(reduites, alignement, (m, f) -> suivi.etape(m, 0.8 * f)));
         } catch (StitchException e) {
             return null;                              // le Stitcher donnera sa propre explication
         }
-        try (var rendu = spherique.dessiner(reduites::get, tailles(reduites), calage, LARGEUR_APERCU,
+        try (var rendu = spherique.apercu(calage, LARGEUR_APERCU,
                 (m, f) -> suivi.etape(m, 0.8 + 0.2 * f)); Mat image = SphereStitcher.decouper(rendu, recadrer)) {
-            return new Apercu(images.versImage(image), calage.alignement().utilisees(),
+            return new Apercu(images.versImage(image), calage.utilisees(),
                     new Sphere(selection, calage, List.of(), true, recadrer),
                     "Le panorama est prêt à être enregistré. " + optiques(calage));
         }
@@ -301,17 +304,14 @@ class MainController {
     private static String optiques(SphereStitcher.Calage calage) {
         List<String> noms = calage.alignement().optiques().stream()
                 .map(o -> "%s, %.0f°".formatted(o.type().libelle, o.angleDeVue())).distinct().toList();
-        return (noms.size() == 1 ? "Optique détectée : " : "Optiques détectées : ") + String.join(" ; ", noms) + ".";
+        return (noms.size() == 1 ? "Optique détectée : " : "Optiques détectées : ") + String.join(" ; ", noms) + "."
+                + (calage.piles().isEmpty() ? "" : " Expositions fusionnées pour " + calage.piles().size() + " vue(s).");
     }
 
     /** Numérote les objectifs : même numéro pour les photos de même signature. */
     private static int[] groupes(List<Photo> photos) {
         List<String> signatures = photos.stream().map(Photo::optique).distinct().toList();
         return photos.stream().mapToInt(p -> signatures.indexOf(p.optique())).toArray();
-    }
-
-    private static int[][] tailles(List<Mat> images) {
-        return images.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
     }
 
     /** Vrai si l'aperçu est une photo 360°, à enregistrer avec ses métadonnées. */
@@ -339,7 +339,7 @@ class MainController {
                 fenetrePoints.appliquer.setDisable(true);
                 actualiserApercu();
             });
-        Set<String> placees = sphere == null ? Set.of() : sphere.calage.alignement().utilisees().stream()
+        Set<String> placees = sphere == null ? Set.of() : sphere.calage.utilisees().stream()
                 .map(i -> sphere.photos.get(i).id()).collect(Collectors.toSet());
         fenetrePoints.actualiser(photos, placees, ecarts());
         fenetrePoints.show();

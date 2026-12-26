@@ -4,17 +4,44 @@ import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static org.bytedeco.opencv.global.opencv_imgproc.boundingRect;
 
 /** Assemble une photo sphérique 360° × 180° : calage sur les photos réduites, rendu à la taille voulue. */
 class SphereStitcher {
 
-    /** Calage indépendant de la résolution : celui de l'aperçu resservira à l'export. */
-    record Calage(AlignementSpherique.Resultat alignement, Exposition exposition, Coutures coutures) {
+    /**
+     * Calage indépendant de la résolution : celui de l'aperçu resservira à l'export.
+     *
+     * @param alignement orientation des photos à dessiner ; une pile n'y figure que par sa référence
+     * @param piles      expositions différentes d'une même vue, à fusionner avant l'assemblage
+     * @param reduites   photos réduites, piles fusionnées
+     */
+    record Calage(AlignementSpherique.Resultat alignement, Exposition exposition, Coutures coutures,
+                  List<FusionExpositions.Pile> piles, List<Mat> reduites) {
+
+        /** Indices de toutes les photos qui contribuent au panorama. */
+        Set<Integer> utilisees() {
+            Set<Integer> toutes = new TreeSet<>(alignement.utilisees());
+            for (var pile : piles) for (int i : pile.autres()) toutes.add(i);
+            return toutes;
+        }
+
+        /** Remplace la référence de chaque pile par la photo fusionnée, aux dimensions {@code tailles}. */
+        RenduSpherique.Source source(RenduSpherique.Source originales, int[][] tailles) {
+            return i -> {
+                for (var pile : piles)
+                    if (pile.reference() == i) return FusionExpositions.fusionner(originales, pile, tailles[i][0], tailles[i][1]);
+                return originales.photo(i);
+            };
+        }
     }
 
     private record Memoire(List<Mat> photos, AlignementSpherique.Detection detection) {
@@ -49,7 +76,8 @@ class SphereStitcher {
 
     /** Première partie du calage : orientation des photos et objectif. */
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes,
-                                         List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi) throws StitchException {
+                                         List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi)
+            throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
             throw new StitchException("Trop de photos : " + RenduSpherique.PHOTOS_MAX + " au maximum.");
         var aligneur = new AlignementSpherique(carteGraphique);
@@ -60,10 +88,24 @@ class SphereStitcher {
 
     /** Seconde partie : luminosité et raccords. */
     Calage completer(List<Mat> reduites, AlignementSpherique.Resultat alignement, Suivi suivi) {
+        List<FusionExpositions.Pile> piles = FusionExpositions.detecter(reduites, alignement);
+        List<Mat> vues = new ArrayList<>(reduites);
+        double[][] rotations = alignement.rotations().clone();
+        for (var pile : piles) {
+            suivi.etape("Fusion des expositions…", 0.93);
+            try {
+                vues.set(pile.reference(), FusionExpositions.fusionner(reduites::get, pile,
+                        reduites.get(pile.reference()).cols(), reduites.get(pile.reference()).rows()));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);        // impossible : les photos réduites sont en mémoire
+            }
+            for (int i : pile.autres()) rotations[i] = null;
+        }
+        var retenues = alignement.avec(rotations);
         suivi.etape("Harmonisation de la luminosité…", 0.95);
-        Exposition exposition = Exposition.estimer(reduites, alignement);
-        return new Calage(alignement, exposition,
-                Coutures.calculer(reduites, alignement, exposition, (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)));
+        Exposition exposition = Exposition.estimer(vues, retenues);
+        return new Calage(retenues, exposition,
+                Coutures.calculer(vues, retenues, exposition, (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)), piles, vues);
     }
 
     /** Fait pivoter un panorama partiel pour que la zone vide tombe derrière, au raccord ±180°. */
@@ -90,9 +132,8 @@ class SphereStitcher {
         double[][] rotations = calage.alignement.rotations().clone();
         for (int i = 0; i < rotations.length; i++)
             if (rotations[i] != null) rotations[i] = Rotation.produit(pivot, rotations[i]);
-        var a = calage.alignement;
-        return new Calage(new AlignementSpherique.Resultat(a.objectifs(), a.groupes(), rotations, a.erreur(), a.ecarts()),
-                calage.exposition, new Coutures(l, h, zones));
+        return new Calage(calage.alignement.avec(rotations), calage.exposition, new Coutures(l, h, zones),
+                calage.piles, calage.reduites);
     }
 
     /** Partie utile d'un panorama partiel : sans aucun bord noir, ou simplement là où il y a une image. */
@@ -101,10 +142,24 @@ class SphereStitcher {
         return cadre.width() > 0 && cadre.height() > 0 ? new Mat(rendu.image(), cadre).clone() : rendu.image().clone();
     }
 
+    /** Aperçu, à partir des photos réduites. */
+    RenduSpherique.Resultat apercu(Calage calage, int largeurMax, Suivi suivi) throws IOException {
+        int[][] tailles = calage.reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
+        int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMax);
+        return rendu.dessiner(calage.reduites::get, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, suivi);
+    }
+
+    /** @param source photos d'origine ; les piles sont fusionnées au passage */
     RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
                                      int largeurMax, Suivi suivi) throws IOException {
         int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMax);
-        return rendu.dessiner(source, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, suivi);
+        int[][] utiles = tailles.clone();
+        for (var pile : calage.piles) {           // fusionner plus fin que le panorama coûterait des gigaoctets pour rien
+            int[] t = tailles[pile.reference()];
+            double echelle = Math.min(1, 1.1 * largeur / (2 * Math.PI * pile.objectif().focale() * Math.max(t[0], t[1])));
+            utiles[pile.reference()] = new int[]{(int) Math.round(t[0] * echelle), (int) Math.round(t[1] * echelle)};
+        }
+        return rendu.dessiner(calage.source(source, utiles), utiles, calage.alignement, calage.exposition, calage.coutures, largeur, suivi);
     }
 
     /** Plus grande largeur raisonnable : la fusion demande environ 25 octets par pixel de panorama. */
