@@ -24,10 +24,12 @@ Ces fichiers ne sont pas signés, d'où un avertissement au premier lancement :
 - **Windows** : « Informations complémentaires », puis « Exécuter quand même ».
 - **macOS** : après un premier essai refusé, Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ».
 
-Pour publier une version :
+Pour publier une version, décrivez-la dans `notes/v1.1.0.md`, indiquez son numéro dans `pom.xml`, puis :
 
-    git tag v1.0.0
-    git push origin v1.0.0
+    git tag v1.1.0
+    git push origin v1.1.0
+
+Modifier ensuite ce fichier de notes sur `main` met à jour la description publiée.
 
 ## Lancer depuis les sources
 

@@ -1,0 +1,25 @@
+# Recopie notes/vX.Y.Z.md dans la description de la Release déjà publiée du même nom.
+name: Notes de version
+
+on:
+  push:
+    branches: [main]
+    paths: ['notes/**', '.github/workflows/notes.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    name: Descriptions
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for fichier in notes/v*.md; do
+            version=$(basename "$fichier" .md)
+            if gh release view "$version" > /dev/null 2>&1; then gh release edit "$version" --notes-file "$fichier"
+            else echo "$version n'est pas encore publiée : ses notes seront reprises à la publication."; fi
+          done
