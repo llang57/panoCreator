@@ -3,6 +3,8 @@
 Logiciel d'assemblage de photographies panoramiques : panoramas simples et photos
 sphériques 360° × 180°, avec calage entièrement automatique.
 
+![Photo sphérique 360° assemblée à partir de 38 photos](docs/captures/sphere.jpg)
+
 ## Télécharger
 
 GitHub construit les exécutables pour chaque système, Java compris :
@@ -46,6 +48,8 @@ Sur Mac Intel, la lecture des RAW demande aussi `brew install jpeg-turbo jasper`
 2. L'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
 3. Cliquez sur « Enregistrer le panorama… » : l'assemblage est refait en pleine résolution.
 
+![Panorama simple assemblé à partir de cinq photos](docs/captures/panorama-simple.jpg)
+
 Conseils de prise de vue : pivotez sur place, gardez de préférence le même zoom et environ
 un tiers de zone commune entre deux photos.
 
@@ -55,6 +59,8 @@ automatiquement.
 ## Choisir le centre et l'orientation
 
 Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement reprend l'image affichée.
+
+![Le portail placé au centre, avec les traits de repère](docs/captures/centre.jpg)
 
 - **Choisir le centre** : activez ce bouton, puis cliquez dans l'image sur le point à placer au centre.
   Avec « Garder l'horizon droit », le point est centré en largeur seulement. Sans cette option, il l'est
@@ -110,6 +116,8 @@ tons sont repris de la photo la plus sombre ; vers la droite, de la plus claire.
 les tons clairs pour retrouver le détail d'une fenêtre, montez les foncés pour déboucher les ombres.
 Le réglage vaut pour tout le panorama et s'applique aussi à l'enregistrement.
 
+![Réglage des tons d'une sphère en trois expositions](docs/captures/hdr.jpg)
+
 ### Photos non placées : points de contrôle
 
 Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée automatiquement.
@@ -120,6 +128,8 @@ Cliquez alors sur « Points de contrôle… » :
   bien écartés sont préférables. Molette pour zoomer, glisser pour se déplacer.
 - **La photo est totalement unie** : indiquez son azimut (0° au centre du panorama), son élévation
   (90° au zénith, -90° au sol) et son roulis, puis « Placer la photo de gauche ».
+
+![Quatre points communs désignés sur deux photos](docs/captures/points-de-controle.jpg)
 
 « Appliquer » recalcule l'aperçu et affiche l'écart de chaque point ; un écart « à vérifier »
 trahit en général un clic au mauvais endroit. Il faut qu'au moins deux photos se raccordent
@@ -193,3 +203,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `LecteurRaw` | Développement des RAW (LibRaw) |
 | `LecteurHeic` | Lecture des HEIC et HIF (FFmpeg) |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |
+
+## Crédits
+
+Les captures d'écran utilisent des vues extraites du panorama
+[Old Hall](https://polyhaven.com/a/old_hall) de Sergej Majboroda, publié par Poly Haven sous licence CC0.

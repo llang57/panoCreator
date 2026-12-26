@@ -67,7 +67,7 @@ fait le parcours complet dans la vraie fenêtre : il a révélé l'arrêt du pro
 ## Publication
 
 - `.github/workflows/executables.yml` : tests et exécutables pour Windows, Linux, Mac Apple Silicon et Mac Intel, à
-  chaque modification de `main` (hors `.md`) et sur les branches `ci-*`, à utiliser pour les essais.
+  chaque modification de `main` (hors `.md` et `docs/`) et sur les branches `ci-*`, à utiliser pour les essais.
 - Nouvelle version : écrire `notes/vX.Y.Z.md`, changer la version dans `pom.xml`, puis envoyer l'étiquette `vX.Y.Z`,
   qui publie la Release. Ne le faire que sur demande.
 - `.github/workflows/notes.yml` recopie `notes/` dans les Releases publiées.
