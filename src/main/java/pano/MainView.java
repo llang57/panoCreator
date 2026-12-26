@@ -13,6 +13,7 @@ class MainView extends BorderPane {
     final Button parcourir = new Button("Ajouter des photos…");
     final Button vider = new Button("Tout retirer");
     final Button enregistrer = new Button("Enregistrer le panorama…");
+    final Button points = new Button("Points de contrôle…");
     final CheckBox recadrer = new CheckBox("Retirer les bords noirs");
     final ChoiceBox<Type> type = new ChoiceBox<>();
     final CheckBox carteGraphique = new CheckBox("Utiliser la carte graphique");
@@ -42,14 +43,19 @@ class MainView extends BorderPane {
         getStyleClass().add("fenetre");
         recadrer.setSelected(true);
         recadrer.visibleProperty().bind(type.valueProperty().isEqualTo(Type.SIMPLE));
+        recadrer.managedProperty().bind(recadrer.visibleProperty());
         type.getItems().setAll(Type.values());
         type.setValue(Type.SIMPLE);
+        points.visibleProperty().bind(type.valueProperty().isEqualTo(Type.SPHERE));
+        points.managedProperty().bind(points.visibleProperty());
+        points.setTooltip(new Tooltip("Raccorder à la main les photos non placées"));
         type.setAccessibleText("Type d'image à créer");
         carteGraphique.setDisable(true);          // activée si une carte compatible est détectée
 
+        for (Control c : new Control[]{parcourir, vider, type, points, recadrer}) c.setMinWidth(Region.USE_PREF_SIZE);
         Region ressort = new Region();
         HBox.setHgrow(ressort, Priority.ALWAYS);
-        HBox outils = new HBox(14, parcourir, vider, type, ressort, recadrer, carteGraphique);
+        HBox outils = new HBox(14, parcourir, vider, type, points, ressort, recadrer, carteGraphique);
         outils.setAlignment(Pos.CENTER_LEFT);
 
         ScrollPane bande = new ScrollPane(vignettes);

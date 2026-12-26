@@ -5,6 +5,7 @@ import org.bytedeco.opencv.opencv_core.Mat;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.util.List;
+import java.util.Map;
 
 /** Assemble une photo sphérique 360° × 180° : calage sur les photos réduites, rendu à la taille voulue. */
 class SphereStitcher {
@@ -13,12 +14,28 @@ class SphereStitcher {
     record Calage(AlignementSpherique.Resultat alignement, Exposition exposition) {
     }
 
+    private record Memoire(List<Mat> photos, AlignementSpherique.Detection detection) {
+    }
+
+    private Memoire memoire;        // évite de tout recomparer après l'ajout d'un point manuel
     private final RenduSpherique rendu = new RenduSpherique();
 
     Calage caler(List<Mat> reduites, boolean carteGraphique, Suivi suivi) throws StitchException {
+        return caler(reduites, List.of(), Map.of(), carteGraphique, suivi);
+    }
+
+    /** @param positions orientation donnée à la main, par indice ; ignorée si la photo se raccorde autrement */
+    Calage caler(List<Mat> reduites, List<AlignementSpherique.Manuel> manuels, Map<Integer, Position> positions,
+                 boolean carteGraphique, Suivi suivi) throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
             throw new StitchException("Trop de photos : " + RenduSpherique.PHOTOS_MAX + " au maximum.");
-        var alignement = new AlignementSpherique(carteGraphique).aligner(reduites, suivi);
+        var aligneur = new AlignementSpherique(carteGraphique);
+        if (memoire == null || !memoire.photos.equals(reduites))
+            memoire = new Memoire(List.copyOf(reduites), aligneur.detecter(reduites, suivi));
+        var alignement = aligneur.aligner(memoire.detection, manuels, suivi);
+        positions.forEach((i, position) -> {
+            if (alignement.rotations()[i] == null) alignement.rotations()[i] = position.rotation();
+        });
         suivi.etape("Harmonisation de la luminosité…", 0.95);
         return new Calage(alignement, Exposition.estimer(reduites, alignement));
     }

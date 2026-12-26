@@ -35,6 +35,21 @@ Prises de vue indicatives, en pivotant toujours autour de l'objectif :
 
 Toutes les photos doivent avoir le même objectif et le même zoom.
 
+### Photos non placées : points de contrôle
+
+Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée automatiquement.
+Cliquez alors sur « Points de contrôle… » :
+
+- **Il reste quelque chose à viser** : choisissez la photo à gauche, une voisine déjà placée à
+  droite, puis cliquez sur le même détail des deux côtés. Deux points suffisent, trois ou quatre
+  bien écartés sont préférables. Molette pour zoomer, glisser pour se déplacer.
+- **La photo est totalement unie** : indiquez son azimut (0° au centre du panorama), son élévation
+  (90° au zénith, -90° au sol) et son roulis, puis « Placer la photo de gauche ».
+
+« Appliquer » recalcule l'aperçu et affiche l'écart de chaque point ; un écart « à vérifier »
+trahit en général un clic au mauvais endroit. Il faut qu'au moins deux photos se raccordent
+automatiquement, pour déterminer l'objectif. Les points sont perdus à la fermeture du logiciel.
+
 ## Carte graphique
 
 Si une carte compatible OpenCL (NVIDIA, AMD, Intel) est détectée, elle accélère la comparaison
@@ -52,8 +67,6 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 
 ## Limites
 
-- Zones sans détail (plafond blanc, ciel uni) : les photos concernées ne peuvent pas être
-  raccordées et sont signalées. Il n'y a pas de points de contrôle manuels.
 - Objets proches ou en mouvement, appareil déplacé entre deux photos : raccords visibles possibles.
 - Un seul objectif par sphère ; pas d'images « double fisheye » de caméras 360°, ni de fusion HDR.
 - Le mode simple ne gère pas les fisheyes : utilisez le mode sphérique.
@@ -67,6 +80,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `SphereStitcher` | Enchaînement des étapes d'une sphère |
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
+| `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |
 | `Exposition` | Gains par photo et vignettage |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
 | `CarteGraphique` | Détection et activation d'OpenCL |

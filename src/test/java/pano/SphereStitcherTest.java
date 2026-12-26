@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 import static org.bytedeco.opencv.global.opencv_core.*;
@@ -101,6 +102,58 @@ class SphereStitcherTest {
         assertTrue(Files.readString(fichier, StandardCharsets.ISO_8859_1)
                 .contains("GPano:ProjectionType=\"equirectangular\""));
         assertEquals(1024, images.charger(fichier).cols());
+    }
+
+    /** Clic simulé : une direction visible sur deux photos, avec une imprécision d'environ un pixel. */
+    private AlignementSpherique.Manuel clic(int i, int j, double[] direction, Random hasard) {
+        double[] couple = new double[4];
+        int[] photo = {i, j};
+        for (int k = 0; k < 2; k++) {
+            double[] point = new double[3];
+            assertTrue(new Projection(optique, orientations.get(photo[k]), 640, 480)
+                    .projeter(direction[0], direction[1], direction[2], point));
+            couple[2 * k] = (point[0] - 320 + hasard.nextGaussian()) / 640;
+            couple[2 * k + 1] = (point[1] - 240 + hasard.nextGaussian()) / 640;
+        }
+        return new AlignementSpherique.Manuel(i, j, couple);
+    }
+
+    @Test
+    void placeUnePhotoUnieGraceAuxPointsManuels() throws Exception {
+        photographier(CLASSIQUE);
+        int unie = 2, voisine = 1;                      // visées à 90° et 45° d'azimut
+        photos.set(unie, new Mat(480, 640, CV_8UC3, new Scalar(230, 230, 230, 0)));
+        SphereStitcher assembleur = new SphereStitcher();
+        assertFalse(assembleur.caler(photos, false, MUET).alignement().utilisees().contains(unie));
+
+        Random hasard = new Random(1);
+        List<AlignementSpherique.Manuel> clics = new ArrayList<>();
+        for (double[] p : new double[][]{{62, -20}, {66, 22}, {73, 2}}) {
+            double lon = Math.toRadians(p[0]), lat = Math.toRadians(p[1]);
+            clics.add(clic(voisine, unie, new double[]{Math.cos(lat) * Math.sin(lon), Math.sin(lat),
+                    Math.cos(lat) * Math.cos(lon)}, hasard));
+        }
+        assertFalse(assembleur.caler(photos, clics.subList(0, 1), Map.of(), false, MUET)
+                .alignement().utilisees().contains(unie), "un seul point ne suffit pas");
+
+        var resultat = assembleur.caler(photos, clics, Map.of(), false, MUET).alignement();
+        assertTrue(resultat.utilisees().contains(unie));
+        double[] repere = Rotation.produit(orientations.getFirst(), Rotation.transposee(resultat.rotations()[0]));
+        double[] trouvee = Rotation.produit(repere, resultat.rotations()[unie]);
+        for (int k = 0; k < 9; k++) assertEquals(orientations.get(unie)[k], trouvee[k], 0.012);
+        for (double e : resultat.ecarts()) assertTrue(e < AlignementSpherique.ERREUR_SUSPECTE, "écart " + e);
+    }
+
+    @Test
+    void placeUnePhotoUnieParSonOrientation() throws Exception {
+        photographier(CLASSIQUE);
+        int zenith = photos.size() - 2;
+        photos.set(zenith, new Mat(480, 640, CV_8UC3, new Scalar(230, 230, 230, 0)));
+        var alignement = new SphereStitcher().caler(photos, List.of(), Map.of(zenith, new Position(10, 89, 0)), false, MUET)
+                .alignement();
+        assertTrue(alignement.utilisees().contains(zenith));
+        double[] r = alignement.rotations()[zenith];
+        assertEquals(-1, r[5], 0.01, "la photo doit viser le ciel (y vers le bas)");
     }
 
     /** Projeter la direction d'un pixel doit redonner ce pixel, quel que soit l'objectif. */

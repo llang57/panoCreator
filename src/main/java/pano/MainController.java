@@ -1,6 +1,7 @@
 package pano;
 
 import javafx.concurrent.Task;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.TransferMode;
@@ -13,14 +14,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -43,11 +44,14 @@ class MainController {
             Thread.ofPlatform().daemon().name("assemblage").factory());
 
     /** Calage sphérique de l'aperçu affiché, réutilisé à l'export. */
-    private record Sphere(List<Photo> photos, SphereStitcher.Calage calage) {
+    private record Sphere(List<Photo> photos, SphereStitcher.Calage calage, List<PointControle> points) {
     }
 
     private final SphereStitcher spherique = new SphereStitcher();
     private Sphere sphere;
+    private final List<PointControle> points = new ArrayList<>();
+    private final Map<Path, Position> positions = new HashMap<>();
+    private FenetrePoints fenetrePoints;
     private Task<?> apercuEnCours;
     private int importsEnCours;
     private boolean exportEnCours;
@@ -69,6 +73,7 @@ class MainController {
         vue.setOnDragOver(this::survoler);
         vue.setOnDragDropped(this::deposer);
         vue.type.setOnAction(e -> actualiserApercu());
+        vue.points.setOnAction(e -> ouvrirPoints());
         detecterCarteGraphique();
         photosModifiees();
     }
@@ -85,8 +90,8 @@ class MainController {
             boolean trouvee = tache.getValue().isPresent();
             vue.carteGraphique.setSelected(trouvee);
             vue.carteGraphique.setDisable(!trouvee);
-            vue.carteGraphique.setText(tache.getValue().map(nom -> "Carte graphique : " + nom)
-                    .orElse("Aucune carte graphique compatible"));
+            vue.carteGraphique.setText(trouvee ? "Carte graphique" : "Aucune carte graphique compatible");
+            tache.getValue().ifPresent(nom -> vue.carteGraphique.setTooltip(new Tooltip("Calcul accéléré par : " + nom)));
         });
         fond.execute(tache);
     }
@@ -169,6 +174,10 @@ class MainController {
     private void photosModifiees(List<String> refusees) {
         avertissementImport = refusees.isEmpty() ? ""
                 : " Fichiers ignorés (format non pris en charge ou illisible) : " + String.join(", ", refusees) + ".";
+        Set<Path> presentes = photos.stream().map(Photo::fichier).collect(Collectors.toSet());
+        points.removeIf(p -> !presentes.contains(p.photoA()) || !presentes.contains(p.photoB()));
+        positions.keySet().retainAll(presentes);
+        if (fenetrePoints != null && photos.size() < 2) fenetrePoints.close();
         vue.afficherPhotos(photos, photo -> {
             photos.remove(photo);
             photosModifiees();
@@ -197,11 +206,13 @@ class MainController {
         boolean recadrer = vue.recadrer.isSelected();
         boolean enSphere = vue.type.getValue() == MainView.Type.SPHERE;
         boolean carte = vue.carteGraphique.isSelected();
-        Task<Apercu> tache = new Task<>() {
+        List<PointControle> choisis = List.copyOf(points);
+        Map<Path, Position> placements = Map.copyOf(positions);
+        Task<Apercu> tache = new Calcul<>() {
             @Override
             protected Apercu call() throws Exception {
                 CarteGraphique.activer(carte);
-                if (enSphere) return apercuSpherique(selection, carte, suivi(this, this::updateMessage, this::updateProgress));
+                if (enSphere) return apercuSpherique(selection, choisis, placements, carte, suivi());
                 updateMessage("Préparation de l'aperçu…");
                 try (PointerScope memoire = new PointerScope()) {
                     var resultat = assembleur.assembler(selection.stream().map(Photo::reduite).toList(), recadrer);
@@ -213,22 +224,35 @@ class MainController {
         tache.setOnSucceeded(e -> {
             detacherProgression();
             sphere = tache.getValue().sphere();
+            Set<Path> placees = tache.getValue().utilisees().stream().map(i -> selection.get(i).fichier()).collect(Collectors.toSet());
+            actualiserPoints(placees);
             vue.apercu.setImage(tache.getValue().image());
             String ecartees = nomsEcartes(selection, tache.getValue().utilisees());
             String message = tache.getValue().message() + (ecartees.isEmpty() ? ""
-                    : " Photos non raccordées, absentes du panorama : " + ecartees + ".");
+                    : " Photos non raccordées, absentes du panorama : " + ecartees + "."
+                    + (enSphere ? " Utilisez « Points de contrôle… » pour les placer." : ""));
             vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
             actualiserBoutons();
         });
-        tache.setOnFailed(e -> echec(tache.getException()));
+        tache.setOnFailed(e -> {
+            actualiserPoints(Set.of());
+            echec(tache.getException());
+        });
         apercuEnCours = tache;
         lancer(tache);
     }
 
-    private Apercu apercuSpherique(List<Photo> selection, boolean carte, Suivi suivi)
+    private Apercu apercuSpherique(List<Photo> selection, List<PointControle> choisis,
+                                   Map<Path, Position> placements, boolean carte, Suivi suivi)
             throws StitchException, IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
-        var calage = spherique.caler(reduites, carte, (m, f) -> suivi.etape(m, 0.8 * f));
+        Map<Path, Integer> indices = new HashMap<>();
+        for (int i = 0; i < selection.size(); i++) indices.put(selection.get(i).fichier(), i);
+        List<AlignementSpherique.Manuel> manuels = choisis.stream().map(p -> new AlignementSpherique.Manuel(
+                indices.get(p.photoA()), indices.get(p.photoB()), new double[]{p.ua(), p.va(), p.ub(), p.vb()})).toList();
+        Map<Integer, Position> parIndice = new HashMap<>();
+        placements.forEach((fichier, position) -> parIndice.put(indices.get(fichier), position));
+        var calage = spherique.caler(reduites, manuels, parIndice, carte, (m, f) -> suivi.etape(m, 0.8 * f));
         int[][] tailles = reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
         var rendu = spherique.dessiner(reduites::get, tailles, calage, LARGEUR_APERCU,
                 (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
@@ -237,17 +261,57 @@ class MainController {
                     : "Sphère couverte à " + (int) (rendu.couverture() * 100) + " % : les zones noires n'ont pas été photographiées ou pas raccordées.";
             var objectif = calage.alignement().objectif();
             message += " Optique détectée : %s, %.0f°.".formatted(objectif.type().libelle, objectif.angleDeVue());
-            return new Apercu(images.versImage(image), calage.alignement().utilisees(), new Sphere(selection, calage), message);
+            return new Apercu(images.versImage(image), calage.alignement().utilisees(), new Sphere(selection, calage, choisis), message);
         }
     }
 
-    /** Transmet l'avancement à l'interface et interrompt le calcul si la tâche a été annulée. */
-    private static Suivi suivi(Task<?> tache, Consumer<String> message, BiConsumer<Double, Double> progres) {
-        return (texte, fraction) -> {
-            if (tache.isCancelled()) throw new CancellationException();
-            message.accept(texte);
-            progres.accept(fraction, 1.0);
-        };
+    /** Tâche de fond qui affiche son avancement et s'interrompt si elle est annulée. */
+    private abstract static class Calcul<T> extends Task<T> {
+        final Suivi suivi() {
+            return (texte, fraction) -> {
+                if (isCancelled()) throw new CancellationException();
+                updateMessage(texte);
+                updateProgress(fraction, 1.0);
+            };
+        }
+    }
+
+    // ---- Points de contrôle ----
+
+    private void ouvrirPoints() {
+        if (fenetrePoints == null)
+            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, () -> {
+                fenetrePoints.afficherMessage("Calcul en cours…", false);
+                fenetrePoints.appliquer.setDisable(true);
+                actualiserApercu();
+            });
+        Set<Path> placees = sphere == null ? Set.of() : sphere.calage.alignement().utilisees().stream()
+                .map(i -> sphere.photos.get(i).fichier()).collect(Collectors.toSet());
+        fenetrePoints.actualiser(photos, placees, ecarts());
+        fenetrePoints.show();
+        fenetrePoints.toFront();
+    }
+
+    private void actualiserPoints(Set<Path> placees) {
+        if (fenetrePoints == null || photos.size() < 2) return;
+        fenetrePoints.appliquer.setDisable(false);
+        fenetrePoints.actualiser(photos, placees, ecarts());
+        List<String> restantes = photos.stream().filter(p -> !placees.contains(p.fichier()))
+                .map(p -> p.fichier().getFileName().toString()).toList();
+        fenetrePoints.afficherMessage(placees.isEmpty() ? "Le calcul a échoué : voir le message de la fenêtre principale."
+                : restantes.isEmpty() ? "Toutes les photos sont placées."
+                : "Encore " + restantes.size() + " à placer : " + String.join(", ", restantes) + ".", !restantes.isEmpty());
+    }
+
+    /** Écart de chaque point manuel d'après le dernier calcul. */
+    private Map<PointControle, Double> ecarts() {
+        Map<PointControle, Double> ecarts = new HashMap<>();
+        if (sphere != null)
+            for (int i = 0; i < sphere.points.size(); i++) {
+                double e = sphere.calage.alignement().ecarts()[i];
+                if (!Double.isNaN(e)) ecarts.put(sphere.points.get(i), e);
+            }
+        return ecarts;
     }
 
     // ---- Export ----
@@ -289,12 +353,12 @@ class MainController {
         boolean recadrer = vue.recadrer.isSelected();
         boolean carte = vue.carteGraphique.isSelected();
         Sphere calee = sphere;
-        Task<String> tache = new Task<>() {
+        Task<String> tache = new Calcul<>() {
             @Override
             protected String call() throws Exception {
                 CarteGraphique.activer(carte);
                 if (calee != null)
-                    return exporterSphere(calee, destination, suivi(this, this::updateMessage, this::updateProgress));
+                    return exporterSphere(calee, destination, suivi());
                 try (PointerScope memoire = new PointerScope()) {
                     List<Mat> pleines = new ArrayList<>();
                     for (Photo photo : selection) {
@@ -382,6 +446,8 @@ class MainController {
     private void actualiserBoutons() {
         vue.parcourir.setDisable(exportEnCours);
         vue.type.setDisable(exportEnCours);
+        vue.points.setDisable(exportEnCours || photos.size() < 2);
+        if (fenetrePoints != null && exportEnCours) fenetrePoints.close();
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
         vue.recadrer.setDisable(exportEnCours);
         vue.getTop().setDisable(exportEnCours);

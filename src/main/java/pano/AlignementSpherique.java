@@ -24,8 +24,9 @@ class AlignementSpherique {
     /**
      * @param rotations matrice appareil → monde de chaque photo, null si elle n'a pas pu être placée
      * @param erreur    erreur typique de raccord, en fraction du grand côté de la photo
+     * @param ecarts    écart de chaque point manuel, dans la même unité ; NaN si une photo n'est pas placée
      */
-    record Resultat(Objectif objectif, double[][] rotations, double erreur) {
+    record Resultat(Objectif objectif, double[][] rotations, double erreur, double[] ecarts) {
         Set<Integer> utilisees() {
             Set<Integer> s = new TreeSet<>();
             for (int i = 0; i < rotations.length; i++) if (rotations[i] != null) s.add(i);
@@ -33,6 +34,25 @@ class AlignementSpherique {
         }
     }
 
+    /** Détail désigné par l'utilisateur sur les photos i et j ; {@code couple} contient {u1, v1, u2, v2}. */
+    record Manuel(int i, int j, double[] couple) {
+    }
+
+    /** Ressemblances trouvées entre les photos : la partie longue du calcul, indépendante des points manuels. */
+    static final class Detection {
+        private final int nombre;
+        private final double cercle;
+        private final List<Paire> paires;
+
+        private Detection(int nombre, double cercle, List<Paire> paires) {
+            this.nombre = nombre;
+            this.cercle = cercle;
+            this.paires = paires;
+        }
+    }
+
+    static final double ERREUR_SUSPECTE = 0.01;
+    private static final double POIDS_MANUEL = 5;      // un clic vaut plusieurs points automatiques
     private static final int POINTS_MAX = 3000;
     private static final int COUPLES_MAX = 150;        // par paire, pour l'ajustement
     private static final double SEUIL_LARGE = 0.006;   // distorsion encore inconnue
@@ -57,31 +77,39 @@ class AlignementSpherique {
     private record Rotations(double[] relative, int valides) {
     }
 
-    Resultat aligner(List<Mat> photos, Suivi suivi) throws StitchException {
+    Detection detecter(List<Mat> photos, Suivi suivi) throws StitchException {
         if (photos.size() < 2) throw new StitchException("Il faut au moins deux photos.");
         double cercle = mesurerCercle(photos);
-        List<Paire> paires = apparier(photos, cercle, suivi);
+        return new Detection(photos.size(), cercle, apparier(photos, cercle, suivi));
+    }
+
+    Resultat aligner(Detection detection, List<Manuel> manuels, Suivi suivi) throws StitchException {
+        List<Paire> paires = detection.paires;
+        int nombre = detection.nombre;
         if (paires.isEmpty()) throw sansChevauchement();
 
         suivi.etape("Estimation de l'objectif…", 0.5);
-        Objectif objectif = chercherObjectif(paires, cercle);
+        Objectif objectif = chercherObjectif(paires, detection.cercle);
 
         suivi.etape("Placement des photos…", 0.6);
         List<Lien> liens = valider(paires, objectif, SEUIL_LARGE);
         if (liens.isEmpty()) throw sansChevauchement();
-        Ajustement a = placer(photos.size(), liens, objectif, suivi);
+        Ajustement a = placer(nombre, liens, manuels, objectif, suivi);
 
         // Second passage : l'objectif étant mieux connu, on retrie toutes les paires plus sévèrement.
         suivi.etape("Ajustement global…", 0.85);
         List<Lien> fins = valider(paires, a.objectif, SEUIL_FIN);
         if (!fins.isEmpty()) {
-            Ajustement b = placer(photos.size(), fins, a.objectif, suivi);
+            Ajustement b = placer(nombre, fins, manuels, a.objectif, suivi);
             if (b.nombre() >= a.nombre()) a = b;
         }
         a.optimiser(60, 0.0006, 3);
         double erreur = a.erreurMediane();
+        Ajustement fin = a;
+        double[] ecarts = manuels.stream().mapToDouble(m -> fin.rotations[m.i] == null || fin.rotations[m.j] == null
+                ? Double.NaN : fin.ecart(m)).toArray();
         redresser(a.rotations);
-        return new Resultat(a.objectif, a.rotations, erreur);
+        return new Resultat(a.objectif, a.rotations, erreur, ecarts);
     }
 
     private static StitchException sansChevauchement() {
@@ -295,8 +323,8 @@ class AlignementSpherique {
     // ---- Placement progressif ----
 
     /** Ajoute à chaque tour la photo la mieux reliée, dans l'orientation que ses voisines confirment le plus. */
-    private static Ajustement placer(int nombre, List<Lien> liens, Objectif objectif, Suivi suivi) {
-        Ajustement a = new Ajustement(objectif, new double[nombre][]);
+    private static Ajustement placer(int nombre, List<Lien> liens, List<Manuel> manuels, Objectif objectif, Suivi suivi) {
+        Ajustement a = new Ajustement(objectif, new double[nombre][], manuels);
         Lien premier = Collections.max(liens, Comparator.comparingInt(l -> l.couples.length));
         a.rotations[premier.i] = Rotation.identite();
         Set<Integer> refusees = new HashSet<>();
@@ -307,6 +335,8 @@ class AlignementSpherique {
                 if (a.rotations[l.i] != null && a.rotations[l.j] == null) soutien[l.j] += l.couples.length;
                 if (a.rotations[l.j] != null && a.rotations[l.i] == null) soutien[l.i] += l.couples.length;
             }
+            for (int k = 0; k < nombre; k++)
+                if (a.rotations[k] == null && depuisManuels(a, k) != null) soutien[k] += 1;
             int choix = -1;
             for (int k = 0; k < nombre; k++)
                 if (soutien[k] > 0 && !refusees.contains(k) && (choix < 0 || soutien[k] > soutien[choix])) choix = k;
@@ -331,6 +361,8 @@ class AlignementSpherique {
                     meilleure = a.rotations[photo];
                 }
             }
+            double[] designee = depuisManuels(a, photo);        // l'utilisateur a le dernier mot
+            if (designee != null) meilleure = designee;
             a.rotations[photo] = meilleure;
             if (meilleure == null) {
                 refusees.add(photo);
@@ -340,6 +372,37 @@ class AlignementSpherique {
                 if (a.valides(l, 3 * SEUIL_LARGE) > l.couples.length / 2) a.liens.add(l);
             a.optimiser(6, 0.002, 0);                    // objectif figé : trop peu de photos pour le corriger
         }
+    }
+
+    /** Orientation déduite des points manuels reliant la photo à celles déjà placées ; null s'il en manque. */
+    private static double[] depuisManuels(Ajustement a, int photo) {
+        List<double[]> monde = new ArrayList<>(), locales = new ArrayList<>();
+        for (Manuel m : a.manuels) {
+            double[] c = m.couple;
+            if (m.i == photo && m.j != photo && a.rotations[m.j] != null) {
+                locales.add(a.objectif.rayon(c[0], c[1]));
+                monde.add(Rotation.appliquer(a.rotations[m.j], a.objectif.rayon(c[2], c[3])));
+            } else if (m.j == photo && m.i != photo && a.rotations[m.i] != null) {
+                locales.add(a.objectif.rayon(c[2], c[3]));
+                monde.add(Rotation.appliquer(a.rotations[m.i], a.objectif.rayon(c[0], c[1])));
+            }
+        }
+        // Chaque couple de points donne une hypothèse : on garde celle qui s'accorde le mieux avec tous.
+        double[] meilleure = null;
+        double min = Double.MAX_VALUE;
+        for (int p = 0; p < monde.size(); p++)
+            for (int q = p + 1; q < monde.size(); q++) {
+                if (distance(monde.get(p), monde.get(q)) < 0.02) continue;      // trop proches : roulis incertain
+                double[] r = Rotation.depuisDeuxPaires(monde.get(p), monde.get(q), locales.get(p), locales.get(q));
+                if (r == null) continue;
+                double somme = 0;
+                for (int k = 0; k < monde.size(); k++) somme += ecart(r, monde.get(k), locales.get(k));
+                if (somme < min) {
+                    min = somme;
+                    meilleure = r;
+                }
+            }
+        return meilleure;
     }
 
     /** Fait coïncider l'horizon avec l'équateur et place la première photo au centre. */
@@ -379,16 +442,27 @@ class AlignementSpherique {
 
     /** Inconnues : trois angles par photo, puis focale, k1 et k2 communs. */
     static final class Ajustement {
-        private static final double[] PAS = {1e-5, 1e-5, 1e-5};
+        private static final double PAS = 1e-5;
         private static final double PRECISION = 0.0005;    // erreur de mesure attendue, pour doser l'a priori
 
         private Objectif objectif;
         private final double[][] rotations;
         private final List<Lien> liens = new ArrayList<>();
+        private final List<Manuel> manuels;
 
-        private Ajustement(Objectif objectif, double[][] rotations) {
+        private Ajustement(Objectif objectif, double[][] rotations, List<Manuel> manuels) {
+            this.manuels = manuels;
             this.objectif = objectif;
             this.rotations = rotations;
+        }
+
+        double ecart(Manuel m) {
+            return norme(residu(m.i, m.j, m.couple, objectif, rotations));
+        }
+
+        /** Points manuels dont les deux photos sont placées. */
+        private List<Manuel> manuelsActifs() {
+            return manuels.stream().filter(m -> rotations[m.i] != null && rotations[m.j] != null).toList();
         }
 
         int nombre() {
@@ -409,8 +483,12 @@ class AlignementSpherique {
 
         /** Écart entre les deux directions d'un même détail, ramené en distance sur la photo. */
         private static double[] residu(Lien l, double[] c, Objectif o, double[][] r) {
-            double[] a = Rotation.appliquer(r[l.i], o.rayon(c[0], c[1]));
-            double[] b = Rotation.appliquer(r[l.j], o.rayon(c[2], c[3]));
+            return residu(l.i, l.j, c, o, r);
+        }
+
+        private static double[] residu(int i, int j, double[] c, Objectif o, double[][] r) {
+            double[] a = Rotation.appliquer(r[i], o.rayon(c[0], c[1]));
+            double[] b = Rotation.appliquer(r[j], o.rayon(c[2], c[3]));
             return new double[]{o.focale() * (a[0] - b[0]), o.focale() * (a[1] - b[1]), o.focale() * (a[2] - b[2])};
         }
 
@@ -419,7 +497,12 @@ class AlignementSpherique {
         }
 
         private double cout(Objectif o, double[][] r, double huber) {
-            return liens.parallelStream().mapToDouble(l -> {
+            double choisis = 0;
+            for (Manuel m : manuelsActifs()) {
+                double e = norme(residu(m.i, m.j, m.couple, o, r));
+                choisis += POIDS_MANUEL * (e <= ERREUR_SUSPECTE ? e * e : ERREUR_SUSPECTE * (2 * e - ERREUR_SUSPECTE));
+            }
+            return choisis + liens.parallelStream().mapToDouble(l -> {
                 double s = 0;
                 int pas = pas(l);
                 for (int k = 0; k < l.couples.length; k += pas) {
@@ -445,7 +528,11 @@ class AlignementSpherique {
             for (int tour = 0; tour < tours; tour++) {
                 double[][] h = new double[taille][taille];
                 double[] g = new double[taille];
-                for (Lien l : liens) accumuler(l, colonne, taille, huber, h, g);
+                for (Lien l : liens)
+                    for (int k = 0; k < l.couples.length; k += pas(l))
+                        accumuler(l.i, l.j, l.couples[k], 1, colonne, taille, huber, h, g);
+                for (Manuel m : manuelsActifs())
+                    accumuler(m.i, m.j, m.couple, POIDS_MANUEL, colonne, taille, ERREUR_SUSPECTE, h, g);
                 double a = PRECISION * PRECISION / 0.01;
                 h[taille - 2][taille - 2] += a;
                 h[taille - 1][taille - 1] += a;
@@ -482,34 +569,30 @@ class AlignementSpherique {
             }
         }
 
-        private void accumuler(Lien l, int[] colonne, int taille, double huber, double[][] h, double[] g) {
+        private void accumuler(int i, int k, double[] c, double importance, int[] colonne, int taille,
+                               double huber, double[][] h, double[] g) {
             Objectif o = objectif;
-            Objectif[] voisins = {o.avec(o.focale() + PAS[0], o.k1(), o.k2()),
-                    o.avec(o.focale(), o.k1() + PAS[1], o.k2()), o.avec(o.focale(), o.k1(), o.k2() + PAS[2])};
-            int ci = colonne[l.i], cj = colonne[l.j], co = taille - 3;
-            int[] col = {ci, ci + 1, ci + 2, cj, cj + 1, cj + 2, co, co + 1, co + 2};
-            double[][] j = new double[9][];
             double f = o.focale();
-            for (int k = 0; k < l.couples.length; k += pas(l)) {
-                double[] c = l.couples[k], e = residu(l, c, o, rotations);
-                double[] a = Rotation.appliquer(rotations[l.i], o.rayon(c[0], c[1]));
-                double[] b = Rotation.appliquer(rotations[l.j], o.rayon(c[2], c[3]));
-                double n = norme(e), poids = n <= huber ? 1 : huber / n;
-                j[0] = new double[]{0, -f * a[2], f * a[1]};       // dérivée de w × a
-                j[1] = new double[]{f * a[2], 0, -f * a[0]};
-                j[2] = new double[]{-f * a[1], f * a[0], 0};
-                j[3] = new double[]{0, f * b[2], -f * b[1]};
-                j[4] = new double[]{-f * b[2], 0, f * b[0]};
-                j[5] = new double[]{f * b[1], -f * b[0], 0};
-                for (int p = 0; p < 3; p++) {
-                    double[] v = residu(l, c, voisins[p], rotations);
-                    j[6 + p] = new double[]{(v[0] - e[0]) / PAS[p], (v[1] - e[1]) / PAS[p], (v[2] - e[2]) / PAS[p]};
-                }
-                for (int p = 0; p < 9; p++) {
-                    g[col[p]] += poids * Rotation.scalaire(j[p], e);
-                    for (int q = 0; q < 9; q++) h[col[p]][col[q]] += poids * Rotation.scalaire(j[p], j[q]);
-                }
+            int ci = colonne[i], ck = colonne[k], co = taille - 3;
+            int[] col = {ci, ci + 1, ci + 2, ck, ck + 1, ck + 2, co, co + 1, co + 2};
+            double[] e = residu(i, k, c, o, rotations);
+            double[] a = Rotation.appliquer(rotations[i], o.rayon(c[0], c[1]));
+            double[] b = Rotation.appliquer(rotations[k], o.rayon(c[2], c[3]));
+            double n = norme(e), poids = importance * (n <= huber ? 1 : huber / n);
+            double[][] j = {{0, -f * a[2], f * a[1]}, {f * a[2], 0, -f * a[0]}, {-f * a[1], f * a[0], 0},   // dérivée de w × a
+                    {0, f * b[2], -f * b[1]}, {-f * b[2], 0, f * b[0]}, {f * b[1], -f * b[0], 0},
+                    derivee(i, k, c, e, o.avec(f + PAS, o.k1(), o.k2())),
+                    derivee(i, k, c, e, o.avec(f, o.k1() + PAS, o.k2())),
+                    derivee(i, k, c, e, o.avec(f, o.k1(), o.k2() + PAS))};
+            for (int p = 0; p < 9; p++) {
+                g[col[p]] += poids * Rotation.scalaire(j[p], e);
+                for (int q = 0; q < 9; q++) h[col[p]][col[q]] += poids * Rotation.scalaire(j[p], j[q]);
             }
+        }
+
+        private double[] derivee(int i, int k, double[] c, double[] e, Objectif voisin) {
+            double[] v = residu(i, k, c, voisin, rotations);
+            return new double[]{(v[0] - e[0]) / PAS, (v[1] - e[1]) / PAS, (v[2] - e[2]) / PAS};
         }
 
         /** Résout (H + amortissement) d = g par factorisation de Cholesky. */

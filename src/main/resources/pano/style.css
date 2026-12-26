@@ -6,3 +6,7 @@
 .principal { -fx-base: #1d4ed8; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 9 18; }
 .croix { -fx-font-size: 11px; -fx-padding: 2 6; }
 .erreur { -fx-text-fill: #b42318; }
+.vue-zoom { -fx-background-color: #1f2937; }
+.repere { -fx-fill: transparent; -fx-stroke: #22d3ee; -fx-stroke-width: 2; }
+.repere-attente { -fx-fill: transparent; -fx-stroke: #fbbf24; -fx-stroke-width: 2; }
+.repere-numero { -fx-background-color: #111827; -fx-text-fill: white; -fx-font-size: 12px; -fx-padding: 0 4; }
