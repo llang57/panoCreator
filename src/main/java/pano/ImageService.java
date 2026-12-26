@@ -5,7 +5,9 @@ import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import org.bytedeco.javacpp.BytePointer;
 import org.bytedeco.javacpp.IntPointer;
+import org.bytedeco.javacpp.indexer.UByteIndexer;
 import org.bytedeco.opencv.opencv_core.Mat;
+import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Size;
 
 import java.io.IOException;
@@ -13,6 +15,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -22,7 +25,7 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
 /** Lecture, écriture et conversion des images. */
 class ImageService {
 
-    static final List<String> EXTENSIONS = List.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp");
+    static final List<String> EXTENSIONS = List.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp", "insp");
 
     private static final int COTE_APERCU = 1600;
     private static final int COTE_VIGNETTE = 180;
@@ -33,13 +36,69 @@ class ImageService {
         return point < 0 ? "" : nom.substring(point + 1).toLowerCase(Locale.ROOT);
     }
 
-    Photo importer(Path fichier) throws IOException {
+    /** Une photo, ou deux pour un fichier « double fisheye ». */
+    List<Photo> importer(Path fichier) throws IOException {
         try (Mat pleine = charger(fichier)) {
-            Mat reduite = reduire(pleine, COTE_APERCU);
-            try (Mat vignette = reduire(reduite, COTE_VIGNETTE)) {
-                return new Photo(fichier, reduite, versImage(vignette), pleine.cols(), pleine.rows());
-            }
+            if (!estDoubleFisheye(pleine)) return List.of(preparer(fichier, Photo.Partie.ENTIERE, pleine));
+            List<Photo> moities = new ArrayList<>();
+            for (Photo.Partie partie : List.of(Photo.Partie.GAUCHE, Photo.Partie.DROITE))
+                try (Mat moitie = extraire(pleine, partie)) {
+                    moities.add(preparer(fichier, partie, moitie));
+                }
+            return moities;
         }
+    }
+
+    private Photo preparer(Path fichier, Photo.Partie partie, Mat pleine) {
+        Mat reduite = reduire(pleine, COTE_APERCU);
+        try (Mat vignette = reduire(reduite, COTE_VIGNETTE)) {
+            return new Photo(fichier, partie, reduite, versImage(vignette), pleine.cols(), pleine.rows());
+        }
+    }
+
+    /** Relit une photo importée en pleine résolution. */
+    Mat charger(Photo photo) throws IOException {
+        Mat pleine = charger(photo.fichier());
+        Mat image = pleine;
+        if (photo.partie() != Photo.Partie.ENTIERE) {
+            image = extraire(pleine, photo.partie());
+            pleine.close();
+        }
+        if (image.cols() != photo.largeur() || image.rows() != photo.hauteur())
+            throw new IOException("La photo a changé depuis son ajout : " + photo.fichier());
+        return image;
+    }
+
+    private static Mat extraire(Mat pleine, Photo.Partie partie) {
+        int l = pleine.cols() / 2;
+        try (Mat vue = new Mat(pleine, new Rect(partie == Photo.Partie.GAUCHE ? 0 : l, 0, l, pleine.rows()))) {
+            return vue.clone();
+        }
+    }
+
+    /** Deux disques image côte à côte : format 2:1, coins de chaque moitié noirs et disques éclairés. */
+    static boolean estDoubleFisheye(Mat image) {
+        double h = image.rows(), l = image.cols() / 2.0;
+        if (Math.abs(l / h - 1) > 0.05) return false;
+        int coins = 0, coinsNoirs = 0, points = 0, eclaires = 0;
+        try (UByteIndexer pixels = image.createIndexer()) {
+            for (int moitie = 0; moitie < 2; moitie++)
+                for (int k = 0; k < 360; k += 3)
+                    for (double r = 0.05; r < 0.7; r += 0.03) {
+                        double a = Math.toRadians(k);
+                        int x = (int) (moitie * l + l / 2 + r * h * Math.cos(a)), y = (int) (h / 2 + r * h * Math.sin(a));
+                        if (x < moitie * l || x >= (moitie + 1) * l || y < 0 || y >= h) continue;
+                        boolean noir = pixels.get(y, x, 0) + pixels.get(y, x, 1) + pixels.get(y, x, 2) <= 60;
+                        if (r > 0.58) {
+                            coins++;
+                            if (noir) coinsNoirs++;
+                        } else if (r < 0.4) {
+                            points++;
+                            if (!noir) eclaires++;
+                        }
+                    }
+        }
+        return coinsNoirs > 0.97 * coins && eclaires > 0.5 * points;
     }
 
     /** Lit par octets, car imread peut échouer sur les chemins accentués sous Windows. */

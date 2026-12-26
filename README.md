@@ -38,6 +38,16 @@ Prises de vue indicatives, en pivotant toujours autour de l'objectif :
 
 Toutes les photos doivent avoir le même objectif et le même zoom.
 
+### Caméras 360° à deux objectifs
+
+Déposez directement le fichier « double fisheye » (deux disques côte à côte, y compris `.insp`) :
+ses deux moitiés sont reconnues, calées et assemblées. Une image 360° déjà assemblée par la caméra
+n'a pas besoin de ce logiciel.
+
+Si le panorama est penché ou couché, parce que le capteur est monté tourné dans l'appareil, ouvrez
+« Points de contrôle… » et utilisez « Panorama entier » en bas de la fenêtre, avec 90° ou -90°
+d'inclinaison le plus souvent.
+
 ### Photos non placées : points de contrôle
 
 Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée automatiquement.
@@ -58,7 +68,7 @@ automatiquement, pour déterminer l'objectif. Les points sont perdus à la ferme
 Si une carte compatible OpenCL (NVIDIA, AMD, Intel) est détectée, elle accélère la comparaison
 des photos. Décochez la case pour tout calculer sur le processeur ; le résultat est équivalent.
 
-Formats lus : JPEG, PNG, TIFF, BMP, WebP. Le HEIC (iPhone) n'est pas pris en charge.
+Formats lus : JPEG, PNG, TIFF, BMP, WebP, INSP. Le HEIC (iPhone) n'est pas pris en charge.
 
 ## Créer un exécutable Windows
 
@@ -72,7 +82,9 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 
 - Les raccords contournent les objets proches ou en mouvement quand une photo voisine montre le
   même endroit sans eux. Un appareil déplacé entre deux photos peut laisser des décalages visibles.
-- Un seul objectif par sphère ; pas d'images « double fisheye » de caméras 360°, ni de fusion HDR.
+- Les deux objectifs d'une caméra 360° sont séparés de quelques centimètres : un objet à moins d'un
+  mètre environ, placé sur le raccord, peut rester dédoublé ou coupé.
+- Un seul objectif par sphère, et pas de fusion HDR.
 
 ## Code
 

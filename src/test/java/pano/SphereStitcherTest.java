@@ -80,7 +80,7 @@ class SphereStitcherTest {
         var calage = assembleur.caler(photos, false, MUET);
 
         assertEquals(photos.size(), calage.alignement().utilisees().size());
-        Objectif trouve = calage.alignement().objectif();
+        Objectif trouve = calage.alignement().objectif(0);
         assertEquals(objectif.type(), trouve.type());
         assertEquals(objectif.angleDeVue(), trouve.angleDeVue(), 0.5);
         double[][] trouvees = calage.alignement().rotations();
@@ -149,10 +149,10 @@ class SphereStitcherTest {
             clics.add(clic(voisine, unie, new double[]{Math.cos(lat) * Math.sin(lon), Math.sin(lat),
                     Math.cos(lat) * Math.cos(lon)}, hasard));
         }
-        assertFalse(assembleur.caler(photos, clics.subList(0, 1), Map.of(), false, MUET)
+        assertFalse(assembleur.caler(photos, new int[photos.size()], clics.subList(0, 1), Map.of(), Position.NEUTRE, false, MUET)
                 .alignement().utilisees().contains(unie), "un seul point ne suffit pas");
 
-        var resultat = assembleur.caler(photos, clics, Map.of(), false, MUET).alignement();
+        var resultat = assembleur.caler(photos, new int[photos.size()], clics, Map.of(), Position.NEUTRE, false, MUET).alignement();
         assertTrue(resultat.utilisees().contains(unie));
         double[] repere = Rotation.produit(orientations.getFirst(), Rotation.transposee(resultat.rotations()[0]));
         double[] trouvee = Rotation.produit(repere, resultat.rotations()[unie]);
@@ -165,7 +165,7 @@ class SphereStitcherTest {
         photographier(CLASSIQUE);
         int zenith = photos.size() - 2;
         photos.set(zenith, new Mat(480, 640, CV_8UC3, new Scalar(230, 230, 230, 0)));
-        var alignement = new SphereStitcher().caler(photos, List.of(), Map.of(zenith, new Position(10, 89, 0)), false, MUET)
+        var alignement = new SphereStitcher().caler(photos, new int[photos.size()], List.of(), Map.of(zenith, new Position(10, 89, 0)), Position.NEUTRE, false, MUET)
                 .alignement();
         assertTrue(alignement.utilisees().contains(zenith));
         double[] r = alignement.rotations()[zenith];
@@ -194,5 +194,59 @@ class SphereStitcherTest {
         photographier(CLASSIQUE);
         assertThrows(StitchException.class, () -> new SphereStitcher().caler(
                 List.of(photos.get(0), photos.get(4)), false, MUET));
+    }
+
+    /** Fichier d'une caméra 360° : deux disques de 200° dos à dos, dont les capteurs sont tournés d'un quart de tour. */
+    @Test
+    void assembleUnDoubleFisheye(@TempDir Path dossier) throws Exception {
+        photographier(CLASSIQUE);                       // sert seulement à obtenir la sphère artificielle
+        SphereStitcher assembleur = new SphereStitcher();
+        var modele = assembleur.caler(photos, false, MUET);
+        int[][] tailles = photos.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        Mat sphere = assembleur.dessiner(photos::get, tailles, modele, 2048, MUET).image();
+
+        int cote = 1000;
+        double f = 0.47 / Math.toRadians(100);
+        Objectif[] optiques = {new Objectif(Objectif.Type.EQUIDISTANT, f, 0.02, 0, 0.47, 0.006, -0.004),
+                new Objectif(Objectif.Type.EQUIDISTANT, 1.008 * f, 0.03, 0, 0.47, -0.005, 0.003)};
+        double[][] poses = {Rotation.exponentielle(0, 0, Math.PI / 2),
+                Rotation.produit(Rotation.exponentielle(0, Math.PI + 0.01, 0), Rotation.exponentielle(0, 0, -Math.PI / 2))};
+        Mat double360 = new Mat(cote, 2 * cote, CV_8UC3, Scalar.BLACK);
+        for (int k = 0; k < 2; k++) {
+            Mat mx = new Mat(cote, cote, CV_32F), my = new Mat(cote, cote, CV_32F), vue = new Mat();
+            FloatBuffer bx = mx.createBuffer(), by = my.createBuffer();
+            for (int y = 0; y < cote; y++)
+                for (int x = 0; x < cote; x++) {
+                    double u = (x + 0.5) / cote - 0.5, v = (y + 0.5) / cote - 0.5;
+                    boolean dedans = Math.hypot(u - optiques[k].dx(), v - optiques[k].dy()) < 0.47;
+                    double[] d = Rotation.appliquer(poses[k], optiques[k].rayon(u, v));
+                    bx.put(dedans ? (float) ((Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5) * sphere.cols() - 0.5) : -9);
+                    by.put(dedans ? (float) ((Math.asin(d[1]) / Math.PI + 0.5) * sphere.rows() - 0.5) : -9);
+                }
+            remap(sphere, vue, mx, my, INTER_LINEAR, BORDER_CONSTANT, Scalar.BLACK);
+            vue.copyTo(new Mat(double360, new Rect(k * cote, 0, cote, cote)));
+        }
+        ImageService images = new ImageService();
+        assertFalse(ImageService.estDoubleFisheye(sphere), "une sphère déjà assemblée n'est pas un double fisheye");
+        Path fichier = dossier.resolve("camera.png");
+        images.enregistrer(double360, fichier);
+
+        List<Photo> moities = images.importer(fichier);
+        assertEquals(2, moities.size());
+        assertNotEquals(moities.get(0).id(), moities.get(1).id());
+        try (Mat droite = images.charger(moities.get(1))) {
+            assertEquals(cote, droite.cols());
+        }
+        var calage = assembleur.caler(moities.stream().map(Photo::reduite).toList(), new int[]{0, 1},
+                List.of(), Map.of(), Position.NEUTRE, false, MUET);
+        double[][] r = calage.alignement().rotations();
+        double[] ecart = Rotation.produit(Rotation.transposee(Rotation.produit(Rotation.transposee(poses[0]), poses[1])),
+                Rotation.produit(Rotation.transposee(r[0]), r[1]));
+        double degres = Math.toDegrees(Math.acos(Math.min(1, (ecart[0] + ecart[4] + ecart[8] - 1) / 2)));
+        assertTrue(degres < 0.5, "erreur d'orientation : " + degres);
+        try (var rendu = assembleur.dessiner(i -> moities.get(i).reduite(), new int[][]{{cote, cote}, {cote, cote}},
+                calage, 1024, MUET)) {
+            assertTrue(rendu.couverture() > 0.995);
+        }
     }
 }

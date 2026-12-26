@@ -6,8 +6,9 @@ package pano;
  * Repère de l'appareil : x à droite, y en bas, z devant.
  *
  * @param cercle rayon du disque image ; au-delà, un fisheye circulaire ne donne que du noir
+ * @param dx     décalage du centre optique par rapport au centre de la photo
  */
-record Objectif(Type type, double focale, double k1, double k2, double cercle) {
+record Objectif(Type type, double focale, double k1, double k2, double cercle, double dx, double dy) {
 
     static final double SANS_CERCLE = 1;
 
@@ -63,12 +64,44 @@ record Objectif(Type type, double focale, double k1, double k2, double cercle) {
         this(Type.RECTILIGNE, focale, k1, k2, SANS_CERCLE);
     }
 
-    Objectif avec(double focale, double k1, double k2) {
-        return new Objectif(type, focale, k1, k2, cercle);
+    Objectif(Type type, double focale, double k1, double k2, double cercle) {
+        this(type, focale, k1, k2, cercle, 0, 0);
+    }
+
+    boolean circulaire() {
+        return cercle < SANS_CERCLE;
+    }
+
+    /** Même disque image, autre hypothèse d'optique. Un objectif classique n'a pas de disque. */
+    Objectif essayer(Type nouveau, double nouvelleFocale) {
+        return nouveau == Type.RECTILIGNE ? new Objectif(nouvelleFocale, 0, 0)
+                : new Objectif(nouveau, nouvelleFocale, 0, 0, cercle, dx, dy);
+    }
+
+    /**
+     * Faux si le bord du disque regarderait à plus de 115° de l'axe. Près de 180°, tout le bord se
+     * replierait sur une seule direction et n'importe quels points sembleraient se correspondre.
+     */
+    boolean plausible() {
+        if (focale < 0.1 || focale > 20) return false;
+        if (!circulaire()) return true;
+        double z = rayon(dx + cercle, dy)[2];
+        return type != Type.RECTILIGNE && z > Math.cos(Math.toRadians(115)) && z < Math.cos(Math.toRadians(50));
+    }
+
+    /** Paramètres ajustables, dans l'ordre : focale, k1, k2, dx, dy. */
+    double[] parametres() {
+        return new double[]{focale, k1, k2, dx, dy};
+    }
+
+    Objectif avec(double[] p) {
+        return new Objectif(type, p[0], p[1], p[2], cercle, p[3], p[4]);
     }
 
     /** Direction (unitaire) visée par le point (u, v), mesuré depuis le centre de la photo. */
     double[] rayon(double u, double v) {
+        u -= dx;
+        v -= dy;
         double r = Math.sqrt(u * u + v * v);
         if (r < 1e-12) return new double[]{0, 0, 1};
         double angle = type.angle(ideal(r) / focale), s = Math.sin(angle) / r;

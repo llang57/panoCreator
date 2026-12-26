@@ -9,6 +9,8 @@ package pano;
  */
 record Position(double azimut, double elevation, double roulis) {
 
+    static final Position NEUTRE = new Position(0, 0, 0);
+
     double[] rotation() {
         return Rotation.produit(Rotation.exponentielle(0, Math.toRadians(azimut), 0),
                 Rotation.produit(Rotation.exponentielle(Math.toRadians(elevation), 0, 0),

@@ -55,7 +55,8 @@ class MainController {
     private final SphereStitcher spherique = new SphereStitcher();
     private Sphere sphere;
     private final List<PointControle> points = new ArrayList<>();
-    private final Map<Path, Position> positions = new HashMap<>();
+    private final Map<String, Position> positions = new HashMap<>();
+    private Position orientation = Position.NEUTRE;
     private FenetrePoints fenetrePoints;
     private Task<?> apercuEnCours;
     private int importsEnCours;
@@ -71,6 +72,9 @@ class MainController {
         vue.parcourir.setOnAction(e -> parcourir());
         vue.vider.setOnAction(e -> {
             photos.clear();
+            orientation = Position.NEUTRE;
+            if (fenetrePoints != null) fenetrePoints.close();
+            fenetrePoints = null;
             photosModifiees();
         });
         vue.recadrer.setOnAction(e -> actualiserApercu());
@@ -150,7 +154,7 @@ class MainController {
                     try {
                         if (!ImageService.EXTENSIONS.contains(ImageService.extension(fichier)))
                             throw new IOException("Format non pris en charge");
-                        lues.add(images.importer(fichier));
+                        lues.addAll(images.importer(fichier));
                     } catch (IOException | RuntimeException e) {
                         refusees.add(fichier.getFileName().toString());
                     }
@@ -161,7 +165,7 @@ class MainController {
         tache.setOnSucceeded(e -> {
             importsEnCours--;
             for (Photo photo : tache.getValue().photos())
-                if (photos.stream().noneMatch(p -> p.fichier().equals(photo.fichier()))) photos.add(photo);
+                if (photos.stream().noneMatch(p -> p.id().equals(photo.id()))) photos.add(photo);
             photosModifiees(tache.getValue().refusees());
         });
         tache.setOnFailed(e -> {
@@ -179,7 +183,7 @@ class MainController {
     private void photosModifiees(List<String> refusees) {
         avertissementImport = refusees.isEmpty() ? ""
                 : " Fichiers ignorés (format non pris en charge ou illisible) : " + String.join(", ", refusees) + ".";
-        Set<Path> presentes = photos.stream().map(Photo::fichier).collect(Collectors.toSet());
+        Set<String> presentes = photos.stream().map(Photo::id).collect(Collectors.toSet());
         points.removeIf(p -> !presentes.contains(p.photoA()) || !presentes.contains(p.photoB()));
         positions.keySet().retainAll(presentes);
         if (fenetrePoints != null && photos.size() < 2) fenetrePoints.close();
@@ -212,12 +216,13 @@ class MainController {
         boolean enSphere = vue.type.getValue() == MainView.Type.SPHERE;
         boolean carte = vue.carteGraphique.isSelected();
         List<PointControle> choisis = List.copyOf(points);
-        Map<Path, Position> placements = Map.copyOf(positions);
+        Map<String, Position> placements = Map.copyOf(positions);
+        Position tournee = orientation;
         Task<Apercu> tache = new Calcul<>() {
             @Override
             protected Apercu call() throws Exception {
                 CarteGraphique.activer(carte);
-                if (enSphere) return apercuSpherique(selection, choisis, placements, carte, suivi());
+                if (enSphere) return apercuSpherique(selection, choisis, placements, tournee, carte, suivi());
                 Apercu special = apercuSimpleSpherique(selection, recadrer, carte, suivi());
                 if (special != null) return special;
                 updateMessage("Préparation de l'aperçu…");
@@ -232,7 +237,7 @@ class MainController {
         tache.setOnSucceeded(e -> {
             detacherProgression();
             sphere = tache.getValue().sphere();
-            Set<Path> placees = tache.getValue().utilisees().stream().map(i -> selection.get(i).fichier()).collect(Collectors.toSet());
+            Set<String> placees = tache.getValue().utilisees().stream().map(i -> selection.get(i).id()).collect(Collectors.toSet());
             actualiserPoints(placees);
             vue.apercu.setImage(tache.getValue().image());
             String ecartees = nomsEcartes(selection, tache.getValue().utilisees());
@@ -251,24 +256,24 @@ class MainController {
     }
 
     private Apercu apercuSpherique(List<Photo> selection, List<PointControle> choisis,
-                                   Map<Path, Position> placements, boolean carte, Suivi suivi)
+                                   Map<String, Position> placements, Position orientation,
+                                   boolean carte, Suivi suivi)
             throws StitchException, IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
-        Map<Path, Integer> indices = new HashMap<>();
-        for (int i = 0; i < selection.size(); i++) indices.put(selection.get(i).fichier(), i);
+        Map<String, Integer> indices = new HashMap<>();
+        for (int i = 0; i < selection.size(); i++) indices.put(selection.get(i).id(), i);
         List<AlignementSpherique.Manuel> manuels = choisis.stream().map(p -> new AlignementSpherique.Manuel(
                 indices.get(p.photoA()), indices.get(p.photoB()), new double[]{p.ua(), p.va(), p.ub(), p.vb()})).toList();
         Map<Integer, Position> parIndice = new HashMap<>();
         placements.forEach((fichier, position) -> parIndice.put(indices.get(fichier), position));
-        var calage = spherique.caler(reduites, manuels, parIndice, carte, (m, f) -> suivi.etape(m, 0.8 * f));
+        var calage = spherique.caler(reduites, groupes(selection), manuels, parIndice, orientation, carte, (m, f) -> suivi.etape(m, 0.8 * f));
         var rendu = spherique.dessiner(reduites::get, tailles(reduites), calage, LARGEUR_APERCU,
                 (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
         try (rendu) {
             Mat image = rendu.image();
             String message = rendu.couverture() > 0.999 ? "Sphère complète, prête à être enregistrée."
                     : "Sphère couverte à " + (int) (rendu.couverture() * 100) + " % : les zones noires n'ont pas été photographiées ou pas raccordées.";
-            var objectif = calage.alignement().objectif();
-            message += " Optique détectée : %s, %.0f°.".formatted(objectif.type().libelle, objectif.angleDeVue());
+            message += " " + optiques(calage);
             return new Apercu(images.versImage(image), calage.alignement().utilisees(), new Sphere(selection, calage, choisis, false, false), message);
         }
     }
@@ -279,20 +284,30 @@ class MainController {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
         try {
-            var alignement = spherique.aligner(reduites, List.of(), carte, (m, f) -> suivi.etape(m, 0.8 * f));
-            if (alignement.objectif().type() == Objectif.Type.RECTILIGNE) return null;
+            var alignement = spherique.aligner(reduites, groupes(selection), List.of(), carte, (m, f) -> suivi.etape(m, 0.8 * f));
+            if (alignement.optiques().stream().allMatch(o -> o.type() == Objectif.Type.RECTILIGNE)) return null;
             calage = SphereStitcher.recentrer(spherique.completer(reduites, alignement, (m, f) -> suivi.etape(m, 0.8 * f)));
         } catch (StitchException e) {
             return null;                              // le Stitcher donnera sa propre explication
         }
         try (var rendu = spherique.dessiner(reduites::get, tailles(reduites), calage, LARGEUR_APERCU,
                 (m, f) -> suivi.etape(m, 0.8 + 0.2 * f)); Mat image = SphereStitcher.decouper(rendu, recadrer)) {
-            var objectif = calage.alignement().objectif();
             return new Apercu(images.versImage(image), calage.alignement().utilisees(),
                     new Sphere(selection, calage, List.of(), true, recadrer),
-                    "Le panorama est prêt à être enregistré. Optique détectée : %s, %.0f°."
-                            .formatted(objectif.type().libelle, objectif.angleDeVue()));
+                    "Le panorama est prêt à être enregistré. " + optiques(calage));
         }
+    }
+
+    private static String optiques(SphereStitcher.Calage calage) {
+        List<String> noms = calage.alignement().optiques().stream()
+                .map(o -> "%s, %.0f°".formatted(o.type().libelle, o.angleDeVue())).distinct().toList();
+        return (noms.size() == 1 ? "Optique détectée : " : "Optiques détectées : ") + String.join(" ; ", noms) + ".";
+    }
+
+    /** Numérote les objectifs : même numéro pour les photos de même signature. */
+    private static int[] groupes(List<Photo> photos) {
+        List<String> signatures = photos.stream().map(Photo::optique).distinct().toList();
+        return photos.stream().mapToInt(p -> signatures.indexOf(p.optique())).toArray();
     }
 
     private static int[][] tailles(List<Mat> images) {
@@ -319,24 +334,24 @@ class MainController {
 
     private void ouvrirPoints() {
         if (fenetrePoints == null)
-            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, () -> {
+            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, p -> orientation = p, () -> {
                 fenetrePoints.afficherMessage("Calcul en cours…", false);
                 fenetrePoints.appliquer.setDisable(true);
                 actualiserApercu();
             });
-        Set<Path> placees = sphere == null ? Set.of() : sphere.calage.alignement().utilisees().stream()
-                .map(i -> sphere.photos.get(i).fichier()).collect(Collectors.toSet());
+        Set<String> placees = sphere == null ? Set.of() : sphere.calage.alignement().utilisees().stream()
+                .map(i -> sphere.photos.get(i).id()).collect(Collectors.toSet());
         fenetrePoints.actualiser(photos, placees, ecarts());
         fenetrePoints.show();
         fenetrePoints.toFront();
     }
 
-    private void actualiserPoints(Set<Path> placees) {
+    private void actualiserPoints(Set<String> placees) {
         if (fenetrePoints == null || photos.size() < 2) return;
         fenetrePoints.appliquer.setDisable(false);
         fenetrePoints.actualiser(photos, placees, ecarts());
-        List<String> restantes = photos.stream().filter(p -> !placees.contains(p.fichier()))
-                .map(p -> p.fichier().getFileName().toString()).toList();
+        List<String> restantes = photos.stream().filter(p -> !placees.contains(p.id()))
+                .map(p -> p.nom()).toList();
         fenetrePoints.afficherMessage(placees.isEmpty() ? "Le calcul a échoué : voir le message de la fenêtre principale."
                 : restantes.isEmpty() ? "Toutes les photos sont placées."
                 : "Encore " + restantes.size() + " à placer : " + String.join(", ", restantes) + ".", !restantes.isEmpty());
@@ -401,9 +416,9 @@ class MainController {
                 try (PointerScope memoire = new PointerScope()) {
                     List<Mat> pleines = new ArrayList<>();
                     for (Photo photo : selection) {
-                        updateMessage("Lecture de " + photo.fichier().getFileName() + "…");
+                        updateMessage("Lecture de " + photo.nom() + "…");
                         updateProgress(pleines.size(), selection.size() + 1);
-                        pleines.add(images.charger(photo.fichier()));
+                        pleines.add(images.charger(photo));
                     }
                     updateMessage("Assemblage en pleine résolution…");
                     updateProgress(-1, 1);
@@ -436,12 +451,7 @@ class MainController {
 
     private String exporterSphere(Sphere calee, Path destination, Suivi suivi) throws IOException {
         int[][] tailles = calee.photos.stream().map(p -> new int[]{p.largeur(), p.hauteur()}).toArray(int[][]::new);
-        RenduSpherique.Source source = i -> {
-            Mat photo = images.charger(calee.photos.get(i).fichier());
-            if (photo.cols() != tailles[i][0] || photo.rows() != tailles[i][1])
-                throw new IOException("La photo a changé depuis son ajout : " + calee.photos.get(i).fichier());
-            return photo;
-        };
+        RenduSpherique.Source source = i -> images.charger(calee.photos.get(i));
         var rendu = spherique.dessiner(source, tailles, calee.calage, SphereStitcher.largeurMaxExport(), suivi);
         try (rendu) {
             suivi.etape("Enregistrement…", 0.95);
@@ -502,7 +512,7 @@ class MainController {
 
     private static String nomsEcartes(List<Photo> selection, Set<Integer> utilisees) {
         return IntStream.range(0, selection.size()).filter(i -> !utilisees.contains(i))
-                .mapToObj(i -> selection.get(i).fichier().getFileName().toString())
+                .mapToObj(i -> selection.get(i).nom())
                 .collect(Collectors.joining(", "));
     }
 

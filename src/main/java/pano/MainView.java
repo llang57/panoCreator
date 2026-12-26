@@ -97,7 +97,7 @@ class MainView extends BorderPane {
             ImageView image = new ImageView(photo.vignette());
             image.setPreserveRatio(true);
             image.setFitHeight(95);
-            String nom = photo.fichier().getFileName().toString();
+            String nom = photo.nom();
 
             Button croix = new Button("✕");
             croix.getStyleClass().add("croix");

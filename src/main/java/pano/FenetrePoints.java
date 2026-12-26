@@ -8,8 +8,8 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
-import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
 
 /**
  * Raccorde à la main les photos que le calcul automatique n'a pas placées :
@@ -19,10 +19,10 @@ class FenetrePoints extends Stage {
 
     private final ImageService images;
     private final List<PointControle> points;
-    private final Map<Path, Position> positions;
+    private final Map<String, Position> positions;
 
     private List<Photo> photos = List.of();
-    private Set<Path> placees = Set.of();
+    private Set<String> placees = Set.of();
     private Map<PointControle, Double> erreurs = Map.of();
     private double[] attenteA, attenteB;       // point cliqué d'un seul côté
     private boolean remplissage;
@@ -30,14 +30,16 @@ class FenetrePoints extends Stage {
     final ComboBox<Photo> choixA = new ComboBox<>(), choixB = new ComboBox<>();
     final VueZoom vueA = new VueZoom((u, v) -> pointer(true, u, v)), vueB = new VueZoom((u, v) -> pointer(false, u, v));
     final Spinner<Double> azimut = angle(-180, 180), elevation = angle(-90, 90), roulis = angle(-180, 180);
+    final Spinner<Double> lacet = angle(-180, 180), tangage = angle(-90, 90), bascule = angle(-180, 180);
+    private final Button orienter = new Button("Orienter");
     final Button placer = new Button("Placer la photo de gauche"), oublier = new Button("Annuler ce placement");
     final Button appliquer = new Button("Appliquer");
     final Label message = new Label();
     private final VBox liste = new VBox(4);
 
-    /** @param points,positions modifiés directement ; {@code recalculer} est appelé par « Appliquer » */
+    /** @param points,positions modifiés directement ; {@code orientation} reçoit la rotation du panorama entier ; {@code recalculer} est appelé par « Appliquer » */
     FenetrePoints(Window parent, ImageService images, List<PointControle> points,
-                  Map<Path, Position> positions, Runnable recalculer) {
+                  Map<String, Position> positions, Consumer<Position> orientation, Runnable recalculer) {
         this.images = images;
         this.points = points;
         this.positions = positions;
@@ -64,6 +66,15 @@ class FenetrePoints extends Stage {
         azimut.setTooltip(new Tooltip("0° au centre du panorama, positif vers la droite"));
         elevation.setTooltip(new Tooltip("0° à l'horizon, 90° au zénith, -90° au sol"));
 
+        // Utile quand l'horizon trouvé est faux, par exemple si le capteur est monté tourné dans la caméra.
+        HBox ensemble = new HBox(8, new Label("Panorama entier : tourner de"), lacet, new Label("Pencher de"), tangage,
+                new Label("Incliner de"), bascule, orienter);
+        ensemble.setAlignment(Pos.CENTER_LEFT);
+        orienter.setOnAction(e -> {
+            orientation.accept(new Position(lacet.getValue(), tangage.getValue(), bascule.getValue()));
+            recalculer.run();
+        });
+
         message.setWrapText(true);
         message.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(message, Priority.ALWAYS);
@@ -72,9 +83,9 @@ class FenetrePoints extends Stage {
         HBox bas = new HBox(14, message, appliquer);
         bas.setAlignment(Pos.CENTER_LEFT);
 
-        VBox racine = new VBox(10, aide, vues, defilement, sansDetail, manuel, bas);
+        VBox racine = new VBox(10, aide, vues, defilement, sansDetail, manuel, ensemble, bas);
         racine.getStyleClass().add("fenetre");
-        Scene scene = new Scene(racine, 1180, 780);
+        Scene scene = new Scene(racine, 1180, 820);
         scene.getStylesheets().add(PanoApp.class.getResource("style.css").toExternalForm());
         setScene(scene);
         setMinWidth(900);
@@ -83,13 +94,13 @@ class FenetrePoints extends Stage {
         choixA.setOnAction(e -> photosChoisies());
         choixB.setOnAction(e -> photosChoisies());
         placer.setOnAction(e -> {
-            positions.put(choixA.getValue().fichier(),
+            positions.put(choixA.getValue().id(),
                     new Position(azimut.getValue(), elevation.getValue(), roulis.getValue()));
             afficherPoints();
             afficherMessage("Placement enregistré. Cliquez sur « Appliquer » pour voir le résultat.", false);
         });
         oublier.setOnAction(e -> {
-            positions.remove(choixA.getValue().fichier());
+            positions.remove(choixA.getValue().id());
             afficherPoints();
         });
         appliquer.setOnAction(e -> recalculer.run());
@@ -116,7 +127,7 @@ class FenetrePoints extends Stage {
         choix.setConverter(new StringConverter<>() {
             @Override
             public String toString(Photo p) {
-                return p == null ? "" : p.fichier().getFileName() + (placees.contains(p.fichier()) ? "" : "  (non placée)");
+                return p == null ? "" : p.nom() + (placees.contains(p.id()) ? "" : "  (non placée)");
             }
 
             @Override
@@ -132,7 +143,7 @@ class FenetrePoints extends Stage {
     }
 
     /** Met à jour la fenêtre après un calcul ou une modification de la liste des photos. */
-    void actualiser(List<Photo> nouvelles, Set<Path> placees, Map<PointControle, Double> erreurs) {
+    void actualiser(List<Photo> nouvelles, Set<String> placees, Map<PointControle, Double> erreurs) {
         Photo a = choixA.getValue(), b = choixB.getValue();
         this.photos = List.copyOf(nouvelles);
         this.placees = placees;
@@ -141,7 +152,7 @@ class FenetrePoints extends Stage {
         choixA.getItems().setAll(photos);
         choixB.getItems().setAll(photos);
         if (a == null || !photos.contains(a))
-            a = photos.stream().filter(p -> !placees.contains(p.fichier())).findFirst().orElse(photos.getFirst());
+            a = photos.stream().filter(p -> !placees.contains(p.id())).findFirst().orElse(photos.getFirst());
         if (b == null || !photos.contains(b) || b == a) b = voisine(a);
         choixA.setValue(a);
         choixB.setValue(b);
@@ -153,7 +164,7 @@ class FenetrePoints extends Stage {
     private Photo voisine(Photo a) {
         int i = photos.indexOf(a);
         return photos.stream().filter(p -> p != a)
-                .min(Comparator.comparing((Photo p) -> !placees.contains(p.fichier()))
+                .min(Comparator.comparing((Photo p) -> !placees.contains(p.id()))
                         .thenComparing(p -> Math.abs(photos.indexOf(p) - i))).orElse(null);
     }
 
@@ -163,7 +174,7 @@ class FenetrePoints extends Stage {
         Photo a = choixA.getValue(), b = choixB.getValue();
         vueA.afficher(a == null ? null : images.versImage(a.reduite()));
         vueB.afficher(b == null ? null : images.versImage(b.reduite()));
-        Position p = a == null ? null : positions.get(a.fichier());
+        Position p = a == null ? null : positions.get(a.id());
         azimut.getValueFactory().setValue(p == null ? 0 : p.azimut());
         elevation.getValueFactory().setValue(p == null ? 0 : p.elevation());
         roulis.getValueFactory().setValue(p == null ? 0 : p.roulis());
@@ -179,7 +190,7 @@ class FenetrePoints extends Stage {
         if (gauche) attenteA = new double[]{u, v};
         else attenteB = new double[]{u, v};
         if (attenteA != null && attenteB != null) {
-            points.add(new PointControle(a.fichier(), attenteA[0], attenteA[1], b.fichier(), attenteB[0], attenteB[1]));
+            points.add(new PointControle(a.id(), attenteA[0], attenteA[1], b.id(), attenteB[0], attenteB[1]));
             attenteA = attenteB = null;
             afficherMessage("Point ajouté. Cliquez sur « Appliquer » quand vous avez terminé.", false);
         } else afficherMessage("Cliquez maintenant sur le même détail " + (gauche ? "à droite." : "à gauche."), false);
@@ -194,9 +205,9 @@ class FenetrePoints extends Stage {
         if (a == null || b == null) return;
         int n = 0;
         for (PointControle p : List.copyOf(points)) {
-            if (!p.concerne(a.fichier(), b.fichier()) || a == b) continue;
+            if (!p.concerne(a.id(), b.id()) || a == b) continue;
             String numero = String.valueOf(++n);
-            double[] sa = p.sur(a.fichier()), sb = p.sur(b.fichier());
+            double[] sa = p.sur(a.id()), sb = p.sur(b.id());
             vueA.ajouterRepere(sa[0], sa[1], numero, false);
             vueB.ajouterRepere(sb[0], sb[1], numero, false);
             Double erreur = erreurs.get(p);
@@ -217,8 +228,8 @@ class FenetrePoints extends Stage {
         if (n == 0) liste.getChildren().add(new Label("Aucun point entre ces deux photos."));
         if (attenteA != null) vueA.ajouterRepere(attenteA[0], attenteA[1], "?", true);
         if (attenteB != null) vueB.ajouterRepere(attenteB[0], attenteB[1], "?", true);
-        oublier.setDisable(!positions.containsKey(a.fichier()));
-        placer.setDisable(placees.contains(a.fichier()) && !positions.containsKey(a.fichier()));
+        oublier.setDisable(!positions.containsKey(a.id()));
+        placer.setDisable(placees.contains(a.id()) && !positions.containsKey(a.id()));
     }
 
     void afficherMessage(String texte, boolean erreur) {

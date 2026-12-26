@@ -23,28 +23,38 @@ class SphereStitcher {
     private Memoire memoire;        // évite de tout recomparer après l'ajout d'un point manuel
     private final RenduSpherique rendu = new RenduSpherique();
 
+    /** Toutes les photos sont supposées prises avec le même objectif. */
     Calage caler(List<Mat> reduites, boolean carteGraphique, Suivi suivi) throws StitchException {
-        return caler(reduites, List.of(), Map.of(), carteGraphique, suivi);
+        return caler(reduites, new int[reduites.size()], List.of(), Map.of(), Position.NEUTRE, carteGraphique, suivi);
     }
 
-    /** @param positions orientation donnée à la main, par indice ; ignorée si la photo se raccorde autrement */
-    Calage caler(List<Mat> reduites, List<AlignementSpherique.Manuel> manuels, Map<Integer, Position> positions,
-                 boolean carteGraphique, Suivi suivi) throws StitchException {
-        var alignement = aligner(reduites, manuels, carteGraphique, suivi);
+    /**
+     * @param groupes     numéro d'objectif de chaque photo
+     * @param positions   orientation donnée à la main, par indice ; ignorée si la photo se raccorde autrement
+     * @param orientation rotation appliquée à tout le panorama
+     */
+    Calage caler(List<Mat> reduites, int[] groupes, List<AlignementSpherique.Manuel> manuels,
+                 Map<Integer, Position> positions, Position orientation, boolean carteGraphique, Suivi suivi)
+            throws StitchException {
+        var alignement = aligner(reduites, groupes, manuels, carteGraphique, suivi);
+        double[][] rotations = alignement.rotations();
+        double[] monde = orientation.rotation();
+        for (int i = 0; i < rotations.length; i++)
+            if (rotations[i] != null) rotations[i] = Rotation.produit(monde, rotations[i]);
         positions.forEach((i, position) -> {
-            if (alignement.rotations()[i] == null) alignement.rotations()[i] = position.rotation();
+            if (rotations[i] == null) rotations[i] = position.rotation();
         });
         return completer(reduites, alignement, suivi);
     }
 
     /** Première partie du calage : orientation des photos et objectif. */
-    AlignementSpherique.Resultat aligner(List<Mat> reduites, List<AlignementSpherique.Manuel> manuels,
-                                         boolean carteGraphique, Suivi suivi) throws StitchException {
+    AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes,
+                                         List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi) throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
             throw new StitchException("Trop de photos : " + RenduSpherique.PHOTOS_MAX + " au maximum.");
         var aligneur = new AlignementSpherique(carteGraphique);
         if (memoire == null || !memoire.photos.equals(reduites))
-            memoire = new Memoire(List.copyOf(reduites), aligneur.detecter(reduites, suivi));
+            memoire = new Memoire(List.copyOf(reduites), aligneur.detecter(reduites, groupes, suivi));
         return aligneur.aligner(memoire.detection, manuels, suivi);
     }
 
@@ -81,7 +91,7 @@ class SphereStitcher {
         for (int i = 0; i < rotations.length; i++)
             if (rotations[i] != null) rotations[i] = Rotation.produit(pivot, rotations[i]);
         var a = calage.alignement;
-        return new Calage(new AlignementSpherique.Resultat(a.objectif(), rotations, a.erreur(), a.ecarts()),
+        return new Calage(new AlignementSpherique.Resultat(a.objectifs(), a.groupes(), rotations, a.erreur(), a.ecarts()),
                 calage.exposition, new Coutures(l, h, zones));
     }
 
@@ -93,9 +103,7 @@ class SphereStitcher {
 
     RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
                                      int largeurMax, Suivi suivi) throws IOException {
-        int cote = 0;
-        for (int i : calage.alignement.utilisees()) cote = Math.max(cote, Math.max(tailles[i][0], tailles[i][1]));
-        int largeur = RenduSpherique.largeurIdeale(calage.alignement.objectif(), cote, largeurMax);
+        int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMax);
         return rendu.dessiner(source, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, suivi);
     }
 

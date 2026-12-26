@@ -12,12 +12,16 @@ import static org.bytedeco.opencv.global.opencv_imgproc.INTER_AREA;
 import static org.bytedeco.opencv.global.opencv_imgproc.resize;
 
 /**
- * Corrections de luminosité : un gain par photo et par canal, et un vignettage commun.
+ * Corrections de luminosité : un gain par photo et par canal, et un vignettage par objectif.
  *
- * @param gains      logarithme du gain, [photo][canal BGR]
- * @param vignettage coefficients de r² et r⁴ dans le logarithme de la correction
+ * @param gains       logarithme du gain, [photo][canal BGR]
+ * @param vignettages coefficients de r² et r⁴ dans le logarithme de la correction, par photo
  */
-record Exposition(double[][] gains, double[] vignettage) {
+record Exposition(double[][] gains, double[][] vignettages) {
+
+    double[] vignettage(int photo) {
+        return vignettages[photo];
+    }
 
     private static final int COTE = 200;
 
@@ -34,9 +38,9 @@ record Exposition(double[][] gains, double[] vignettage) {
                 double e = (double) COTE / Math.max(p.cols(), p.rows());
                 resize(p, petite, new Size(Math.max(1, (int) (p.cols() * e)), Math.max(1, (int) (p.rows() * e))), 0, 0, INTER_AREA);
                 pixels[i] = petite.createIndexer();
-                projections[i] = new Projection(alignement.objectif(), alignement.rotations()[i], petite.cols(), petite.rows());
+                projections[i] = new Projection(alignement.objectif(i), alignement.rotations()[i], petite.cols(), petite.rows());
             }
-            double pas = Math.min(2, alignement.objectif().angleDeVue() / 25);
+            double pas = Math.min(2, alignement.optiques().stream().mapToDouble(Objectif::angleDeVue).min().orElse(50) / 25);
             double[] point = new double[3];
             for (double lat = -90 + pas / 2; lat < 90; lat += pas) {
                 double pasLon = pas / Math.max(0.02, Math.cos(Math.toRadians(lat)));
@@ -55,43 +59,48 @@ record Exposition(double[][] gains, double[] vignettage) {
                             logs[c] = Math.log(Math.max(1, valeur));
                         }
                         if (!utilisable) continue;
-                        Mesure m = new Mesure(i, -1, logs, point[2], point[2] * point[2]);
+                        Mesure m = new Mesure(i, -1, logs, point[2], 0);
                         if (reference == null) reference = m;
                         else mesures.add(new Mesure(reference.i, i, new double[]{reference.ecart[0] - logs[0],
                                 reference.ecart[1] - logs[1], reference.ecart[2] - logs[2]},
-                                reference.r2 - m.r2, reference.r4 - m.r4));
+                                reference.r2i, m.r2i));
                     }
                 }
             }
         }
-        // Inconnues : gains des trois canaux, puis les deux coefficients de vignettage.
-        int taille = 3 * n + 2;
+        // Inconnues : gains des trois canaux de chaque photo, puis deux coefficients de vignettage par objectif.
+        int[] groupes = alignement.groupes();
+        int optiques = alignement.objectifs().length, taille = 3 * n + 2 * optiques;
         double[] x = new double[taille];
         for (int tour = 0; tour < 8; tour++) {               // moindres carrés repondérés
             double[][] h = new double[taille][taille];
             double[] g = new double[taille];
             for (int k = 0; k < 3 * n; k++) h[k][k] = 0.02 * (1 + mesures.size() / (double) n);
-            h[taille - 2][taille - 2] = h[taille - 1][taille - 1] = 0.002 * (1 + mesures.size());
+            for (int k = 3 * n; k < taille; k++) h[k][k] = 0.002 * (1 + mesures.size());
             for (Mesure m : mesures)
                 for (int c = 0; c < 3; c++) {
-                    int a = 3 * m.i + c, b = 3 * m.j + c, v = taille - 2, w = taille - 1;
-                    double e = m.ecart[c] + x[a] - x[b] + x[v] * m.r2 + x[w] * m.r4;
+                    int vi = 3 * n + 2 * groupes[m.i], vj = 3 * n + 2 * groupes[m.j];
+                    int[] col = {3 * m.i + c, 3 * m.j + c, vi, vi + 1, vj, vj + 1};
+                    double[] d = {1, -1, m.r2i, m.r2i * m.r2i, -m.r2j, -m.r2j * m.r2j};
+                    double e = m.ecart[c];
+                    for (int p = 0; p < 6; p++) e += x[col[p]] * d[p];
                     double poids = tour == 0 ? 1 : 1 / (1 + (e / 0.05) * (e / 0.05));
-                    int[] col = {a, b, v, w};
-                    double[] d = {1, -1, m.r2, m.r4};
-                    for (int p = 0; p < 4; p++) {
+                    for (int p = 0; p < 6; p++) {
                         g[col[p]] -= poids * d[p] * m.ecart[c];
-                        for (int q = 0; q < 4; q++) h[col[p]][col[q]] += poids * d[p] * d[q];
+                        for (int q = 0; q < 6; q++) h[col[p]][col[q]] += poids * d[p] * d[q];
                     }
                 }
             x = AlignementSpherique.Ajustement.resoudre(h, g, 0);
         }
-        double[][] gains = new double[n][3];
-        for (int i = 0; i < n; i++) System.arraycopy(x, 3 * i, gains[i], 0, 3);
-        return new Exposition(gains, new double[]{x[taille - 2], x[taille - 1]});
+        double[][] gains = new double[n][3], vignettages = new double[n][2];
+        for (int i = 0; i < n; i++) {
+            System.arraycopy(x, 3 * i, gains[i], 0, 3);
+            System.arraycopy(x, 3 * n + 2 * groupes[i], vignettages[i], 0, 2);
+        }
+        return new Exposition(gains, vignettages);
     }
 
     /** Écart de logarithme entre deux photos vues au même endroit de la sphère. */
-    private record Mesure(int i, int j, double[] ecart, double r2, double r4) {
+    private record Mesure(int i, int j, double[] ecart, double r2i, double r2j) {
     }
 }

@@ -19,12 +19,12 @@ final class Projection {
         this.largeur = largeur;
         this.hauteur = hauteur;
         this.cote = Math.max(largeur, hauteur);
-        this.cx = largeur / 2.0;
-        this.cy = hauteur / 2.0;
+        this.cx = largeur / 2.0 + objectif.dx() * cote;
+        this.cy = hauteur / 2.0 + objectif.dy() * cote;
     }
 
     /**
-     * @param sortie reçoit x, y (en pixels) et le carré de la distance au centre (grand côté = 1)
+     * @param sortie reçoit x, y (en pixels) et le carré de la distance au centre optique (grand côté = 1)
      * @return faux si la direction n'est pas visible sur la photo
      */
     boolean projeter(double x, double y, double z, double[] sortie) {

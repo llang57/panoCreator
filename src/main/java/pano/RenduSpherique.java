@@ -47,10 +47,11 @@ class RenduSpherique {
         }
     }
 
-    /** Largeur qui conserve la définition des photos, limitée à {@code maximum}. */
-    static int largeurIdeale(Objectif objectif, int grandCote, int maximum) {
-        double pleine = 2 * Math.PI * objectif.focale() * grandCote;
-        return (int) Math.min(maximum, Math.max(512, pleine)) / 64 * 64;
+    /** Largeur qui conserve la définition de la photo la plus fine, limitée à {@code maximum}. */
+    static int largeurIdeale(AlignementSpherique.Resultat alignement, int[][] tailles, int maximum) {
+        double focale = alignement.utilisees().stream()          // en pixels
+                .mapToDouble(i -> alignement.objectif(i).focale() * Math.max(tailles[i][0], tailles[i][1])).max().orElse(0);
+        return (int) Math.min(maximum, Math.max(512, 2 * Math.PI * focale)) / 64 * 64;
     }
 
     /** @param tailles largeur et hauteur de chaque photo telle que fournie par la source */
@@ -60,7 +61,7 @@ class RenduSpherique {
         Projection[] projections = new Projection[n];
         for (int i = 0; i < n; i++)
             if (alignement.rotations()[i] != null)
-                projections[i] = new Projection(alignement.objectif(), alignement.rotations()[i], tailles[i][0], tailles[i][1]);
+                projections[i] = new Projection(alignement.objectif(i), alignement.rotations()[i], tailles[i][0], tailles[i][1]);
         double[] sin = new double[largeur], cos = new double[largeur];
         for (int x = 0; x < largeur; x++) {
             double lon = ((x + 0.5) / largeur - 0.5) * 2 * Math.PI;
@@ -210,7 +211,7 @@ class RenduSpherique {
         ByteBuffer valides = masque.createBuffer(), attribution = zones.createBuffer();
         float[] gain = new float[3];
         for (int c = 0; c < 3; c++) gain[c] = (float) Math.exp(exposition.gains()[indice][c]);
-        double v1 = exposition.vignettage()[0], v2 = exposition.vignettage()[1];
+        double v1 = exposition.vignettage(indice)[0], v2 = exposition.vignettage(indice)[1];
 
         int tranches = (h + TRANCHE - 1) / TRANCHE;
         IntStream.range(0, tranches).parallel().forEach(t -> {

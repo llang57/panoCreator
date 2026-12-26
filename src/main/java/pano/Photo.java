@@ -8,7 +8,32 @@ import java.nio.file.Path;
 /**
  * Photo importée : seule une version réduite reste en mémoire, l'original est relu à l'export.
  *
+ * @param partie  partie du fichier utilisée ; une caméra 360° met deux photos dans un même fichier
  * @param largeur dimensions de l'original, une fois remis à l'endroit
  */
-record Photo(Path fichier, Mat reduite, Image vignette, int largeur, int hauteur) {
+record Photo(Path fichier, Partie partie, Mat reduite, Image vignette, int largeur, int hauteur) {
+
+    enum Partie {
+        ENTIERE(""), GAUCHE(" (objectif gauche)"), DROITE(" (objectif droit)");
+
+        final String suffixe;
+
+        Partie(String suffixe) {
+            this.suffixe = suffixe;
+        }
+    }
+
+    /** Identifiant unique, y compris entre les deux moitiés d'un même fichier. */
+    String id() {
+        return fichier + partie.suffixe;
+    }
+
+    String nom() {
+        return fichier.getFileName() + partie.suffixe;
+    }
+
+    /** Deux photos de même signature sont supposées prises avec le même objectif. */
+    String optique() {
+        return partie + " " + Math.max(largeur, hauteur) + "x" + Math.min(largeur, hauteur);
+    }
 }

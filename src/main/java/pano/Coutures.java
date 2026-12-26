@@ -72,7 +72,7 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
         try (PointerScope memoire = new PointerScope()) {
             // Réduite à la finesse de la carte, pour comparer des moyennes et non des pixels isolés.
             double cote = Math.max(photo.cols(), photo.rows());
-            double e = l / (2 * Math.PI * alignement.objectif().focale()) / cote;
+            double e = l / (2 * Math.PI * alignement.objectif(i).focale()) / cote;
             e = Math.min(1, Math.max(e, 64 / cote));
             Mat petite = new Mat();
             resize(photo, petite, new Size(Math.max(1, (int) Math.round(photo.cols() * e)),
@@ -80,8 +80,8 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
             int pl = petite.cols();
             byte[] pixels = new byte[3 * pl * petite.rows()];
             petite.<ByteBuffer>createBuffer().get(pixels);
-            Projection projection = new Projection(alignement.objectif(), alignement.rotations()[i], pl, petite.rows());
-            double[] gains = exposition.gains()[i], v = exposition.vignettage();
+            Projection projection = new Projection(alignement.objectif(i), alignement.rotations()[i], pl, petite.rows());
+            double[] gains = exposition.gains()[i], v = exposition.vignettage(i);
             IntStream.range(0, h).parallel().forEach(y -> {
                 double lat = ((y + 0.5) / h - 0.5) * Math.PI;
                 double[] point = new double[3];

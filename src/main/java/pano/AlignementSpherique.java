@@ -22,11 +22,23 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
 class AlignementSpherique {
 
     /**
+     * @param objectifs un objectif par groupe de photos
+     * @param groupes   groupe de chaque photo
      * @param rotations matrice appareil → monde de chaque photo, null si elle n'a pas pu être placée
      * @param erreur    erreur typique de raccord, en fraction du grand côté de la photo
      * @param ecarts    écart de chaque point manuel, dans la même unité ; NaN si une photo n'est pas placée
      */
-    record Resultat(Objectif objectif, double[][] rotations, double erreur, double[] ecarts) {
+    record Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts) {
+        /** Objectif de la photo i. */
+        Objectif objectif(int i) {
+            return objectifs[groupes[i]];
+        }
+
+        /** Objectifs des photos placées. */
+        List<Objectif> optiques() {
+            return utilisees().stream().map(i -> groupes[i]).distinct().map(g -> objectifs[g]).toList();
+        }
+
         Set<Integer> utilisees() {
             Set<Integer> s = new TreeSet<>();
             for (int i = 0; i < rotations.length; i++) if (rotations[i] != null) s.add(i);
@@ -40,13 +52,13 @@ class AlignementSpherique {
 
     /** Ressemblances trouvées entre les photos : la partie longue du calcul, indépendante des points manuels. */
     static final class Detection {
-        private final int nombre;
-        private final double cercle;
+        private final int[] groupes;
+        private final Objectif[] gabarits;        // disque image de chaque groupe, optique encore inconnue
         private final List<Paire> paires;
 
-        private Detection(int nombre, double cercle, List<Paire> paires) {
-            this.nombre = nombre;
-            this.cercle = cercle;
+        private Detection(int[] groupes, Objectif[] gabarits, List<Paire> paires) {
+            this.groupes = groupes;
+            this.gabarits = gabarits;
             this.paires = paires;
         }
     }
@@ -77,39 +89,45 @@ class AlignementSpherique {
     private record Rotations(double[] relative, int valides) {
     }
 
-    Detection detecter(List<Mat> photos, Suivi suivi) throws StitchException {
+    /** @param groupes numéro d'objectif de chaque photo, à partir de 0 */
+    Detection detecter(List<Mat> photos, int[] groupes, Suivi suivi) throws StitchException {
         if (photos.size() < 2) throw new StitchException("Il faut au moins deux photos.");
-        double cercle = mesurerCercle(photos);
-        return new Detection(photos.size(), cercle, apparier(photos, cercle, suivi));
+        Objectif[] gabarits = new Objectif[Arrays.stream(groupes).max().orElse(0) + 1];
+        for (int g = 0; g < gabarits.length; g++) {
+            int groupe = g;
+            gabarits[g] = mesurerDisque(IntStream.range(0, groupes.length).filter(i -> groupes[i] == groupe)
+                    .mapToObj(photos::get).toList());
+        }
+        return new Detection(groupes, gabarits, apparier(photos, groupes, gabarits, suivi));
     }
 
     Resultat aligner(Detection detection, List<Manuel> manuels, Suivi suivi) throws StitchException {
         List<Paire> paires = detection.paires;
-        int nombre = detection.nombre;
+        int[] groupes = detection.groupes;
         if (paires.isEmpty()) throw sansChevauchement();
 
         suivi.etape("Estimation de l'objectif…", 0.5);
-        Objectif objectif = chercherObjectif(paires, detection.cercle);
+        Objectif[] objectifs = chercherObjectifs(paires, groupes, detection.gabarits);
 
         suivi.etape("Placement des photos…", 0.6);
-        List<Lien> liens = valider(paires, objectif, SEUIL_LARGE);
+        List<Lien> liens = valider(paires, objectifs, groupes, SEUIL_LARGE);
         if (liens.isEmpty()) throw sansChevauchement();
-        Ajustement a = placer(nombre, liens, manuels, objectif, suivi);
+        Ajustement a = placer(liens, manuels, objectifs, groupes, suivi);
 
         // Second passage : l'objectif étant mieux connu, on retrie toutes les paires plus sévèrement.
         suivi.etape("Ajustement global…", 0.85);
-        List<Lien> fins = valider(paires, a.objectif, SEUIL_FIN);
+        List<Lien> fins = valider(paires, a.objectifs, groupes, SEUIL_FIN);
         if (!fins.isEmpty()) {
-            Ajustement b = placer(nombre, fins, manuels, a.objectif, suivi);
+            Ajustement b = placer(fins, manuels, a.objectifs.clone(), groupes, suivi);
             if (b.nombre() >= a.nombre()) a = b;
         }
-        a.optimiser(60, 0.0006, 3);
+        a.optimiser(60, 0.0006, Ajustement.TOUT);
         double erreur = a.erreurMediane();
         Ajustement fin = a;
         double[] ecarts = manuels.stream().mapToDouble(m -> fin.rotations[m.i] == null || fin.rotations[m.j] == null
                 ? Double.NaN : fin.ecart(m)).toArray();
         redresser(a.rotations);
-        return new Resultat(a.objectif, a.rotations, erreur, ecarts);
+        return new Resultat(a.objectifs, groupes, a.rotations, erreur, ecarts);
     }
 
     private static StitchException sansChevauchement() {
@@ -119,7 +137,7 @@ class AlignementSpherique {
 
     // ---- Points communs ----
 
-    private List<Paire> apparier(List<Mat> photos, double cercle, Suivi suivi) {
+    private List<Paire> apparier(List<Mat> photos, int[] groupes, Objectif[] gabarits, Suivi suivi) {
         int n = photos.size();
         double[][][] points = new double[n][][];
         try (PointerScope memoire = new PointerScope()) {
@@ -130,13 +148,15 @@ class AlignementSpherique {
                 KeyPointVector cles = new KeyPointVector();
                 // Le bord d'un disque image est identique sur toutes les photos : il tromperait la comparaison.
                 Mat zone = new Mat();
-                if (cercle < Objectif.SANS_CERCLE) {
+                Objectif gabarit = gabarits[groupes[i]];
+                double cote = Math.max(photo.cols(), photo.rows());
+                if (gabarit.circulaire()) {
                     zone = new Mat(photo.size(), CV_8U, Scalar.BLACK);
-                    circle(zone, new Point(photo.cols() / 2, photo.rows() / 2),
-                            (int) (0.97 * cercle * Math.max(photo.cols(), photo.rows())), Scalar.WHITE, FILLED, LINE_8, 0);
+                    circle(zone, new Point((int) (photo.cols() / 2.0 + gabarit.dx() * cote),
+                                    (int) (photo.rows() / 2.0 + gabarit.dy() * cote)),
+                            (int) (0.98 * gabarit.cercle() * cote), Scalar.WHITE, FILLED, LINE_8, 0);
                 }
                 SIFT.create(POINTS_MAX, 3, 0.02, 10, 1.6, CV_8U).detectAndCompute(photo, zone, cles, d);
-                double cote = Math.max(photo.cols(), photo.rows());
                 points[i] = new double[(int) cles.size()][];
                 for (int k = 0; k < points[i].length; k++) {
                     Point2f p = cles.get(k).pt();
@@ -224,71 +244,153 @@ class AlignementSpherique {
     // ---- Focale et rotations de chaque paire ----
 
     /**
-     * Essaie chaque type d'objectif et toute une gamme de focales, puis garde l'hypothèse
-     * qui explique le plus de points communs. À égalité, l'objectif classique l'emporte.
+     * Détermine l'objectif de chaque groupe : d'abord celui dont les photos se recouvrent le plus,
+     * puis les autres de proche en proche. Sans recouvrement interne (caméra à deux objectifs),
+     * tous les groupes sont supposés avoir la même optique, à un ajustement près.
      */
-    private static Objectif chercherObjectif(List<Paire> paires, double cercle) {
+    private static Objectif[] chercherObjectifs(List<Paire> paires, int[] groupes, Objectif[] gabarits) {
+        Objectif[] trouves = new Objectif[gabarits.length];
+        int premier = groupeSuivant(paires, groupes, trouves);
+        if (premier < 0) {
+            Objectif commun = balayer(paires, groupes, gabarits, trouves, -1);
+            for (int g = 0; g < trouves.length; g++) trouves[g] = gabarits[g].essayer(commun.type(), commun.focale());
+            return trouves;
+        }
+        for (int g = premier; g >= 0; g = groupeSuivant(paires, groupes, trouves)) {
+            int groupe = g;
+            List<Paire> utiles = paires.stream().filter(p -> exploitable(p, groupe, groupes, trouves)).toList();
+            Objectif o = balayer(utiles, groupes, gabarits, trouves, g);
+            trouves[g] = gabarits[g].essayer(o.type(), o.focale());
+        }
+        for (int g = 0; g < trouves.length; g++)          // photos isolées : même optique, faute de mieux
+            if (trouves[g] == null) trouves[g] = gabarits[g].essayer(trouves[premier].type(), trouves[premier].focale());
+        return trouves;
+    }
+
+    /** Vrai si la paire renseigne sur le groupe : l'autre photo est du même groupe ou d'un groupe connu. */
+    private static boolean exploitable(Paire p, int groupe, int[] groupes, Objectif[] trouves) {
+        int a = groupes[p.i], b = groupes[p.j];
+        return a == groupe && (b == groupe || trouves[b] != null) || b == groupe && trouves[a] != null;
+    }
+
+    private static int groupeSuivant(List<Paire> paires, int[] groupes, Objectif[] trouves) {
+        int choix = -1, max = 0;
+        for (int g = 0; g < trouves.length; g++) {
+            if (trouves[g] != null) continue;
+            int soutien = 0;
+            for (Paire p : paires) if (exploitable(p, g, groupes, trouves)) soutien += p.couples.length;
+            if (soutien > max) {
+                max = soutien;
+                choix = g;
+            }
+        }
+        return choix;
+    }
+
+    /**
+     * Essaie chaque type d'objectif et toute une gamme de focales pour un groupe (ou tous si -1), et garde
+     * l'hypothèse qui explique le plus de points communs. À égalité, l'objectif classique l'emporte.
+     */
+    private static Objectif balayer(List<Paire> paires, int[] groupes, Objectif[] gabarits, Objectif[] trouves, int groupe) {
         List<Paire> meilleures = paires.subList(0, Math.min(40, paires.size()));
         List<Objectif> essais = new ArrayList<>();
-        ajouterFocales(essais, Objectif.Type.RECTILIGNE, 0.23, 4.8, cercle);      // 130° à 12°
-        ajouterFocales(essais, Objectif.Type.EQUISOLIDE, 0.12, 0.6, cercle);
-        ajouterFocales(essais, Objectif.Type.EQUIDISTANT, 0.12, 0.6, cercle);
-        double[] scores = essais.parallelStream().mapToDouble(o -> meilleures.stream()
-                .mapToInt(p -> ransac(p.couples, o, SEUIL_LARGE / 2, 150).valides).sum()
-                * (o.type() == Objectif.Type.RECTILIGNE ? 1.03 : 1)).toArray();
+        ajouterFocales(essais, Objectif.Type.RECTILIGNE, 0.23, 4.8);               // 130° à 12°
+        ajouterFocales(essais, Objectif.Type.EQUISOLIDE, 0.12, 0.6);
+        ajouterFocales(essais, Objectif.Type.EQUIDISTANT, 0.12, 0.6);
+        for (int g = 0; g < gabarits.length; g++) {
+            Objectif gabarit = gabarits[g];
+            if (gabarit.circulaire() && (groupe < 0 || g == groupe))
+                essais.removeIf(o -> o.type() == Objectif.Type.RECTILIGNE
+                        || !gabarit.essayer(o.type(), o.focale()).plausible());
+        }
+        double[] scores = essais.parallelStream().mapToDouble(o -> {
+            Objectif[] hypothese = new Objectif[gabarits.length];
+            for (int g = 0; g < hypothese.length; g++)
+                hypothese[g] = groupe < 0 || g == groupe ? gabarits[g].essayer(o.type(), o.focale()) : trouves[g];
+            return meilleures.stream().mapToInt(p -> ransac(p.couples, hypothese[groupes[p.i]],
+                    hypothese[groupes[p.j]], SEUIL_LARGE / 2, 150).valides).sum()
+                    * (o.type() == Objectif.Type.RECTILIGNE ? 1.03 : 1);
+        }).toArray();
         int m = 0;
         for (int k = 1; k < scores.length; k++) if (scores[k] > scores[m]) m = k;
         return essais.get(m);
     }
 
-    private static void ajouterFocales(List<Objectif> essais, Objectif.Type type, double min, double max, double cercle) {
-        for (double f = min; f <= max; f *= 1.065) essais.add(new Objectif(type, f, 0, 0, cercle));
+    private static void ajouterFocales(List<Objectif> essais, Objectif.Type type, double min, double max) {
+        for (double f = min; f <= max; f *= 1.065) essais.add(new Objectif(type, f, 0, 0, Objectif.SANS_CERCLE));
     }
 
-    /** Rayon du disque image d'un fisheye circulaire : au-delà, toutes les photos sont noires. */
-    private static double mesurerCercle(List<Mat> photos) {
-        double coin = 1;
-        for (Mat p : photos) coin = Math.min(coin, Math.hypot(p.cols(), p.rows()) / 2 / Math.max(p.cols(), p.rows()));
-        double pas = 0.004;
-        for (double r = coin - 0.01; r > 0.15; r -= pas) {
-            int max = 0;
-            for (Mat p : photos) {
-                double cote = Math.max(p.cols(), p.rows());
-                try (UByteIndexer pixels = p.createIndexer()) {
-                    int eclaires = 0;
-                    for (int k = 0; k < 180; k++) {
-                        int x = (int) (p.cols() / 2.0 + r * cote * Math.cos(k * Math.PI / 90));
-                        int y = (int) (p.rows() / 2.0 + r * cote * Math.sin(k * Math.PI / 90));
-                        if (x < 0 || y < 0 || x >= p.cols() || y >= p.rows()) continue;
-                        if (pixels.get(y, x, 0) + pixels.get(y, x, 1) + pixels.get(y, x, 2) > 60) eclaires++;
-                    }
-                    max = Math.max(max, eclaires);
-                }
+    /**
+     * Mesure le disque image d'un fisheye circulaire : au-delà, toutes les photos du groupe sont noires.
+     * Le centre du disque est aussi une bonne estimation du centre optique.
+     */
+    private static Objectif mesurerDisque(List<Mat> photos) {
+        Objectif sansDisque = new Objectif(1, 0, 0);
+        if (photos.isEmpty()) return sansDisque;
+        int l = photos.getFirst().cols(), h = photos.getFirst().rows();
+        if (photos.stream().anyMatch(p -> p.cols() != l || p.rows() != h)) return sansDisque;
+        boolean[][] eclaire = new boolean[h][l];
+        for (Mat p : photos)
+            try (UByteIndexer pixels = p.createIndexer()) {
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < l; x++)
+                        eclaire[y][x] |= pixels.get(y, x, 0) + pixels.get(y, x, 1) + pixels.get(y, x, 2) > 60;
             }
-            if (max > 4) return r > coin - 0.03 ? Objectif.SANS_CERCLE : r - 2 * pas;
+        int[] colonnes = new int[l], lignes = new int[h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < l; x++)
+                if (eclaire[y][x]) {
+                    colonnes[x]++;
+                    lignes[y]++;
+                }
+        double cote = Math.max(l, h), cx = milieu(colonnes, h), cy = milieu(lignes, l), pas = 0.002;
+        double coin = Math.hypot(l, h) / 2 / cote;
+        for (double r = coin - 0.01; r > 0.15; r -= pas) {
+            int allumes = 0;
+            for (int k = 0; k < 360; k++) {
+                int x = (int) (cx + r * cote * Math.cos(Math.toRadians(k))), y = (int) (cy + r * cote * Math.sin(Math.toRadians(k)));
+                if (x >= 0 && y >= 0 && x < l && y < h && eclaire[y][x]) allumes++;
+            }
+            if (allumes > 20) return r > coin - 0.03 ? sansDisque : new Objectif(Objectif.Type.EQUIDISTANT, 1, 0, 0,
+                    r - 2 * pas, (cx - l / 2.0) / cote, (cy - h / 2.0) / cote);
         }
-        return Objectif.SANS_CERCLE;
+        return sansDisque;
     }
 
-    private static List<Lien> valider(List<Paire> paires, Objectif o, double seuil) {
+    /** Milieu de la partie éclairée, ou milieu de la photo si elle touche un bord. */
+    private static double milieu(int[] comptes, int longueur) {
+        int debut = 0, fin = comptes.length - 1;
+        while (debut < fin && comptes[debut] < 0.02 * longueur) debut++;
+        while (fin > debut && comptes[fin] < 0.02 * longueur) fin--;
+        int marge = comptes.length / 200;
+        return debut <= marge || fin >= comptes.length - 1 - marge ? comptes.length / 2.0 : (debut + fin + 1) / 2.0;
+    }
+
+    /** Un écart angulaire multiplié par cette valeur devient une distance sur la photo. */
+    private static double echelle(Objectif a, Objectif b) {
+        return Math.sqrt(a.focale() * b.focale());
+    }
+
+    private static List<Lien> valider(List<Paire> paires, Objectif[] objectifs, int[] groupes, double seuil) {
         return paires.parallelStream().map(p -> {
-            Rotations r = ransac(p.couples, o, seuil, 1500);
+            Objectif oi = objectifs[groupes[p.i]], oj = objectifs[groupes[p.j]];
+            Rotations r = ransac(p.couples, oi, oj, seuil, 1500);
             if (r.relative == null || r.valides < COUPLES_MIN || r.valides < 8 + 0.2 * p.couples.length) return null;
             double[][] bons = Arrays.stream(p.couples)
-                    .filter(c -> ecart(r.relative, o.rayon(c[0], c[1]), o.rayon(c[2], c[3])) * o.focale() < seuil)
+                    .filter(c -> ecart(r.relative, oi.rayon(c[0], c[1]), oj.rayon(c[2], c[3])) * echelle(oi, oj) < seuil)
                     .toArray(double[][]::new);
             return new Lien(p.i, p.j, bons, r.relative);
         }).filter(Objects::nonNull).toList();
     }
 
-    private static Rotations ransac(double[][] couples, Objectif o, double seuil, int essais) {
+    private static Rotations ransac(double[][] couples, Objectif oi, Objectif oj, double seuil, int essais) {
         int n = couples.length;
         double[][] a = new double[n][], b = new double[n][];
         for (int k = 0; k < n; k++) {
-            a[k] = o.rayon(couples[k][0], couples[k][1]);
-            b[k] = o.rayon(couples[k][2], couples[k][3]);
+            a[k] = oi.rayon(couples[k][0], couples[k][1]);
+            b[k] = oj.rayon(couples[k][2], couples[k][3]);
         }
-        double limite = seuil / o.focale();
+        double limite = seuil / echelle(oi, oj);
         Random hasard = new Random(n);
         double[] meilleure = null;
         int max = 0;
@@ -323,8 +425,9 @@ class AlignementSpherique {
     // ---- Placement progressif ----
 
     /** Ajoute à chaque tour la photo la mieux reliée, dans l'orientation que ses voisines confirment le plus. */
-    private static Ajustement placer(int nombre, List<Lien> liens, List<Manuel> manuels, Objectif objectif, Suivi suivi) {
-        Ajustement a = new Ajustement(objectif, new double[nombre][], manuels);
+    private static Ajustement placer(List<Lien> liens, List<Manuel> manuels, Objectif[] objectifs, int[] groupes, Suivi suivi) {
+        int nombre = groupes.length;
+        Ajustement a = new Ajustement(objectifs, groupes, new double[nombre][], manuels);
         Lien premier = Collections.max(liens, Comparator.comparingInt(l -> l.couples.length));
         a.rotations[premier.i] = Rotation.identite();
         Set<Integer> refusees = new HashSet<>();
@@ -341,8 +444,8 @@ class AlignementSpherique {
             for (int k = 0; k < nombre; k++)
                 if (soutien[k] > 0 && !refusees.contains(k) && (choix < 0 || soutien[k] > soutien[choix])) choix = k;
             if (choix < 0) {
-                a.optimiser(20, 0.002, 1);
-                a.optimiser(30, 0.002, 3);
+                a.optimiser(20, 0.002, Ajustement.FOCALE);
+                a.optimiser(30, 0.002, Ajustement.DISTORSION);
                 return a;
             }
             suivi.etape("Placement des photos…", 0.6 + 0.2 * a.nombre() / nombre);
@@ -370,7 +473,7 @@ class AlignementSpherique {
             }
             for (Lien l : voisins)                       // les liens contradictoires sont écartés
                 if (a.valides(l, 3 * SEUIL_LARGE) > l.couples.length / 2) a.liens.add(l);
-            a.optimiser(6, 0.002, 0);                    // objectif figé : trop peu de photos pour le corriger
+            a.optimiser(6, 0.002, Ajustement.RIEN);                    // objectif figé : trop peu de photos pour le corriger
         }
     }
 
@@ -380,11 +483,11 @@ class AlignementSpherique {
         for (Manuel m : a.manuels) {
             double[] c = m.couple;
             if (m.i == photo && m.j != photo && a.rotations[m.j] != null) {
-                locales.add(a.objectif.rayon(c[0], c[1]));
-                monde.add(Rotation.appliquer(a.rotations[m.j], a.objectif.rayon(c[2], c[3])));
+                locales.add(a.objectif(m.i).rayon(c[0], c[1]));
+                monde.add(Rotation.appliquer(a.rotations[m.j], a.objectif(m.j).rayon(c[2], c[3])));
             } else if (m.j == photo && m.i != photo && a.rotations[m.i] != null) {
-                locales.add(a.objectif.rayon(c[2], c[3]));
-                monde.add(Rotation.appliquer(a.rotations[m.i], a.objectif.rayon(c[0], c[1])));
+                locales.add(a.objectif(m.j).rayon(c[2], c[3]));
+                monde.add(Rotation.appliquer(a.rotations[m.i], a.objectif(m.i).rayon(c[0], c[1])));
             }
         }
         // Chaque couple de points donne une hypothèse : on garde celle qui s'accorde le mieux avec tous.
@@ -440,24 +543,36 @@ class AlignementSpherique {
 
     // ---- Ajustement global ----
 
-    /** Inconnues : trois angles par photo, puis focale, k1 et k2 communs. */
+    /** Inconnues : trois angles par photo, puis cinq paramètres par objectif. */
     static final class Ajustement {
+        static final int RIEN = 0, FOCALE = 1, DISTORSION = 3, TOUT = 5;      // nombre de paramètres libres
+        private static final int PARAMETRES = 5;
         private static final double PAS = 1e-5;
-        private static final double PRECISION = 0.0005;    // erreur de mesure attendue, pour doser l'a priori
+        /** Écarts attendus de k1, k2, dx, dy, et précision des mesures : dosent l'a priori. */
+        private static final double[] TOLERANCES = {Double.POSITIVE_INFINITY, 0.1, 0.1, 0.01, 0.01};
+        private static final double PRECISION = 0.0005;
 
-        private Objectif objectif;
+        private final Objectif[] objectifs;
+        private final double[][] centres;             // centres optiques mesurés, vers lesquels tend l'a priori
+        private final int[] groupes;
         private final double[][] rotations;
         private final List<Lien> liens = new ArrayList<>();
         private final List<Manuel> manuels;
 
-        private Ajustement(Objectif objectif, double[][] rotations, List<Manuel> manuels) {
-            this.manuels = manuels;
-            this.objectif = objectif;
+        private Ajustement(Objectif[] objectifs, int[] groupes, double[][] rotations, List<Manuel> manuels) {
+            this.objectifs = objectifs;
+            this.centres = Arrays.stream(objectifs).map(o -> new double[]{0, 0, 0, o.dx(), o.dy()}).toArray(double[][]::new);
+            this.groupes = groupes;
             this.rotations = rotations;
+            this.manuels = manuels;
+        }
+
+        Objectif objectif(int photo) {
+            return objectifs[groupes[photo]];
         }
 
         double ecart(Manuel m) {
-            return norme(residu(m.i, m.j, m.couple, objectif, rotations));
+            return norme(residu(m.i, m.j, m.couple, objectifs, rotations));
         }
 
         /** Points manuels dont les deux photos sont placées. */
@@ -471,95 +586,115 @@ class AlignementSpherique {
 
         int valides(Lien l, double seuil) {
             int n = 0;
-            for (double[] c : l.couples) if (norme(residu(l, c, objectif, rotations)) < seuil) n++;
+            for (double[] c : l.couples) if (norme(residu(l.i, l.j, c, objectifs, rotations)) < seuil) n++;
             return n;
         }
 
         double erreurMediane() {
             double[] e = liens.stream().flatMap(l -> Arrays.stream(l.couples)
-                    .map(c -> norme(residu(l, c, objectif, rotations)))).mapToDouble(x -> x).sorted().toArray();
+                    .map(c -> norme(residu(l.i, l.j, c, objectifs, rotations)))).mapToDouble(x -> x).sorted().toArray();
             return e.length == 0 ? 0 : e[e.length / 2];
         }
 
         /** Écart entre les deux directions d'un même détail, ramené en distance sur la photo. */
-        private static double[] residu(Lien l, double[] c, Objectif o, double[][] r) {
-            return residu(l.i, l.j, c, o, r);
-        }
-
-        private static double[] residu(int i, int j, double[] c, Objectif o, double[][] r) {
-            double[] a = Rotation.appliquer(r[i], o.rayon(c[0], c[1]));
-            double[] b = Rotation.appliquer(r[j], o.rayon(c[2], c[3]));
-            return new double[]{o.focale() * (a[0] - b[0]), o.focale() * (a[1] - b[1]), o.focale() * (a[2] - b[2])};
+        private double[] residu(int i, int j, double[] c, Objectif[] o, double[][] r) {
+            Objectif oi = o[groupes[i]], oj = o[groupes[j]];
+            double[] a = Rotation.appliquer(r[i], oi.rayon(c[0], c[1]));
+            double[] b = Rotation.appliquer(r[j], oj.rayon(c[2], c[3]));
+            double f = echelle(oi, oj);
+            return new double[]{f * (a[0] - b[0]), f * (a[1] - b[1]), f * (a[2] - b[2])};
         }
 
         private static double norme(double[] v) {
             return Math.sqrt(Rotation.scalaire(v, v));
         }
 
-        private double cout(Objectif o, double[][] r, double huber) {
+        private static double poidsPriori(int parametre) {
+            double t = TOLERANCES[parametre];
+            return PRECISION * PRECISION / (t * t);
+        }
+
+        private double cout(Objectif[] o, double[][] r, double huber) {
             double choisis = 0;
             for (Manuel m : manuelsActifs()) {
                 double e = norme(residu(m.i, m.j, m.couple, o, r));
                 choisis += POIDS_MANUEL * (e <= ERREUR_SUSPECTE ? e * e : ERREUR_SUSPECTE * (2 * e - ERREUR_SUSPECTE));
             }
+            for (int g = 0; g < o.length; g++) {
+                double[] p = o[g].parametres();
+                for (int k = 1; k < PARAMETRES; k++) choisis += poidsPriori(k) * Math.pow(p[k] - centres[g][k], 2);
+            }
             return choisis + liens.parallelStream().mapToDouble(l -> {
                 double s = 0;
                 int pas = pas(l);
                 for (int k = 0; k < l.couples.length; k += pas) {
-                    double e = norme(residu(l, l.couples[k], o, r));
+                    double e = norme(residu(l.i, l.j, l.couples[k], o, r));
                     s += e <= huber ? e * e : huber * (2 * e - huber);
                 }
                 return s;
-            }).sum() + PRECISION * PRECISION * (o.k1() * o.k1() + o.k2() * o.k2()) / 0.01;
+            }).sum();
         }
 
         private static int pas(Lien l) {
             return Math.max(1, l.couples.length / COUPLES_MAX);
         }
 
-        /** @param libres nombre de paramètres d'objectif ajustés : 0 aucun, 1 focale, 3 focale et distorsion */
-        void optimiser(int tours, double huber, int libres) {
-            int[] colonne = new int[rotations.length];
+        /** Le centre optique n'est ajusté que pour les fisheyes circulaires, où son effet est net. */
+        private int libres(int groupe, int niveau) {
+            boolean utilise = IntStream.range(0, groupes.length).anyMatch(i -> groupes[i] == groupe && rotations[i] != null);
+            return !utilise ? 0 : objectifs[groupe].circulaire() ? niveau : Math.min(niveau, DISTORSION);
+        }
+
+        /** @param niveau {@link #RIEN}, {@link #FOCALE}, {@link #DISTORSION} ou {@link #TOUT} */
+        void optimiser(int tours, double huber, int niveau) {
+            int[] colonne = new int[rotations.length], libres = new int[objectifs.length];
             int n = 0;
             for (int i = 0; i < colonne.length; i++) colonne[i] = rotations[i] == null ? -1 : 3 * n++;
-            int taille = 3 * n + 3;
-            double amorti = 1e-4, cout = cout(objectif, rotations, huber);
+            for (int g = 0; g < libres.length; g++) libres[g] = libres(g, niveau);
+            int optiques = 3 * n, taille = optiques + PARAMETRES * objectifs.length;
+            double amorti = 1e-4, cout = cout(objectifs, rotations, huber);
 
             for (int tour = 0; tour < tours; tour++) {
                 double[][] h = new double[taille][taille];
                 double[] g = new double[taille];
                 for (Lien l : liens)
                     for (int k = 0; k < l.couples.length; k += pas(l))
-                        accumuler(l.i, l.j, l.couples[k], 1, colonne, taille, huber, h, g);
+                        accumuler(l.i, l.j, l.couples[k], 1, colonne, libres, optiques, huber, h, g);
                 for (Manuel m : manuelsActifs())
-                    accumuler(m.i, m.j, m.couple, POIDS_MANUEL, colonne, taille, ERREUR_SUSPECTE, h, g);
-                double a = PRECISION * PRECISION / 0.01;
-                h[taille - 2][taille - 2] += a;
-                h[taille - 1][taille - 1] += a;
-                g[taille - 2] += a * objectif.k1();
-                g[taille - 1] += a * objectif.k2();
-
-                for (int p = taille - 3 + libres; p < taille; p++) {      // paramètres figés
-                    for (int q = 0; q < taille; q++) h[p][q] = h[q][p] = 0;
-                    h[p][p] = 1;
-                    g[p] = 0;
+                    accumuler(m.i, m.j, m.couple, POIDS_MANUEL, colonne, libres, optiques, ERREUR_SUSPECTE, h, g);
+                for (int o = 0; o < objectifs.length; o++) {
+                    double[] p = objectifs[o].parametres();
+                    for (int k = 0; k < PARAMETRES; k++) {
+                        int c = optiques + PARAMETRES * o + k;
+                        if (k >= libres[o]) h[c][c] = 1;               // paramètre figé
+                        else {
+                            h[c][c] += poidsPriori(k);
+                            g[c] += poidsPriori(k) * (p[k] - centres[o][k]);
+                        }
+                    }
                 }
 
                 boolean progres = false;
                 double gain = 0;
                 for (int essai = 0; essai < 8 && !progres; essai++) {
                     double[] d = resoudre(h, g, amorti);
-                    Objectif o = objectif.avec(objectif.focale() - d[taille - 3],
-                            objectif.k1() - d[taille - 2], objectif.k2() - d[taille - 1]);
+                    Objectif[] o = new Objectif[objectifs.length];
+                    boolean plausible = true;
+                    for (int k = 0; k < o.length; k++) {
+                        double[] p = objectifs[k].parametres();
+                        for (int q = 0; q < PARAMETRES; q++) p[q] -= d[optiques + PARAMETRES * k + q];
+                        o[k] = objectifs[k].avec(p);
+                        plausible &= o[k].plausible();
+                    }
                     double[][] r = new double[rotations.length][];
                     for (int i = 0; i < r.length; i++)
                         if (colonne[i] >= 0) r[i] = Rotation.produit(Rotation.exponentielle(
                                 -d[colonne[i]], -d[colonne[i] + 1], -d[colonne[i] + 2]), rotations[i]);
-                    double nouveau = o.focale() > 0.1 && o.focale() < 20 ? cout(o, r, huber) : Double.MAX_VALUE;
+                    double nouveau = plausible ? cout(o, r, huber) : Double.MAX_VALUE;
                     if (nouveau < cout) {
                         gain = (cout - nouveau) / cout;
                         cout = nouveau;
-                        objectif = o;
+                        System.arraycopy(o, 0, objectifs, 0, o.length);
                         System.arraycopy(r, 0, rotations, 0, r.length);
                         amorti = Math.max(1e-9, amorti / 5);
                         progres = true;
@@ -569,30 +704,42 @@ class AlignementSpherique {
             }
         }
 
-        private void accumuler(int i, int k, double[] c, double importance, int[] colonne, int taille,
+        private void accumuler(int i, int k, double[] c, double importance, int[] colonne, int[] libres, int optiques,
                                double huber, double[][] h, double[] g) {
-            Objectif o = objectif;
-            double f = o.focale();
-            int ci = colonne[i], ck = colonne[k], co = taille - 3;
-            int[] col = {ci, ci + 1, ci + 2, ck, ck + 1, ck + 2, co, co + 1, co + 2};
-            double[] e = residu(i, k, c, o, rotations);
-            double[] a = Rotation.appliquer(rotations[i], o.rayon(c[0], c[1]));
-            double[] b = Rotation.appliquer(rotations[k], o.rayon(c[2], c[3]));
+            int gi = groupes[i], gk = groupes[k];
+            double f = echelle(objectifs[gi], objectifs[gk]);
+            double[] e = residu(i, k, c, objectifs, rotations);
+            double[] a = Rotation.appliquer(rotations[i], objectifs[gi].rayon(c[0], c[1]));
+            double[] b = Rotation.appliquer(rotations[k], objectifs[gk].rayon(c[2], c[3]));
             double n = norme(e), poids = importance * (n <= huber ? 1 : huber / n);
-            double[][] j = {{0, -f * a[2], f * a[1]}, {f * a[2], 0, -f * a[0]}, {-f * a[1], f * a[0], 0},   // dérivée de w × a
-                    {0, f * b[2], -f * b[1]}, {-f * b[2], 0, f * b[0]}, {f * b[1], -f * b[0], 0},
-                    derivee(i, k, c, e, o.avec(f + PAS, o.k1(), o.k2())),
-                    derivee(i, k, c, e, o.avec(f, o.k1() + PAS, o.k2())),
-                    derivee(i, k, c, e, o.avec(f, o.k1(), o.k2() + PAS))};
-            for (int p = 0; p < 9; p++) {
-                g[col[p]] += poids * Rotation.scalaire(j[p], e);
-                for (int q = 0; q < 9; q++) h[col[p]][col[q]] += poids * Rotation.scalaire(j[p], j[q]);
-            }
-        }
 
-        private double[] derivee(int i, int k, double[] c, double[] e, Objectif voisin) {
-            double[] v = residu(i, k, c, voisin, rotations);
-            return new double[]{(v[0] - e[0]) / PAS, (v[1] - e[1]) / PAS, (v[2] - e[2]) / PAS};
+            int total = 6 + libres[gi] + (gk == gi ? 0 : libres[gk]), m = 6;
+            int[] col = new int[total];
+            double[][] j = new double[total][];
+            for (int p = 0; p < 3; p++) {
+                col[p] = colonne[i] + p;
+                col[3 + p] = colonne[k] + p;
+            }
+            j[0] = new double[]{0, -f * a[2], f * a[1]};                // dérivée de w × a
+            j[1] = new double[]{f * a[2], 0, -f * a[0]};
+            j[2] = new double[]{-f * a[1], f * a[0], 0};
+            j[3] = new double[]{0, f * b[2], -f * b[1]};
+            j[4] = new double[]{-f * b[2], 0, f * b[0]};
+            j[5] = new double[]{f * b[1], -f * b[0], 0};
+            for (int groupe : gk == gi ? new int[]{gi} : new int[]{gi, gk})
+                for (int p = 0; p < libres[groupe]; p++) {
+                    Objectif[] voisins = objectifs.clone();
+                    double[] v = voisins[groupe].parametres();
+                    v[p] += PAS;
+                    voisins[groupe] = voisins[groupe].avec(v);
+                    double[] s = residu(i, k, c, voisins, rotations);
+                    col[m] = optiques + PARAMETRES * groupe + p;
+                    j[m++] = new double[]{(s[0] - e[0]) / PAS, (s[1] - e[1]) / PAS, (s[2] - e[2]) / PAS};
+                }
+            for (int p = 0; p < total; p++) {
+                g[col[p]] += poids * Rotation.scalaire(j[p], e);
+                for (int q = 0; q < total; q++) h[col[p]][col[q]] += poids * Rotation.scalaire(j[p], j[q]);
+            }
         }
 
         /** Résout (H + amortissement) d = g par factorisation de Cholesky. */
