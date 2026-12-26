@@ -32,6 +32,24 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
         return zones[y * largeur + x] & 0xFF;
     }
 
+    /** Carte du même panorama après une rotation. */
+    Coutures tourner(double[] rotation) {
+        byte[] sortie = new byte[zones.length];
+        double[] inverse = Rotation.transposee(rotation);
+        IntStream.range(0, hauteur).parallel().forEach(y -> {
+            double lat = ((y + 0.5) / hauteur - 0.5) * Math.PI;
+            for (int x = 0; x < largeur; x++) {
+                double lon = ((x + 0.5) / largeur - 0.5) * 2 * Math.PI;
+                double[] d = Rotation.appliquer(inverse,
+                        new double[]{Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)});
+                int sx = (int) Math.floor((Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5) * largeur);
+                int sy = (int) ((Math.asin(Math.clamp(d[1], -1, 1)) / Math.PI + 0.5) * hauteur);
+                sortie[y * largeur + x] = zones[Math.min(sy, hauteur - 1) * largeur + Math.floorMod(sx, largeur)];
+            }
+        });
+        return new Coutures(largeur, hauteur, sortie);
+    }
+
     static Coutures calculer(List<Mat> photos, AlignementSpherique.Resultat alignement,
                              Exposition exposition, Suivi suivi) {
         int l = LARGEUR, h = LARGEUR / 2, n = photos.size();

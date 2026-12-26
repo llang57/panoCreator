@@ -9,7 +9,7 @@ import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 import java.util.*;
-import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Raccorde à la main les photos que le calcul automatique n'a pas placées :
@@ -19,7 +19,8 @@ class FenetrePoints extends Stage {
 
     private final ImageService images;
     private final List<PointControle> points;
-    private final Map<String, Position> positions;
+    private final Map<String, Position> positions;       // dans le repère du calage, avant orientation de l'image
+    private final Supplier<double[]> orientation;
 
     private List<Photo> photos = List.of();
     private Set<String> placees = Set.of();
@@ -30,19 +31,18 @@ class FenetrePoints extends Stage {
     final ComboBox<Photo> choixA = new ComboBox<>(), choixB = new ComboBox<>();
     final VueZoom vueA = new VueZoom((u, v) -> pointer(true, u, v)), vueB = new VueZoom((u, v) -> pointer(false, u, v));
     final Spinner<Double> azimut = angle(-180, 180), elevation = angle(-90, 90), roulis = angle(-180, 180);
-    final Spinner<Double> lacet = angle(-180, 180), tangage = angle(-90, 90), bascule = angle(-180, 180);
-    private final Button orienter = new Button("Orienter");
     final Button placer = new Button("Placer la photo de gauche"), oublier = new Button("Annuler ce placement");
     final Button appliquer = new Button("Appliquer");
     final Label message = new Label();
     private final VBox liste = new VBox(4);
 
-    /** @param points,positions modifiés directement ; {@code orientation} reçoit la rotation du panorama entier ; {@code recalculer} est appelé par « Appliquer » */
+    /** @param points,positions modifiés directement ; {@code orientation} donne la rotation du calage vers l'image affichée ; {@code recalculer} est appelé par « Appliquer » */
     FenetrePoints(Window parent, ImageService images, List<PointControle> points,
-                  Map<String, Position> positions, Consumer<Position> orientation, Runnable recalculer) {
+                  Map<String, Position> positions, Supplier<double[]> orientation, Runnable recalculer) {
         this.images = images;
         this.points = points;
         this.positions = positions;
+        this.orientation = orientation;
         initOwner(parent);
         setTitle("Points de contrôle");
 
@@ -66,15 +66,6 @@ class FenetrePoints extends Stage {
         azimut.setTooltip(new Tooltip("0° au centre du panorama, positif vers la droite"));
         elevation.setTooltip(new Tooltip("0° à l'horizon, 90° au zénith, -90° au sol"));
 
-        // Utile quand l'horizon trouvé est faux, par exemple si le capteur est monté tourné dans la caméra.
-        HBox ensemble = new HBox(8, new Label("Panorama entier : tourner de"), lacet, new Label("Pencher de"), tangage,
-                new Label("Incliner de"), bascule, orienter);
-        ensemble.setAlignment(Pos.CENTER_LEFT);
-        orienter.setOnAction(e -> {
-            orientation.accept(new Position(lacet.getValue(), tangage.getValue(), bascule.getValue()));
-            recalculer.run();
-        });
-
         message.setWrapText(true);
         message.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(message, Priority.ALWAYS);
@@ -83,7 +74,7 @@ class FenetrePoints extends Stage {
         HBox bas = new HBox(14, message, appliquer);
         bas.setAlignment(Pos.CENTER_LEFT);
 
-        VBox racine = new VBox(10, aide, vues, defilement, sansDetail, manuel, ensemble, bas);
+        VBox racine = new VBox(10, aide, vues, defilement, sansDetail, manuel, bas);
         racine.getStyleClass().add("fenetre");
         Scene scene = new Scene(racine, 1180, 820);
         scene.getStylesheets().add(PanoApp.class.getResource("style.css").toExternalForm());
@@ -95,7 +86,8 @@ class FenetrePoints extends Stage {
         choixB.setOnAction(e -> photosChoisies());
         placer.setOnAction(e -> {
             positions.put(choixA.getValue().id(),
-                    new Position(azimut.getValue(), elevation.getValue(), roulis.getValue()));
+                    new Position(azimut.getValue(), elevation.getValue(), roulis.getValue())
+                            .tournee(Rotation.transposee(orientation.get())));
             afficherPoints();
             afficherMessage("Placement enregistré. Cliquez sur « Appliquer » pour voir le résultat.", false);
         });
@@ -174,11 +166,15 @@ class FenetrePoints extends Stage {
         Photo a = choixA.getValue(), b = choixB.getValue();
         vueA.afficher(a == null ? null : images.versImage(a.reduite()));
         vueB.afficher(b == null ? null : images.versImage(b.reduite()));
-        Position p = a == null ? null : positions.get(a.id());
-        azimut.getValueFactory().setValue(p == null ? 0 : p.azimut());
-        elevation.getValueFactory().setValue(p == null ? 0 : p.elevation());
-        roulis.getValueFactory().setValue(p == null ? 0 : p.roulis());
+        Position p = a == null || !positions.containsKey(a.id()) ? null : positions.get(a.id()).tournee(orientation.get());
+        azimut.getValueFactory().setValue(p == null ? 0 : arrondi(p.azimut()));
+        elevation.getValueFactory().setValue(p == null ? 0 : arrondi(p.elevation()));
+        roulis.getValueFactory().setValue(p == null ? 0 : arrondi(p.roulis()));
         afficherPoints();
+    }
+
+    private static double arrondi(double degres) {
+        return Math.round(degres * 10) / 10.0;
     }
 
     private void pointer(boolean gauche, double u, double v) {

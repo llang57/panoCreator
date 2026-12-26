@@ -53,22 +53,18 @@ class SphereStitcher {
 
     /** Toutes les photos sont supposées prises avec le même objectif. */
     Calage caler(List<Mat> reduites, boolean carteGraphique, Suivi suivi) throws StitchException {
-        return caler(reduites, new int[reduites.size()], List.of(), Map.of(), Position.NEUTRE, carteGraphique, suivi);
+        return caler(reduites, new int[reduites.size()], List.of(), Map.of(), carteGraphique, suivi);
     }
 
     /**
-     * @param groupes     numéro d'objectif de chaque photo
-     * @param positions   orientation donnée à la main, par indice ; ignorée si la photo se raccorde autrement
-     * @param orientation rotation appliquée à tout le panorama
+     * @param groupes   numéro d'objectif de chaque photo
+     * @param positions orientation donnée à la main, par indice ; ignorée si la photo se raccorde autrement
      */
     Calage caler(List<Mat> reduites, int[] groupes, List<AlignementSpherique.Manuel> manuels,
-                 Map<Integer, Position> positions, Position orientation, boolean carteGraphique, Suivi suivi)
+                 Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
             throws StitchException {
         var alignement = aligner(reduites, groupes, manuels, carteGraphique, suivi);
         double[][] rotations = alignement.rotations();
-        double[] monde = orientation.rotation();
-        for (int i = 0; i < rotations.length; i++)
-            if (rotations[i] != null) rotations[i] = Rotation.produit(monde, rotations[i]);
         positions.forEach((i, position) -> {
             if (rotations[i] == null) rotations[i] = position.rotation();
         });
@@ -143,21 +139,30 @@ class SphereStitcher {
         }
         if (meilleur == 0) return calage;
         int decalage = (meilleurDebut + meilleur / 2) % l;      // cette colonne passe au bord gauche
-        byte[] zones = new byte[l * h];
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < l; x++) zones[y * l + x] = c.zones()[y * l + (x + decalage) % l];
-        double[] pivot = Rotation.exponentielle(0, -2 * Math.PI * decalage / l, 0);
+        return orienter(calage, Rotation.exponentielle(0, -2 * Math.PI * decalage / l, 0));
+    }
+
+    /** Fait pivoter tout le panorama, raccords compris. */
+    static Calage orienter(Calage calage, double[] pivot) {
         double[][] rotations = calage.alignement.rotations().clone();
         for (int i = 0; i < rotations.length; i++)
             if (rotations[i] != null) rotations[i] = Rotation.produit(pivot, rotations[i]);
-        return new Calage(calage.alignement.avec(rotations), calage.exposition, new Coutures(l, h, zones),
+        return new Calage(calage.alignement.avec(rotations), calage.exposition, calage.coutures.tourner(pivot),
                 calage.piles, calage.reduites, calage.tons);
     }
 
-    /** Partie utile d'un panorama partiel : sans aucun bord noir, ou simplement là où il y a une image. */
-    static Mat decouper(RenduSpherique.Resultat rendu, boolean sansBordNoir) {
-        Rect cadre = sansBordNoir ? PanoramaStitcher.cadreUtile(rendu.masque()) : boundingRect(rendu.masque());
-        return cadre.width() > 0 && cadre.height() > 0 ? new Mat(rendu.image(), cadre).clone() : rendu.image().clone();
+    /** Partie utile d'un panorama partiel : sans aucun bord noir, ou simplement là où il y a une image. Le centre choisi reste au centre. */
+    static Rect cadre(RenduSpherique.Resultat rendu, boolean sansBordNoir, Cadrage cadrage) {
+        int l = rendu.masque().cols(), h = rendu.masque().rows();
+        boolean ch = cadrage.centreHorizontal(), cv = cadrage.centreVertical();
+        if (sansBordNoir) {
+            Rect r = PanoramaStitcher.cadreUtile(rendu.masque(), ch, cv);
+            if (r.width() > 0 && r.height() > 0) return r;
+        }
+        Rect r = boundingRect(rendu.masque());
+        if (r.width() == 0 || r.height() == 0) return new Rect(0, 0, l, h);
+        int x = ch ? Math.min(r.x(), l - r.x() - r.width()) : r.x(), y = cv ? Math.min(r.y(), h - r.y() - r.height()) : r.y();
+        return new Rect(x, y, ch ? l - 2 * x : r.width(), cv ? h - 2 * y : r.height());
     }
 
     /** Aperçu, à partir des photos réduites. */

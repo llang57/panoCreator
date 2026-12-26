@@ -21,6 +21,21 @@ un tiers de zone commune entre deux photos.
 En mode « Panorama simple », les photos prises au fisheye sont reconnues et redressées
 automatiquement.
 
+## Choisir le centre et l'orientation
+
+Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement reprend l'image affichée.
+
+- **Choisir le centre** : activez ce bouton, puis cliquez dans l'image sur le point à placer au centre.
+  Avec « Garder l'horizon droit », le point est centré en largeur seulement. Sans cette option, il l'est
+  aussi en hauteur, mais l'horizon se courbe.
+- **Redresser** : ↺ et ↻ penchent l'image, ▲ et ▼ la font monter ou descendre. La liste voisine
+  règle l'angle de chaque clic, de 0,2° à 90°. Pendant le choix du centre, deux traits repèrent le
+  milieu de l'image et aident à juger l'horizon.
+- **Orientation automatique** annule tous ces réglages.
+
+En panorama simple, l'image est découpée symétriquement autour du centre choisi : un point proche d'un
+bord donne donc une image plus étroite. L'orientation est conservée si vous ajoutez des photos.
+
 ## Photos sphériques 360°
 
 Choisissez « Photo sphérique 360° ». Le logiciel retrouve seul l'orientation de chaque photo,
@@ -49,9 +64,8 @@ Déposez directement le fichier « double fisheye » (deux disques côte à côt
 ses deux moitiés sont reconnues, calées et assemblées. Une image 360° déjà assemblée par la caméra
 n'a pas besoin de ce logiciel.
 
-Si le panorama est penché ou couché, parce que le capteur est monté tourné dans l'appareil, ouvrez
-« Points de contrôle… » et utilisez « Panorama entier » en bas de la fenêtre, avec 90° ou -90°
-d'inclinaison le plus souvent.
+Si le panorama est penché ou couché, parce que le capteur est monté tourné dans l'appareil, utilisez
+« Redresser » sous l'aperçu, le plus souvent avec un angle de 90°.
 
 ### Expositions multiples (HDR)
 
@@ -138,6 +152,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
 | `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |
+| `Cadrage` | Centre et orientation choisis pour l'image de sortie |
 | `Exposition` | Gains par photo et vignettage |
 | `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
 | `FusionExpositions`, `Tons` | Regroupement et fusion des expositions d'une même vue, dosage des tons |

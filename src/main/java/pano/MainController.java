@@ -11,6 +11,7 @@ import javafx.scene.control.Slider;
 import javafx.util.Duration;
 import org.bytedeco.javacpp.PointerScope;
 import org.bytedeco.opencv.opencv_core.Mat;
+import org.bytedeco.opencv.opencv_core.Rect;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,7 +37,8 @@ class MainController {
     private record Import(List<Photo> photos, List<String> refusees, int doublons) {
     }
 
-    private record Apercu(Image image, Set<Integer> utilisees, Sphere sphere, String message) {
+    /** @param cadre partie affichée du panorama entier : gauche, haut, largeur, hauteur, de 0 à 1 */
+    private record Apercu(Image image, Set<Integer> utilisees, Sphere sphere, double[] cadre, String message) {
     }
 
     private final MainView vue;
@@ -49,20 +51,31 @@ class MainController {
     /**
      * Calage du moteur sphérique pour l'aperçu affiché, réutilisé à l'export.
      *
+     * @param base   calage automatique
+     * @param calage le même, tourné selon {@code cadrage}
      * @param simple panorama partiel à découper, et non photo 360°
      */
-    private record Sphere(List<Photo> photos, SphereStitcher.Calage calage, List<PointControle> points,
-                          boolean simple, boolean recadrer) {
+    private record Sphere(List<Photo> photos, SphereStitcher.Calage base, SphereStitcher.Calage calage, Cadrage cadrage,
+                          List<PointControle> points, boolean simple, boolean recadrer) {
+
+        Sphere(List<Photo> photos, SphereStitcher.Calage base, Cadrage cadrage, List<PointControle> points,
+               boolean simple, boolean recadrer) {
+            this(photos, base, cadrage == Cadrage.NEUTRE ? base : SphereStitcher.orienter(base, cadrage.rotation()),
+                    cadrage, points, simple, recadrer);
+        }
     }
 
     private final SphereStitcher spherique = new SphereStitcher();
     private Sphere sphere;
     private final List<PointControle> points = new ArrayList<>();
     private final Map<String, Position> positions = new HashMap<>();
-    private Position orientation = Position.NEUTRE;
+    private Cadrage cadrage = Cadrage.NEUTRE;
+    private double[] cadreApercu;
+    private Map<String, double[]> reperes = Map.of();     // photos du dernier calage, pour garder l'orientation au suivant
+    private boolean orientable;                           // panorama simple confié au moteur sphérique, seul orientable
     private FenetrePoints fenetrePoints;
     private Task<?> apercuEnCours;
-    private final PauseTransition attenteTons = new PauseTransition(Duration.millis(250));
+    private final PauseTransition attenteReglages = new PauseTransition(Duration.millis(250));
     private int importsEnCours;
     private boolean exportEnCours;
     private String avertissementImport = "";
@@ -76,7 +89,9 @@ class MainController {
         vue.parcourir.setOnAction(e -> parcourir());
         vue.vider.setOnAction(e -> {
             photos.clear();
-            orientation = Position.NEUTRE;
+            cadrage = Cadrage.NEUTRE;
+            orientable = false;
+            vue.centrer.setSelected(false);
             vue.reinitialiserTons();
             if (fenetrePoints != null) fenetrePoints.close();
             fenetrePoints = null;
@@ -89,10 +104,31 @@ class MainController {
         vue.type.setOnAction(e -> actualiserApercu());
         vue.points.setOnAction(e -> ouvrirPoints());
         for (Slider s : List.of(vue.clairs, vue.moyens, vue.fonces)) {
-            s.valueProperty().addListener((o, avant, apres) -> tonsModifies());
-            s.valueChangingProperty().addListener((o, avant, apres) -> tonsModifies());
+            s.valueProperty().addListener((o, avant, apres) -> reglagesModifies());
+            s.valueChangingProperty().addListener((o, avant, apres) -> reglagesModifies());
         }
-        attenteTons.setOnFinished(e -> appliquerTons());
+        attenteReglages.setOnFinished(e -> appliquerReglages());
+        vue.centrer.setOnAction(e -> {
+            if (vue.centrer.isSelected() && sphere == null) rendreOrientable();
+        });
+        vue.apercu.setOnMouseClicked(e -> {
+            if (!vue.centrer.isSelected() || sphere == null || vue.orientation.isDisabled()) return;
+            var zone = vue.apercu.getLayoutBounds();
+            cadrer(sphere.cadrage.centrer(cadreApercu[0] + cadreApercu[2] * e.getX() / zone.getWidth(),
+                    cadreApercu[1] + cadreApercu[3] * e.getY() / zone.getHeight(), vue.horizonDroit.isSelected()));
+        });
+        vue.pencherGauche.setOnAction(e -> cadrer(cadrage.pencher(-vue.pas.getValue())));
+        vue.pencherDroite.setOnAction(e -> cadrer(cadrage.pencher(vue.pas.getValue())));
+        vue.monter.setOnAction(e -> cadrer(cadrage.basculer(vue.pas.getValue())));
+        vue.descendre.setOnAction(e -> cadrer(cadrage.basculer(-vue.pas.getValue())));
+        vue.orientationNeutre.setOnAction(e -> {
+            vue.centrer.setSelected(false);
+            if (orientable) {
+                orientable = false;
+                cadrage = Cadrage.NEUTRE;
+                actualiserApercu();
+            } else cadrer(Cadrage.NEUTRE);
+        });
         detecterCarteGraphique();
         photosModifiees();
     }
@@ -233,37 +269,50 @@ class MainController {
         if (photos.size() < 2) {
             detacherProgression();
             vue.melangeur.setVisible(false);
+            vue.orientation.setVisible(false);
             vue.afficherStatut((photos.isEmpty()
                     ? "Ajoutez au moins deux photos qui se chevauchent."
                     : "Ajoutez encore au moins une photo.") + avertissementImport, !avertissementImport.isEmpty());
             return;
         }
 
+        vue.orientation.setVisible(true);
         List<Photo> selection = List.copyOf(photos);
         boolean recadrer = vue.recadrer.isSelected();
         boolean enSphere = vue.type.getValue() == MainView.Type.SPHERE;
         boolean carte = vue.carteGraphique.isSelected();
         List<PointControle> choisis = List.copyOf(points);
         Map<String, Position> placements = Map.copyOf(positions);
-        Position tournee = orientation;
+        Cadrage voulu = cadrage;
+        Map<String, double[]> anciens = Map.copyOf(reperes);
+        boolean oriente = orientable || voulu != Cadrage.NEUTRE;
         Tons tons = vue.tons();
         Task<Apercu> tache = new Calcul<>() {
             @Override
             protected Apercu call() throws Exception {
                 CarteGraphique.activer(carte);
-                if (enSphere) return apercuSpherique(selection, choisis, placements, tournee, tons, carte, suivi());
-                Apercu special = apercuSimpleSpherique(selection, recadrer, tons, carte, suivi());
+                if (enSphere) return apercuSpherique(selection, choisis, placements, voulu, anciens, tons, carte, suivi());
+                Apercu special = apercuSimpleSpherique(selection, recadrer, oriente, voulu, anciens, tons, carte, suivi());
                 if (special != null) return special;
                 updateMessage("Préparation de l'aperçu…");
                 updateProgress(-1, 1);
                 try (PointerScope memoire = new PointerScope()) {
                     var resultat = assembleur.assembler(selection.stream().map(Photo::reduite).toList(), recadrer);
                     Image image = affichable(resultat.image());
-                    return new Apercu(image, resultat.utilisees(), null, "Le panorama est prêt à être enregistré.");
+                    return new Apercu(image, resultat.utilisees(), null, null, "Le panorama est prêt à être enregistré."
+                            + (oriente ? " Son orientation n'est pas réglable : le calage précis de ces photos a échoué." : ""));
                 }
             }
         };
-        tache.setOnSucceeded(e -> afficher(selection, tache.getValue(), enSphere));
+        tache.setOnSucceeded(e -> {
+            Sphere calee = tache.getValue().sphere();
+            cadrage = calee == null ? Cadrage.NEUTRE : calee.cadrage;
+            if (calee == null) {
+                orientable = false;
+                vue.centrer.setSelected(false);
+            }
+            afficher(selection, tache.getValue(), enSphere);
+        });
         tache.setOnFailed(e -> {
             actualiserPoints(Set.of());
             echec(tache.getException());
@@ -275,6 +324,8 @@ class MainController {
     private void afficher(List<Photo> selection, Apercu apercu, boolean enSphere) {
         detacherProgression();
         sphere = apercu.sphere();
+        cadreApercu = apercu.cadre();
+        reperes = sphere == null ? Map.of() : rotations(sphere.photos, sphere.base);
         vue.melangeur.setVisible(sphere != null && !sphere.calage.piles().isEmpty());
         Set<String> placees = apercu.utilisees().stream().map(i -> selection.get(i).id()).collect(Collectors.toSet());
         actualiserPoints(placees);
@@ -285,34 +336,68 @@ class MainController {
                 + (enSphere ? " Utilisez « Points de contrôle… » pour les placer." : ""));
         vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
         actualiserBoutons();
-        if (!reglageAJour()) attenteTons.playFromStart();      // curseur déplacé pendant le calcul
+        if (!reglageAJour()) attenteReglages.playFromStart();      // réglage modifié pendant le calcul
+    }
+
+    // ---- Orientation de l'image ----
+
+    private void cadrer(Cadrage nouveau) {
+        cadrage = nouveau;
+        if (sphere == null) rendreOrientable();
+        else reglagesModifies();
+    }
+
+    /** Le Stitcher d'OpenCV impose son orientation : refait le panorama simple avec le moteur sphérique. */
+    private void rendreOrientable() {
+        orientable = true;
+        actualiserApercu();
+    }
+
+    private static Map<String, double[]> rotations(List<Photo> photos, SphereStitcher.Calage calage) {
+        Map<String, double[]> r = new HashMap<>();
+        for (int i : calage.alignement().utilisees()) r.put(photos.get(i).id(), calage.alignement().rotations()[i]);
+        return r;
+    }
+
+    /** Un nouveau calage part d'un autre repère : compense, d'après une photo commune, pour garder la même image. */
+    private static Cadrage reancrer(Cadrage cadrage, Map<String, double[]> anciens, List<Photo> photos,
+                                    SphereStitcher.Calage calage, Set<String> placees) {
+        if (cadrage == Cadrage.NEUTRE) return cadrage;
+        for (int i : calage.alignement().utilisees()) {
+            String id = photos.get(i).id();
+            if (anciens.containsKey(id) && !placees.contains(id))
+                return cadrage.apres(Rotation.produit(calage.alignement().rotations()[i], Rotation.transposee(anciens.get(id))));
+        }
+        return cadrage;
     }
 
     // ---- Dosage des expositions ----
 
-    /** Faux tant que l'aperçu ne correspond pas aux curseurs. */
+    /** Faux tant que l'aperçu ne correspond pas aux curseurs et à l'orientation. */
     private boolean reglageAJour() {
-        return sphere == null || sphere.calage.piles().isEmpty() || sphere.calage.tons().equals(vue.tons());
+        return sphere == null || sphere.cadrage == cadrage
+                && (sphere.base.piles().isEmpty() || sphere.base.tons().equals(vue.tons()));
     }
 
-    private void tonsModifies() {
+    private void reglagesModifies() {
         actualiserBoutons();
-        attenteTons.playFromStart();
+        attenteReglages.playFromStart();
     }
 
     /** Refait la fusion et le rendu, sans recaler les photos. */
-    private void appliquerTons() {
+    private void appliquerReglages() {
         if (reglageAJour() || exportEnCours || vue.clairs.isValueChanging() || vue.moyens.isValueChanging()
                 || vue.fonces.isValueChanging()) return;
         if (apercuEnCours != null) apercuEnCours.cancel(false);
         Sphere actuelle = sphere;
         Tons tons = vue.tons();
+        Cadrage voulu = cadrage;
         Task<Apercu> tache = new Calcul<>() {
             @Override
             protected Apercu call() throws Exception {
-                suivi().etape("Dosage des expositions…", -1);
+                suivi().etape("Mise à jour de l'aperçu…", -1);
                 List<Mat> reduites = actuelle.photos.stream().map(Photo::reduite).toList();
-                return rendre(new Sphere(actuelle.photos, SphereStitcher.doser(actuelle.calage, reduites, tons),
+                return rendre(new Sphere(actuelle.photos, SphereStitcher.doser(actuelle.base, reduites, tons), voulu,
                         actuelle.points, actuelle.simple, actuelle.recadrer), suivi());
             }
         };
@@ -325,8 +410,8 @@ class MainController {
     // ---- Calcul de l'aperçu ----
 
     private Apercu apercuSpherique(List<Photo> selection, List<PointControle> choisis,
-                                   Map<String, Position> placements, Position orientation, Tons tons,
-                                   boolean carte, Suivi suivi)
+                                   Map<String, Position> placements, Cadrage cadrage,
+                                   Map<String, double[]> anciens, Tons tons, boolean carte, Suivi suivi)
             throws StitchException, IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         Map<String, Integer> indices = new HashMap<>();
@@ -335,27 +420,31 @@ class MainController {
                 indices.get(p.photoA()), indices.get(p.photoB()), new double[]{p.ua(), p.va(), p.ub(), p.vb()})).toList();
         Map<Integer, Position> parIndice = new HashMap<>();
         placements.forEach((fichier, position) -> parIndice.put(indices.get(fichier), position));
-        var calage = spherique.caler(reduites, groupes(selection), manuels, parIndice, orientation, carte, (m, f) -> suivi.etape(m, 0.8 * f));
+        var calage = spherique.caler(reduites, groupes(selection), manuels, parIndice, carte, (m, f) -> suivi.etape(m, 0.8 * f));
         calage = SphereStitcher.doser(calage, reduites, tons);
-        return rendre(new Sphere(selection, calage, choisis, false, false), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
+        return rendre(new Sphere(selection, calage, reancrer(cadrage, anciens, selection, calage, placements.keySet()),
+                choisis, false, false), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
     }
 
     private Apercu rendre(Sphere sphere, Suivi suivi) throws IOException {
         var calage = sphere.calage;
         try (var rendu = spherique.apercu(calage, LARGEUR_APERCU, suivi)) {
             if (sphere.simple)
-                try (Mat image = SphereStitcher.decouper(rendu, sphere.recadrer)) {
+                try (Rect c = SphereStitcher.cadre(rendu, sphere.recadrer, sphere.cadrage); Mat image = new Mat(rendu.image(), c).clone()) {
+                    double l = rendu.image().cols(), h = rendu.image().rows();
                     return new Apercu(affichable(image), calage.utilisees(), sphere,
+                            new double[]{c.x() / l, c.y() / h, c.width() / l, c.height() / h},
                             "Le panorama est prêt à être enregistré. " + optiques(calage));
                 }
             String message = rendu.couverture() > 0.9999 ? "Sphère complète, prête à être enregistrée."
                     : "Sphère couverte à " + Math.floor(rendu.couverture() * 1000) / 10 + " % : les zones noires n'ont pas été photographiées ou pas raccordées.";
-            return new Apercu(affichable(rendu.image()), calage.utilisees(), sphere, message + " " + optiques(calage));
+            return new Apercu(affichable(rendu.image()), calage.utilisees(), sphere, new double[]{0, 0, 1, 1}, message + " " + optiques(calage));
         }
     }
 
-    /** Panorama simple que le Stitcher d'OpenCV ne sait pas traiter ; null s'il convient. */
-    private Apercu apercuSimpleSpherique(List<Photo> selection, boolean recadrer, Tons tons, boolean carte, Suivi suivi)
+    /** Panorama simple que le Stitcher d'OpenCV ne sait pas traiter, ou à orienter ; null s'il convient. */
+    private Apercu apercuSimpleSpherique(List<Photo> selection, boolean recadrer, boolean oriente, Cadrage cadrage,
+                                         Map<String, double[]> anciens, Tons tons, boolean carte, Suivi suivi)
             throws IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
@@ -364,7 +453,7 @@ class MainController {
             var piles = FusionExpositions.detecter(reduites, alignement);
             int vues = alignement.utilisees().size() - piles.stream().mapToInt(p -> p.autres().length).sum();
             boolean toutes = alignement.utilisees().size() == selection.size();
-            boolean special = !piles.isEmpty() || toutes && alignement.optiques().size() > 1
+            boolean special = oriente || !piles.isEmpty() || toutes && alignement.optiques().size() > 1
                     || toutes && selection.stream().anyMatch(Photo::fine)      // le Stitcher ne connaît que les 8 bits
                     || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
             if (!special || vues < 2) return null;
@@ -373,7 +462,8 @@ class MainController {
             return null;                              // le Stitcher donnera sa propre explication
         }
         calage = SphereStitcher.doser(calage, reduites, tons);
-        return rendre(new Sphere(selection, calage, List.of(), true, recadrer), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
+        return rendre(new Sphere(selection, calage, reancrer(cadrage, anciens, selection, calage, Set.of()),
+                List.of(), true, recadrer), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
     }
 
     /** Proche de la taille d'affichage : JavaFX réduit mal les grandes images, qui paraîtraient trop dures. */
@@ -416,7 +506,7 @@ class MainController {
 
     private void ouvrirPoints() {
         if (fenetrePoints == null)
-            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, p -> orientation = p, () -> {
+            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, () -> cadrage.rotation(), () -> {
                 fenetrePoints.afficherMessage("Calcul en cours…", false);
                 fenetrePoints.appliquer.setDisable(true);
                 actualiserApercu();
@@ -544,7 +634,7 @@ class MainController {
         try (rendu) {
             suivi.etape("Enregistrement…", 0.95);
             if (calee.simple) {
-                try (Mat image = SphereStitcher.decouper(rendu, calee.recadrer)) {
+                try (Rect c = SphereStitcher.cadre(rendu, calee.recadrer, calee.cadrage); Mat image = new Mat(rendu.image(), c).clone()) {
                     images.enregistrer(image, destination);
                     return "Panorama enregistré : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels" + profondeur;
                 }
@@ -600,6 +690,8 @@ class MainController {
         vue.enregistrer.setDisable(exportEnCours || importsEnCours > 0 || vue.apercu.getImage() == null
                 || !reglageAJour());
         vue.melangeur.setDisable(exportEnCours);
+        vue.orientation.setDisable(exportEnCours || vue.apercu.getImage() == null);
+        vue.orientationNeutre.setDisable(cadrage == Cadrage.NEUTRE && !orientable);
     }
 
     private static String nomsEcartes(List<Photo> selection, Set<Integer> utilisees) {

@@ -1,9 +1,13 @@
 package pano;
 
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
+import javafx.scene.shape.Line;
+import javafx.util.StringConverter;
 
 import java.util.function.Consumer;
 
@@ -23,6 +27,13 @@ class MainView extends BorderPane {
     final Slider clairs = curseur("Tons clairs"), moyens = curseur("Tons moyens"), fonces = curseur("Tons foncés");
     final Button tonsNeutres = new Button("Réinitialiser");
     final HBox melangeur = new HBox(10);
+    final ToggleButton centrer = new ToggleButton("Choisir le centre");
+    final CheckBox horizonDroit = new CheckBox("Garder l'horizon droit");
+    final Button pencherGauche = fleche("↺", "Pencher l'image vers la gauche"), pencherDroite = fleche("↻", "Pencher l'image vers la droite"),
+            monter = fleche("▲", "Faire monter l'image"), descendre = fleche("▼", "Faire descendre l'image");
+    final ChoiceBox<Double> pas = new ChoiceBox<>();
+    final Button orientationNeutre = new Button("Orientation automatique");
+    final HBox orientation = new HBox(10);
     private final HBox vignettes = new HBox(10);
     private final Label invite = new Label("Déposez vos photos ici");
 
@@ -75,7 +86,19 @@ class MainView extends BorderPane {
         invite.visibleProperty().bind(apercu.imageProperty().isNull());
         apercu.setPreserveRatio(true);
         apercu.setSmooth(true);
-        StackPane centre = new StackPane(invite, apercu);
+        // Repères du centre et de l'horizon, pendant le choix.
+        Line vertical = new Line(), horizontal = new Line();
+        for (Line trait : new Line[]{vertical, horizontal}) {
+            trait.getStyleClass().add("axe");
+            trait.setMouseTransparent(true);
+            trait.visibleProperty().bind(centrer.selectedProperty().and(apercu.imageProperty().isNotNull()));
+        }
+        apercu.layoutBoundsProperty().addListener((o, avant, b) -> {
+            vertical.setEndY(b.getHeight());
+            horizontal.setEndX(b.getWidth());
+        });
+        apercu.cursorProperty().bind(centrer.selectedProperty().map(c -> c ? Cursor.CROSSHAIR : Cursor.DEFAULT));
+        StackPane centre = new StackPane(invite, apercu, vertical, horizontal);
         centre.getStyleClass().add("apercu");
         centre.setMinSize(0, 0);
         apercu.fitWidthProperty().bind(centre.widthProperty().subtract(24));
@@ -106,7 +129,44 @@ class MainView extends BorderPane {
         melangeur.setAlignment(Pos.CENTER_LEFT);
         melangeur.setVisible(false);                  // utile seulement si des expositions sont fusionnées
         melangeur.managedProperty().bind(melangeur.visibleProperty());
-        setBottom(new VBox(10, melangeur, bas));
+        preparerOrientation();
+        setBottom(new VBox(10, orientation, melangeur, bas));
+    }
+
+    private void preparerOrientation() {
+        centrer.setTooltip(new Tooltip("Cliquez ensuite dans l'image sur le point à placer au centre"));
+        horizonDroit.setSelected(true);
+        horizonDroit.setTooltip(new Tooltip("Cochée : le point est centré en largeur seulement. "
+                + "Décochée : aussi en hauteur, mais l'horizon se courbe."));
+        pas.getItems().setAll(0.2, 1.0, 5.0, 45.0, 90.0);
+        pas.setValue(1.0);
+        pas.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Double d) {
+                return d == null ? "" : (d < 1 ? "0,2" : String.valueOf(d.intValue())) + "°";
+            }
+
+            @Override
+            public Double fromString(String s) {
+                return null;
+            }
+        });
+        pas.setAccessibleText("Angle de chaque clic");
+        pas.setTooltip(new Tooltip("Angle de chaque clic"));
+        Label redresser = new Label("Redresser :");
+        for (Region r : new Region[]{centrer, horizonDroit, redresser, pas, orientationNeutre}) r.setMinWidth(Region.USE_PREF_SIZE);
+        orientation.getChildren().setAll(centrer, horizonDroit, new Separator(Orientation.VERTICAL), redresser,
+                pencherGauche, pencherDroite, monter, descendre, pas, orientationNeutre);
+        orientation.setAlignment(Pos.CENTER_LEFT);
+        orientation.managedProperty().bind(orientation.visibleProperty());
+    }
+
+    private static Button fleche(String signe, String role) {
+        Button b = new Button(signe);
+        b.getStyleClass().add("fleche");
+        b.setAccessibleText(role);
+        b.setTooltip(new Tooltip(role));
+        return b;
     }
 
     private static Slider curseur(String nom) {

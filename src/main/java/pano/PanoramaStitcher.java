@@ -63,8 +63,16 @@ class PanoramaStitcher {
                 + "au même zoom, avec environ un tiers de zone commune.";
     }
 
-    /** Plus grand rectangle sans bord noir, cherché sur un masque réduit pour rester rapide. */
     static Rect cadreUtile(Mat masque) {
+        return cadreUtile(masque, false, false);
+    }
+
+    /**
+     * Plus grand rectangle sans bord noir, cherché sur un masque réduit pour rester rapide.
+     *
+     * @param centreH,centreV n'accepte que les rectangles centrés sur l'image, en largeur et en hauteur
+     */
+    static Rect cadreUtile(Mat masque, boolean centreH, boolean centreV) {
         int largeur = masque.cols(), hauteur = masque.rows();
         double echelle = Math.min(1.0, (double) COTE_MASQUE / Math.max(largeur, hauteur));
         int l = Math.max(1, (int) (largeur * echelle)), h = Math.max(1, (int) (hauteur * echelle));
@@ -76,6 +84,16 @@ class PanoramaStitcher {
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < l; x++) plein[y][x] = pixels.get(y, x) == 255;
         }
+        // Ne garde que les points dont tout le trajet jusqu'à l'axe, et son reflet, sont pleins :
+        // le plus grand rectangle est alors forcément symétrique.
+        if (centreH)
+            for (int y = 0; y < h; y++)
+                for (int x = (l - 1) / 2; x >= 0; x--)
+                    plein[y][x] = plein[y][l - 1 - x] = plein[y][x] && plein[y][l - 1 - x] && (x == (l - 1) / 2 || plein[y][x + 1]);
+        if (centreV)
+            for (int y = (h - 1) / 2; y >= 0; y--)
+                for (int x = 0; x < l; x++)
+                    plein[y][x] = plein[h - 1 - y][x] = plein[y][x] && plein[h - 1 - y][x] && (y == (h - 1) / 2 || plein[y + 1][x]);
         int[] r = plusGrandRectangle(plein);
         // Arrondi vers l'intérieur, pour ne pas réintroduire un liseré noir.
         int x1 = (int) Math.ceil(r[0] * (double) largeur / l), y1 = (int) Math.ceil(r[1] * (double) hauteur / h);

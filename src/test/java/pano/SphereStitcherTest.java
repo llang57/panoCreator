@@ -113,11 +113,86 @@ class SphereStitcherTest {
         var calage = SphereStitcher.recentrer(assembleur.caler(trois, false, MUET));
         int[][] tailles = trois.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
         var rendu = assembleur.dessiner(trois::get, tailles, calage, 1024, MUET);
-        Mat entier = SphereStitcher.decouper(rendu, false), recadre = SphereStitcher.decouper(rendu, true);
+        Mat entier = decouper(rendu, false), recadre = decouper(rendu, true);
         int largeur = rendu.image().cols();
         assertTrue(entier.cols() > largeur * 0.7 && entier.cols() < largeur * 0.9, "largeur " + entier.cols());
         assertTrue(recadre.cols() > largeur * 0.5 && recadre.cols() <= entier.cols(), "largeur " + recadre.cols());
         assertTrue(recadre.rows() > 100 && recadre.rows() < entier.rows(), "hauteur " + recadre.rows());
+    }
+
+    private static Mat decouper(RenduSpherique.Resultat rendu, boolean sansBordNoir) {
+        return new Mat(rendu.image(), SphereStitcher.cadre(rendu, sansBordNoir, Cadrage.NEUTRE)).clone();
+    }
+
+    /** Ce qui était en (u, v) arrive au centre, l'image reste la même ailleurs et le détail suit la rotation. */
+    @Test
+    void placeLePointChoisiAuCentre() throws Exception {
+        photographier(FISHEYE);
+        SphereStitcher assembleur = new SphereStitcher();
+        var calage = assembleur.caler(photos, false, MUET);
+        int[][] tailles = photos.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        Mat avant = assembleur.dessiner(photos::get, tailles, calage, 1024, MUET).image();
+        for (Cadrage c : List.of(Cadrage.NEUTRE.centrer(0.8, 0.35, true), Cadrage.NEUTRE.centrer(0.8, 0.35, false),
+                Cadrage.NEUTRE.pencher(90), Cadrage.NEUTRE.basculer(-30).centrer(0.1, 0.6, true).pencher(12))) {
+            var rendu = assembleur.dessiner(photos::get, tailles, SphereStitcher.orienter(calage, c.rotation()), 1024, MUET);
+            assertTrue(rendu.couverture() > 0.999);
+            // Image attendue : l'originale simplement rééchantillonnée.
+            Mat mx = new Mat(512, 1024, CV_32F), my = new Mat(512, 1024, CV_32F), attendue = new Mat(), ecart = new Mat();
+            FloatBuffer bx = mx.createBuffer(), by = my.createBuffer();
+            for (int y = 0; y < 512; y++)
+                for (int x = 0; x < 1024; x++) {
+                    double lon = ((x + 0.5) / 1024 - 0.5) * 2 * Math.PI, lat = ((y + 0.5) / 512 - 0.5) * Math.PI;
+                    double[] d = Rotation.appliquer(Rotation.transposee(c.rotation()), new double[]{
+                            Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)});
+                    bx.put((float) ((Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5) * 1024 - 0.5));
+                    by.put((float) ((Math.asin(Math.clamp(d[1], -1, 1)) / Math.PI + 0.5) * 512 - 0.5));
+                }
+            remap(avant, attendue, mx, my, INTER_CUBIC, BORDER_WRAP, Scalar.BLACK);
+            absdiff(rendu.image(), attendue, ecart);
+            Scalar moyenne = mean(new Mat(ecart, new Rect(0, 100, 1024, 312)));
+            assertTrue(moyenne.get(1) < 12, "écart " + moyenne.get(1));
+        }
+        verifierCentre(Cadrage.NEUTRE.centrer(0.8, 0.35, false), 0.8, 0.35, 0);
+        verifierCentre(Cadrage.NEUTRE.centrer(0.8, 0.35, true), 0.8, 0.35, -0.15 * Math.PI);
+        // Un clic après un redressement ne le défait pas ; pencher ne déplace pas le centre.
+        Cadrage droit = Cadrage.NEUTRE.basculer(90);
+        assertEquals(droit.rotation()[4], droit.centrer(0.2, 0.5, true).rotation()[4], 1e-9);
+        verifierCentre(Cadrage.NEUTRE.centrer(0.8, 0.35, false).pencher(37), 0.8, 0.35, 0);
+        double[] pivot = Rotation.exponentielle(0.2, -0.7, 0.4);
+        assertArrayEquals(droit.rotation(), Rotation.produit(droit.apres(pivot).rotation(), pivot), 1e-9);
+    }
+
+    private static void verifierCentre(Cadrage c, double u, double v, double latitude) {
+        double lon = (u - 0.5) * 2 * Math.PI, lat = (v - 0.5) * Math.PI;
+        assertArrayEquals(new double[]{0, Math.sin(latitude), Math.cos(latitude)}, Rotation.appliquer(c.rotation(),
+                new double[]{Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)}), 1e-9);
+    }
+
+    @Test
+    void decoupeAutourDuCentreChoisi() {
+        Mat masque = new Mat(200, 400, CV_8U, Scalar.BLACK);
+        rectangle(masque, new Rect(90, 60, 250, 100), Scalar.WHITE, -1, LINE_8, 0);
+        var rendu = new RenduSpherique.Resultat(masque, masque, 0);
+        double[] id = Rotation.identite();
+        for (boolean sansNoir : new boolean[]{true, false}) {
+            Rect auto = SphereStitcher.cadre(rendu, sansNoir, Cadrage.NEUTRE);
+            assertArrayEquals(new int[]{90, 60, 250, 100}, new int[]{auto.x(), auto.y(), auto.width(), auto.height()});
+        }
+        Rect sans = SphereStitcher.cadre(rendu, true, new Cadrage(id, id, true, false));
+        assertArrayEquals(new int[]{90, 60, 220, 100}, new int[]{sans.x(), sans.y(), sans.width(), sans.height()});
+        Rect deux = SphereStitcher.cadre(rendu, true, new Cadrage(id, id, true, true));
+        assertArrayEquals(new int[]{90, 60, 220, 80}, new int[]{deux.x(), deux.y(), deux.width(), deux.height()});
+        Rect tout = SphereStitcher.cadre(rendu, false, new Cadrage(id, id, true, true));
+        assertArrayEquals(new int[]{60, 40, 280, 120}, new int[]{tout.x(), tout.y(), tout.width(), tout.height()});
+    }
+
+    @Test
+    void retrouveLesAnglesDUnePosition() {
+        for (Position p : List.of(new Position(120, 35, -70), new Position(-170, -80, 10), new Position(40, 90, 0), new Position(15, -90, 0))) {
+            Position q = Position.depuis(p.rotation());
+            assertArrayEquals(new double[]{p.azimut(), p.elevation(), p.roulis()},
+                    new double[]{q.azimut(), q.elevation(), q.roulis()}, 1e-5);
+        }
     }
 
     /** Clic simulé : une direction visible sur deux photos, avec une imprécision d'environ un pixel. */
@@ -149,10 +224,10 @@ class SphereStitcherTest {
             clics.add(clic(voisine, unie, new double[]{Math.cos(lat) * Math.sin(lon), Math.sin(lat),
                     Math.cos(lat) * Math.cos(lon)}, hasard));
         }
-        assertFalse(assembleur.caler(photos, new int[photos.size()], clics.subList(0, 1), Map.of(), Position.NEUTRE, false, MUET)
+        assertFalse(assembleur.caler(photos, new int[photos.size()], clics.subList(0, 1), Map.of(), false, MUET)
                 .alignement().utilisees().contains(unie), "un seul point ne suffit pas");
 
-        var resultat = assembleur.caler(photos, new int[photos.size()], clics, Map.of(), Position.NEUTRE, false, MUET).alignement();
+        var resultat = assembleur.caler(photos, new int[photos.size()], clics, Map.of(), false, MUET).alignement();
         assertTrue(resultat.utilisees().contains(unie));
         double[] repere = Rotation.produit(orientations.getFirst(), Rotation.transposee(resultat.rotations()[0]));
         double[] trouvee = Rotation.produit(repere, resultat.rotations()[unie]);
@@ -165,7 +240,7 @@ class SphereStitcherTest {
         photographier(CLASSIQUE);
         int zenith = photos.size() - 2;
         photos.set(zenith, new Mat(480, 640, CV_8UC3, new Scalar(230, 230, 230, 0)));
-        var alignement = new SphereStitcher().caler(photos, new int[photos.size()], List.of(), Map.of(zenith, new Position(10, 89, 0)), Position.NEUTRE, false, MUET)
+        var alignement = new SphereStitcher().caler(photos, new int[photos.size()], List.of(), Map.of(zenith, new Position(10, 89, 0)), false, MUET)
                 .alignement();
         assertTrue(alignement.utilisees().contains(zenith));
         double[] r = alignement.rotations()[zenith];
@@ -238,7 +313,7 @@ class SphereStitcherTest {
             assertEquals(cote, droite.cols());
         }
         var calage = assembleur.caler(moities.stream().map(Photo::reduite).toList(), new int[]{0, 1},
-                List.of(), Map.of(), Position.NEUTRE, false, MUET);
+                List.of(), Map.of(), false, MUET);
         double[][] r = calage.alignement().rotations();
         double[] ecart = Rotation.produit(Rotation.transposee(Rotation.produit(Rotation.transposee(poses[0]), poses[1])),
                 Rotation.produit(Rotation.transposee(r[0]), r[1]));
