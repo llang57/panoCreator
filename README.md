@@ -67,7 +67,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 
 ## Limites
 
-- Objets proches ou en mouvement, appareil déplacé entre deux photos : raccords visibles possibles.
+- Les raccords contournent les objets proches ou en mouvement quand une photo voisine montre le
+  même endroit sans eux. Un appareil déplacé entre deux photos peut laisser des décalages visibles.
 - Un seul objectif par sphère ; pas d'images « double fisheye » de caméras 360°, ni de fusion HDR.
 - Le mode simple ne gère pas les fisheyes : utilisez le mode sphérique.
 
@@ -82,6 +83,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
 | `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |
 | `Exposition` | Gains par photo et vignettage |
+| `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
 | `CarteGraphique` | Détection et activation d'OpenCL |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |

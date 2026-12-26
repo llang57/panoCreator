@@ -17,7 +17,7 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
 
 /**
  * Dessine la sphère en projection équirectangulaire (largeur = 360°, hauteur = 180°).
- * Chaque point du panorama provient de la photo qui le voit le plus loin de ses bords ;
+ * Chaque point du panorama provient de la photo désignée par {@link Coutures} ;
  * les frontières sont adoucies par une fusion multi-bandes, y compris au raccord ±180°.
  */
 class RenduSpherique {
@@ -26,7 +26,7 @@ class RenduSpherique {
     private static final int DEBORD = 256;       // colonnes répétées de part et d'autre du raccord
     private static final int MARGE = 96;         // contexte nécessaire à la fusion autour de chaque zone
     private static final int TRANCHE = 128;
-    private static final int VIDE = 255;
+    private static final int VIDE = Coutures.VIDE;
     static final int PHOTOS_MAX = 254;
 
     /** Fournit une photo à la demande, pour ne pas toutes les garder en mémoire. */
@@ -47,7 +47,7 @@ class RenduSpherique {
 
     /** @param tailles largeur et hauteur de chaque photo telle que fournie par la source */
     Resultat dessiner(Source source, int[][] tailles, AlignementSpherique.Resultat alignement,
-                      Exposition exposition, int largeur, Suivi suivi) throws IOException {
+                      Exposition exposition, Coutures coutures, int largeur, Suivi suivi) throws IOException {
         int hauteur = largeur / 2, n = tailles.length;
         Projection[] projections = new Projection[n];
         for (int i = 0; i < n; i++)
@@ -65,7 +65,7 @@ class RenduSpherique {
         try (PointerScope memoire = new PointerScope()) {
             suivi.etape("Répartition des photos…", 0);
             Mat zones = new Mat(hauteur, largeur, CV_8U);
-            couverture = repartir(projections, zones.createBuffer(), sin, cos, largeur, hauteur);
+            couverture = repartir(projections, coutures, zones.createBuffer(), sin, cos, largeur, hauteur);
 
             MultiBandBlender fusion = new MultiBandBlender(0, BANDES, CV_32F);
             fusion.prepare(new Rect(0, 0, largeur + 2 * DEBORD, hauteur));
@@ -88,25 +88,53 @@ class RenduSpherique {
         return new Resultat(resultat, couverture);
     }
 
-    /** Attribue chaque pixel de la sphère à une photo ; renvoie la part couverte (pondérée par la surface). */
-    private static double repartir(Projection[] projections, ByteBuffer zones, double[] sin, double[] cos,
-                                   int largeur, int hauteur) {
+    /**
+     * Agrandit la carte des raccords à la taille finale, avec des frontières lissées ;
+     * renvoie la part couverte (pondérée par la surface).
+     */
+    private static double repartir(Projection[] projections, Coutures coutures, ByteBuffer zones,
+                                   double[] sin, double[] cos, int largeur, int hauteur) {
         double[] couverts = new double[hauteur];
         IntStream.range(0, hauteur).parallel().forEach(ligne -> {
             double lat = ((ligne + 0.5) / hauteur - 0.5) * Math.PI, y = Math.sin(lat), rayon = Math.cos(lat);
-            double[] point = new double[3];
+            double cy = (ligne + 0.5) * coutures.hauteur() / hauteur - 0.5;
+            int y0 = (int) Math.floor(cy), haut = Math.max(0, y0), bas = Math.min(coutures.hauteur() - 1, y0 + 1);
+            double[] point = new double[3], poids = new double[4];
+            int[] candidats = new int[4];
             byte[] sortie = new byte[largeur];
             int compte = 0;
             for (int x = 0; x < largeur; x++) {
+                double cx = (x + 0.5) * coutures.largeur() / largeur - 0.5, fx = cx - Math.floor(cx), fy = cy - y0;
+                int gauche = Math.floorMod((int) Math.floor(cx), coutures.largeur()), droite = (gauche + 1) % coutures.largeur();
+                candidats[0] = coutures.zone(gauche, haut);
+                candidats[1] = coutures.zone(droite, haut);
+                candidats[2] = coutures.zone(gauche, bas);
+                candidats[3] = coutures.zone(droite, bas);
+                poids[0] = (1 - fx) * (1 - fy);
+                poids[1] = fx * (1 - fy);
+                poids[2] = (1 - fx) * fy;
+                poids[3] = fx * fy;
+                double dx = rayon * sin[x], dz = rayon * cos[x], max = 0;
                 int choix = VIDE;
-                double max = 0;
-                for (int i = 0; i < projections.length; i++) {
-                    Projection p = projections[i];
-                    if (p == null || !p.projeter(rayon * sin[x], y, rayon * cos[x], point)) continue;
-                    double marge = p.marge(point[0], point[1]);
-                    if (marge > max) {
-                        max = marge;
-                        choix = i;
+                for (int k = 0; k < 4; k++) {
+                    int c = candidats[k];
+                    if (c == VIDE || c == choix) continue;
+                    double total = 0;
+                    for (int m = 0; m < 4; m++) if (candidats[m] == c) total += poids[m];
+                    if (total > max && projections[c].projeter(dx, y, dz, point)) {
+                        max = total;
+                        choix = c;
+                    }
+                }
+                if (choix == VIDE) {                       // bord d'une photo : la carte réduite y est imprécise
+                    for (int i = 0; i < projections.length; i++) {
+                        Projection p = projections[i];
+                        if (p == null || !p.projeter(dx, y, dz, point)) continue;
+                        double marge = p.marge(point[0], point[1]);
+                        if (marge > max) {
+                            max = marge;
+                            choix = i;
+                        }
                     }
                 }
                 sortie[x] = (byte) choix;

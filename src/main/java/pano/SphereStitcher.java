@@ -11,7 +11,7 @@ import java.util.Map;
 class SphereStitcher {
 
     /** Calage indépendant de la résolution : celui de l'aperçu resservira à l'export. */
-    record Calage(AlignementSpherique.Resultat alignement, Exposition exposition) {
+    record Calage(AlignementSpherique.Resultat alignement, Exposition exposition, Coutures coutures) {
     }
 
     private record Memoire(List<Mat> photos, AlignementSpherique.Detection detection) {
@@ -37,7 +37,9 @@ class SphereStitcher {
             if (alignement.rotations()[i] == null) alignement.rotations()[i] = position.rotation();
         });
         suivi.etape("Harmonisation de la luminosité…", 0.95);
-        return new Calage(alignement, Exposition.estimer(reduites, alignement));
+        Exposition exposition = Exposition.estimer(reduites, alignement);
+        return new Calage(alignement, exposition,
+                Coutures.calculer(reduites, alignement, exposition, (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)));
     }
 
     RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
@@ -45,7 +47,7 @@ class SphereStitcher {
         int cote = 0;
         for (int i : calage.alignement.utilisees()) cote = Math.max(cote, Math.max(tailles[i][0], tailles[i][1]));
         int largeur = RenduSpherique.largeurIdeale(calage.alignement.objectif(), cote, largeurMax);
-        return rendu.dessiner(source, tailles, calage.alignement, calage.exposition, largeur, suivi);
+        return rendu.dessiner(source, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, suivi);
     }
 
     /** Plus grande largeur raisonnable : la fusion demande environ 25 octets par pixel de panorama. */
