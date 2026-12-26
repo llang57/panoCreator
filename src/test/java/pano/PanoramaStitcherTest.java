@@ -7,11 +7,14 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
 import static org.bytedeco.opencv.global.opencv_core.CV_8UC3;
+import static org.bytedeco.opencv.global.opencv_core.useOpenCL;
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,6 +45,35 @@ class PanoramaStitcherTest {
         var r = assembleur.assembler(List.of(extrait(scene, 0), extrait(scene, 400)), true);
         assertEquals(Set.of(0, 1), r.utilisees());
         assertTrue(r.image().cols() > 1000, "largeur " + r.image().cols());
+    }
+
+    /** Une erreur de la carte graphique dans le Stitcher arrête tout le programme : il doit s'en passer. */
+    @Test
+    void nUtilisePasLaCarteGraphique() throws Exception {
+        Mat scene = scene(1);
+        List<Mat> photos = List.of(extrait(scene, 0), extrait(scene, 400));
+        List<Boolean> pendant = new ArrayList<>();
+        List<Mat> espion = new AbstractList<>() {       // consultée au moment de l'assemblage
+            @Override
+            public Mat get(int i) {
+                pendant.add(useOpenCL());
+                return photos.get(i);
+            }
+
+            @Override
+            public int size() {
+                return photos.size();
+            }
+        };
+        CarteGraphique.activer(true);
+        try {
+            boolean avant = useOpenCL();                // faux sur une machine sans carte
+            assembleur.assembler(espion, true);
+            assertEquals(List.of(false, false), pendant);
+            assertEquals(avant, useOpenCL());
+        } finally {
+            CarteGraphique.activer(false);
+        }
     }
 
     @Test

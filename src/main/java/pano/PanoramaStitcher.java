@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
+import static org.bytedeco.opencv.global.opencv_core.setUseOpenCL;
+import static org.bytedeco.opencv.global.opencv_core.useOpenCL;
 import static org.bytedeco.opencv.global.opencv_imgproc.INTER_AREA;
 import static org.bytedeco.opencv.global.opencv_imgproc.resize;
 
@@ -36,6 +38,10 @@ class PanoramaStitcher {
         Stitcher stitcher = Stitcher.create(Stitcher.PANORAMA);
         Mat pano = new Mat();
         int etat;
+        // Jamais sur la carte graphique : si elle échoue ici, OpenCV lève une exception en libérant
+        // sa mémoire et arrête tout le programme, sans que Java puisse l'intercepter.
+        boolean carte = useOpenCL();
+        setUseOpenCL(false);
         try {
             etat = stitcher.stitch(new MatVector(photos.toArray(Mat[]::new)), pano);
         } catch (RuntimeException e) {      // exception C++ levée par OpenCV
@@ -43,6 +49,8 @@ class PanoramaStitcher {
                     "L'assemblage a échoué : ces photos sont peut-être trop différentes ou trop lourdes.");
             erreur.initCause(e);
             throw erreur;
+        } finally {
+            setUseOpenCL(carte);
         }
         if (etat != Stitcher.OK) throw new StitchException(expliquer(etat));
 

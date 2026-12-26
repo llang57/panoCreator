@@ -46,6 +46,8 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 
 - **OpenCV et threads** : le réglage OpenCL est propre à chaque thread. Appeler `CarteGraphique.activer` dans celui qui
   calcule.
+- **Stitcher et carte graphique** : ne jamais les associer. Une erreur OpenCL y est levée dans un destructeur C++ et
+  arrête le programme sans exception Java ; `PanoramaStitcher` coupe donc OpenCL le temps de l'assemblage.
 - **Pile** : le `Stitcher` déborde de la pile ordinaire sur Mac Apple Silicon. Le lancer depuis le fil `fond` de
   `MainController` (64 Mo) ; les tests utilisent `-Xss64m`.
 - **Linux** : opencv_highgui amène GTK 2, incompatible avec JavaFX. `BibliothequesNatives.sansFenetresOpenCv` l'écarte ;

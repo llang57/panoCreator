@@ -138,7 +138,8 @@ automatiquement, pour déterminer l'objectif. Les points sont perdus à la ferme
 ## Carte graphique
 
 Si une carte compatible OpenCL (NVIDIA, AMD, Intel) est détectée, elle accélère la comparaison
-des photos. Décochez la case pour tout calculer sur le processeur ; le résultat est équivalent.
+des photos pour les sphères et les panoramas réglables. Décochez la case pour tout calculer
+sur le processeur ; le résultat est équivalent.
 
 ## Formats de fichiers
 
