@@ -1,0 +1,230 @@
+package pano;
+
+import org.bytedeco.javacpp.PointerScope;
+import org.bytedeco.opencv.opencv_core.*;
+import org.bytedeco.opencv.opencv_stitching.MultiBandBlender;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+import java.nio.ShortBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import static org.bytedeco.opencv.global.opencv_core.*;
+import static org.bytedeco.opencv.global.opencv_imgproc.*;
+
+/**
+ * Dessine la sphère en projection équirectangulaire (largeur = 360°, hauteur = 180°).
+ * Chaque point du panorama provient de la photo qui le voit le plus loin de ses bords ;
+ * les frontières sont adoucies par une fusion multi-bandes, y compris au raccord ±180°.
+ */
+class RenduSpherique {
+
+    private static final int BANDES = 5;
+    private static final int DEBORD = 256;       // colonnes répétées de part et d'autre du raccord
+    private static final int MARGE = 96;         // contexte nécessaire à la fusion autour de chaque zone
+    private static final int TRANCHE = 128;
+    private static final int VIDE = 255;
+    static final int PHOTOS_MAX = 254;
+
+    /** Fournit une photo à la demande, pour ne pas toutes les garder en mémoire. */
+    @FunctionalInterface
+    interface Source {
+        Mat photo(int indice) throws IOException;
+    }
+
+    /** @param couverture part de la sphère couverte par les photos, entre 0 et 1 */
+    record Resultat(Mat image, double couverture) {
+    }
+
+    /** Largeur qui conserve la définition des photos, limitée à {@code maximum}. */
+    static int largeurIdeale(Objectif objectif, int grandCote, int maximum) {
+        double pleine = 2 * Math.PI * objectif.focale() * grandCote;
+        return (int) Math.min(maximum, Math.max(512, pleine)) / 64 * 64;
+    }
+
+    /** @param tailles largeur et hauteur de chaque photo telle que fournie par la source */
+    Resultat dessiner(Source source, int[][] tailles, AlignementSpherique.Resultat alignement,
+                      Exposition exposition, int largeur, Suivi suivi) throws IOException {
+        int hauteur = largeur / 2, n = tailles.length;
+        Projection[] projections = new Projection[n];
+        for (int i = 0; i < n; i++)
+            if (alignement.rotations()[i] != null)
+                projections[i] = new Projection(alignement.objectif(), alignement.rotations()[i], tailles[i][0], tailles[i][1]);
+        double[] sin = new double[largeur], cos = new double[largeur];
+        for (int x = 0; x < largeur; x++) {
+            double lon = ((x + 0.5) / largeur - 0.5) * 2 * Math.PI;
+            sin[x] = Math.sin(lon);
+            cos[x] = Math.cos(lon);
+        }
+
+        Mat resultat = new Mat();
+        double couverture;
+        try (PointerScope memoire = new PointerScope()) {
+            suivi.etape("Répartition des photos…", 0);
+            Mat zones = new Mat(hauteur, largeur, CV_8U);
+            couverture = repartir(projections, zones.createBuffer(), sin, cos, largeur, hauteur);
+
+            MultiBandBlender fusion = new MultiBandBlender(0, BANDES, CV_32F);
+            fusion.prepare(new Rect(0, 0, largeur + 2 * DEBORD, hauteur));
+            for (int i = 0; i < n; i++) {
+                if (projections[i] == null) continue;
+                suivi.etape("Projection de la photo " + (i + 1) + " sur " + n + "…", 0.05 + 0.8 * i / n);
+                List<int[]> cadres = cadres(zones.createBuffer(), i, largeur, hauteur);
+                if (cadres.isEmpty()) continue;
+                try (PointerScope parPhoto = new PointerScope()) {
+                    Mat photo = source.photo(i);
+                    for (int[] c : cadres)
+                        projeter(photo, projections[i], exposition, i, zones, c, sin, cos, largeur, hauteur, fusion);
+                }
+            }
+            suivi.etape("Fusion…", 0.87);
+            Mat fusionnee = new Mat(), masque = new Mat();
+            fusion.blend(fusionnee, masque);
+            new Mat(fusionnee, new Rect(DEBORD, 0, largeur, hauteur)).convertTo(resultat, CV_8U);
+        }
+        return new Resultat(resultat, couverture);
+    }
+
+    /** Attribue chaque pixel de la sphère à une photo ; renvoie la part couverte (pondérée par la surface). */
+    private static double repartir(Projection[] projections, ByteBuffer zones, double[] sin, double[] cos,
+                                   int largeur, int hauteur) {
+        double[] couverts = new double[hauteur];
+        IntStream.range(0, hauteur).parallel().forEach(ligne -> {
+            double lat = ((ligne + 0.5) / hauteur - 0.5) * Math.PI, y = Math.sin(lat), rayon = Math.cos(lat);
+            double[] point = new double[3];
+            byte[] sortie = new byte[largeur];
+            int compte = 0;
+            for (int x = 0; x < largeur; x++) {
+                int choix = VIDE;
+                double max = 0;
+                for (int i = 0; i < projections.length; i++) {
+                    Projection p = projections[i];
+                    if (p == null || !p.projeter(rayon * sin[x], y, rayon * cos[x], point)) continue;
+                    double marge = p.marge(point[0], point[1]);
+                    if (marge > max) {
+                        max = marge;
+                        choix = i;
+                    }
+                }
+                sortie[x] = (byte) choix;
+                if (choix != VIDE) compte++;
+            }
+            zones.put(ligne * largeur, sortie);
+            couverts[ligne] = rayon * compte / largeur;
+        });
+        double total = 0, somme = 0;
+        for (int l = 0; l < hauteur; l++) {
+            total += Math.cos(((l + 0.5) / hauteur - 0.5) * Math.PI);
+            somme += couverts[l];
+        }
+        return somme / total;
+    }
+
+    /** Rectangles {x, y, largeur, hauteur} du canevas élargi où la photo est utilisée, marge comprise. */
+    private static List<int[]> cadres(ByteBuffer zones, int photo, int largeur, int hauteur) {
+        int total = largeur + 2 * DEBORD;
+        boolean[] base = new boolean[largeur];
+        int haut = hauteur, bas = -1;
+        byte[] ligne = new byte[largeur];
+        for (int y = 0; y < hauteur; y++) {
+            zones.get(y * largeur, ligne);
+            boolean presente = false;
+            for (int x = 0; x < largeur; x++)
+                if ((ligne[x] & 0xFF) == photo) {
+                    base[x] = true;
+                    presente = true;
+                }
+            if (presente) {
+                haut = Math.min(haut, y);
+                bas = y;
+            }
+        }
+        List<int[]> cadres = new ArrayList<>();
+        if (bas < 0) return cadres;
+        int y1 = Math.max(0, haut - MARGE), y2 = Math.min(hauteur, bas + 1 + MARGE), debut = -1, fin = -1;
+        for (int x = 0; x < total; x++) {
+            if (!base[Math.floorMod(x - DEBORD, largeur)]) continue;
+            if (debut >= 0 && x - fin > 2 * MARGE) {
+                ajouterCadre(cadres, debut, fin, y1, y2, total);
+                debut = -1;
+            }
+            if (debut < 0) debut = x;
+            fin = x;
+        }
+        ajouterCadre(cadres, debut, fin, y1, y2, total);
+        return cadres;
+    }
+
+    private static void ajouterCadre(List<int[]> cadres, int debut, int fin, int y1, int y2, int total) {
+        int x1 = Math.max(0, debut - MARGE), x2 = Math.min(total, fin + 1 + MARGE);
+        cadres.add(new int[]{x1, y1, x2 - x1, y2 - y1});
+    }
+
+    private static void projeter(Mat photo, Projection projection, Exposition exposition, int indice, Mat zones,
+                                 int[] cadre, double[] sin, double[] cos, int largeur, int hauteur,
+                                 MultiBandBlender fusion) {
+        int l = cadre[2], h = cadre[3];
+        Mat image = new Mat(h, l, CV_16SC3), masque = new Mat(h, l, CV_8U);
+        ShortBuffer pixels = image.createBuffer();
+        ByteBuffer valides = masque.createBuffer(), attribution = zones.createBuffer();
+        float[] gain = new float[3];
+        for (int c = 0; c < 3; c++) gain[c] = (float) Math.exp(exposition.gains()[indice][c]);
+        double v1 = exposition.vignettage()[0], v2 = exposition.vignettage()[1];
+
+        int tranches = (h + TRANCHE - 1) / TRANCHE;
+        IntStream.range(0, tranches).parallel().forEach(t -> {
+            int debut = t * TRANCHE, lignes = Math.min(TRANCHE, h - debut);
+            try (PointerScope memoire = new PointerScope()) {
+                Mat mx = new Mat(lignes, l, CV_32F), my = new Mat(lignes, l, CV_32F), brute = new Mat();
+                FloatBuffer bx = mx.createBuffer(), by = my.createBuffer();
+                float[] correction = new float[lignes * l], vx = new float[l], vy = new float[l];
+                byte[] m = new byte[l];
+                double[] point = new double[3];
+                for (int y = 0; y < lignes; y++) {
+                    int ligne = cadre[1] + debut + y;
+                    double lat = ((ligne + 0.5) / hauteur - 0.5) * Math.PI, sy = Math.sin(lat), rayon = Math.cos(lat);
+                    for (int x = 0; x < l; x++) {
+                        int colonne = Math.floorMod(cadre[0] + x - DEBORD, largeur);
+                        boolean dedans = projection.projeter(rayon * sin[colonne], sy, rayon * cos[colonne], point);
+                        vx[x] = dedans ? (float) (point[0] - 0.5) : -1e4f;
+                        vy[x] = dedans ? (float) (point[1] - 0.5) : -1e4f;
+                        correction[y * l + x] = dedans ? (float) Math.exp(point[2] * (v1 + point[2] * v2)) : -1;
+                        m[x] = (attribution.get(ligne * largeur + colonne) & 0xFF) == indice ? (byte) 255 : 0;
+                    }
+                    bx.put(y * l, vx);
+                    by.put(y * l, vy);
+                    valides.put((debut + y) * l, m);
+                }
+                remap(photo, brute, mx, my, INTER_CUBIC, BORDER_REPLICATE, Scalar.BLACK);
+                byte[] source = new byte[3 * l];
+                short[] sortie = new short[3 * l];
+                ByteBuffer lu = brute.createBuffer();
+                for (int y = 0; y < lignes; y++) {
+                    lu.get(y * 3 * l, source);
+                    for (int x = 0; x < l; x++) {
+                        float k = correction[y * l + x];
+                        for (int c = 0; c < 3; c++)
+                            sortie[3 * x + c] = k < 0 ? 0 : (short) Math.min(255, (source[3 * x + c] & 0xFF) * k * gain[c] + 0.5f);
+                    }
+                    prolonger(sortie, correction, y * l, l);
+                    pixels.put((debut + y) * 3 * l, sortie);
+                }
+            }
+        });
+        fusion.feed(image, masque, new Point(cadre[0], cadre[1]));
+    }
+
+    /** Hors de la photo, répète le pixel valide le plus proche de la ligne : évite un halo noir à la fusion. */
+    private static void prolonger(short[] ligne, float[] correction, int decalage, int l) {
+        int dernier = -1;
+        for (int x = 0; x < l; x++) {
+            if (correction[decalage + x] >= 0) {
+                if (dernier < 0) for (int k = 0; k < x; k++) System.arraycopy(ligne, 3 * x, ligne, 3 * k, 3);
+                dernier = x;
+            } else if (dernier >= 0) System.arraycopy(ligne, 3 * dernier, ligne, 3 * x, 3);
+        }
+    }
+}

@@ -1,0 +1,129 @@
+package pano;
+
+import org.bytedeco.opencv.opencv_core.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.FloatBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static org.bytedeco.opencv.global.opencv_core.*;
+import static org.bytedeco.opencv.global.opencv_imgproc.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Photographie une sphère artificielle sous des angles connus, puis vérifie qu'ils sont retrouvés. */
+class SphereStitcherTest {
+
+    private static final Objectif CLASSIQUE = new Objectif(0.5 / Math.tan(Math.toRadians(40)), 0.05, 0);
+    private static final Objectif FISHEYE = new Objectif(Objectif.Type.EQUISOLIDE, 0.44, 0.03, 0, Objectif.SANS_CERCLE);
+    private static final Suivi MUET = (message, fraction) -> { };
+
+    private final List<double[]> orientations = new ArrayList<>();
+    private final List<Mat> photos = new ArrayList<>();
+
+    private Objectif optique;
+
+    private void photographier(Objectif objectif) {
+        optique = objectif;
+        Random r = new Random(4);
+        int l = 2048, h = 1024;
+        Mat sphere = new Mat(h, l, CV_8UC3, new Scalar(120, 120, 120, 0));
+        for (int i = 0; i < 9000; i++) {
+            int x = r.nextInt(l), y = r.nextInt(h), t = 3 + r.nextInt(9);
+            Scalar c = new Scalar(30 + r.nextInt(190), 30 + r.nextInt(190), 30 + r.nextInt(190), 0);
+            for (int d = -l; d <= l; d += l) circle(sphere, new Point(x + d, y), t, c, -1, LINE_AA, 0);
+        }
+        boolean fisheye = objectif.type() != Objectif.Type.RECTILIGNE;
+        for (int lat : fisheye ? new int[]{0} : new int[]{0, -50, 50})
+            for (int lon = 0; lon < 360; lon += fisheye ? 60 : 45) ajouter(sphere, lon + r.nextGaussian(), lat + r.nextGaussian());
+        ajouter(sphere, 10, -89);
+        ajouter(sphere, 30, 89);
+    }
+
+    private void ajouter(Mat sphere, double lon, double lat) {
+        double[] rotation = Rotation.produit(Rotation.exponentielle(0, Math.toRadians(lon), 0),
+                Rotation.exponentielle(Math.toRadians(-lat), 0, 0));
+        int l = 640, h = 480;
+        Mat mx = new Mat(h, l, CV_32F), my = new Mat(h, l, CV_32F), photo = new Mat();
+        FloatBuffer bx = mx.createBuffer(), by = my.createBuffer();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < l; x++) {
+                double[] d = Rotation.appliquer(rotation,
+                        optique.rayon((x + 0.5 - l / 2.0) / l, (y + 0.5 - h / 2.0) / l));
+                bx.put((float) ((Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5) * sphere.cols() - 0.5));
+                by.put((float) ((Math.asin(d[1]) / Math.PI + 0.5) * sphere.rows() - 0.5));
+            }
+        remap(sphere, photo, mx, my, INTER_LINEAR, BORDER_WRAP, Scalar.BLACK);
+        orientations.add(rotation);
+        photos.add(photo);
+    }
+
+    @Test
+    void reconstitueUneSphereComplete(@TempDir Path dossier) throws Exception {
+        verifier(CLASSIQUE, dossier);
+    }
+
+    @Test
+    void reconnaitUnFisheye(@TempDir Path dossier) throws Exception {
+        verifier(FISHEYE, dossier);
+    }
+
+    private void verifier(Objectif objectif, Path dossier) throws Exception {
+        photographier(objectif);
+        SphereStitcher assembleur = new SphereStitcher();
+        var calage = assembleur.caler(photos, false, MUET);
+
+        assertEquals(photos.size(), calage.alignement().utilisees().size());
+        Objectif trouve = calage.alignement().objectif();
+        assertEquals(objectif.type(), trouve.type());
+        assertEquals(objectif.angleDeVue(), trouve.angleDeVue(), 0.5);
+        double[][] trouvees = calage.alignement().rotations();
+        double[] repere = Rotation.produit(orientations.getFirst(), Rotation.transposee(trouvees[0]));
+        for (int i = 0; i < trouvees.length; i++) {
+            double[] a = Rotation.produit(repere, trouvees[i]), b = orientations.get(i);
+            for (int k = 0; k < 9; k++) assertEquals(b[k], a[k], 0.005, "photo " + i);
+        }
+
+        int[][] tailles = photos.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        var rendu = assembleur.dessiner(photos::get, tailles, calage, 1024, MUET);
+        assertEquals(1024, rendu.image().cols());
+        assertEquals(512, rendu.image().rows());
+        assertTrue(rendu.couverture() > 0.999, "couverture " + rendu.couverture());
+
+        Path fichier = dossier.resolve("sphère.jpg");
+        ImageService images = new ImageService();
+        images.enregistrerSphere(rendu.image(), fichier);
+        assertTrue(Files.readString(fichier, StandardCharsets.ISO_8859_1)
+                .contains("GPano:ProjectionType=\"equirectangular\""));
+        assertEquals(1024, images.charger(fichier).cols());
+    }
+
+    /** Projeter la direction d'un pixel doit redonner ce pixel, quel que soit l'objectif. */
+    @Test
+    void projectionEtRayonSontInverses() {
+        for (Objectif.Type type : Objectif.Type.values()) {
+            Objectif o = new Objectif(type, 0.45, 0.05, -0.02, Objectif.SANS_CERCLE);
+            Projection p = new Projection(o, Rotation.identite(), 1000, 800);
+            double[] sortie = new double[3];
+            for (int x = 5; x < 1000; x += 90)
+                for (int y = 5; y < 800; y += 90) {
+                    double[] d = o.rayon((x - 500) / 1000.0, (y - 400) / 1000.0);
+                    assertTrue(p.projeter(d[0], d[1], d[2], sortie), type + " " + x + "," + y);
+                    assertEquals(x, sortie[0], 0.05);
+                    assertEquals(y, sortie[1], 0.05);
+                }
+        }
+    }
+
+    @Test
+    void refuseDesPhotosSansZoneCommune() {
+        photographier(CLASSIQUE);
+        assertThrows(StitchException.class, () -> new SphereStitcher().caler(
+                List.of(photos.get(0), photos.get(4)), false, MUET));
+    }
+}

@@ -1,0 +1,123 @@
+package pano;
+
+/**
+ * Objectif commun à toutes les photos : type de projection, focale et distorsion radiale.
+ * Les longueurs sont rapportées au plus grand côté de la photo : le modèle vaut à toute résolution.
+ * Repère de l'appareil : x à droite, y en bas, z devant.
+ *
+ * @param cercle rayon du disque image ; au-delà, un fisheye circulaire ne donne que du noir
+ */
+record Objectif(Type type, double focale, double k1, double k2, double cercle) {
+
+    static final double SANS_CERCLE = 1;
+
+    /** Lien entre l'angle à l'axe optique et la distance au centre de la photo, pour une focale de 1. */
+    enum Type {
+        RECTILIGNE("objectif classique") {
+            @Override
+            double angle(double rayon) {
+                return Math.atan(rayon);
+            }
+
+            @Override
+            double rayon(double angle) {
+                return angle < 1.55 ? Math.tan(angle) : Double.POSITIVE_INFINITY;
+            }
+        },
+        /** La plupart des fisheyes photographiques. */
+        EQUISOLIDE("fisheye") {
+            @Override
+            double angle(double rayon) {
+                return 2 * Math.asin(Math.min(1, rayon / 2));
+            }
+
+            @Override
+            double rayon(double angle) {
+                return 2 * Math.sin(angle / 2);
+            }
+        },
+        EQUIDISTANT("fisheye") {
+            @Override
+            double angle(double rayon) {
+                return Math.min(Math.PI, rayon);
+            }
+
+            @Override
+            double rayon(double angle) {
+                return angle;
+            }
+        };
+
+        final String libelle;
+
+        Type(String libelle) {
+            this.libelle = libelle;
+        }
+
+        abstract double angle(double rayon);
+
+        abstract double rayon(double angle);
+    }
+
+    Objectif(double focale, double k1, double k2) {
+        this(Type.RECTILIGNE, focale, k1, k2, SANS_CERCLE);
+    }
+
+    Objectif avec(double focale, double k1, double k2) {
+        return new Objectif(type, focale, k1, k2, cercle);
+    }
+
+    /** Direction (unitaire) visée par le point (u, v), mesuré depuis le centre de la photo. */
+    double[] rayon(double u, double v) {
+        double r = Math.sqrt(u * u + v * v);
+        if (r < 1e-12) return new double[]{0, 0, 1};
+        double angle = type.angle(ideal(r) / focale), s = Math.sin(angle) / r;
+        return new double[]{u * s, v * s, Math.cos(angle)};
+    }
+
+    /** Angle couvert par le grand côté de la photo, ou par le disque image d'un fisheye circulaire. */
+    double angleDeVue() {
+        return Math.toDegrees(2 * type.angle(ideal(Math.min(0.5, cercle)) / focale));
+    }
+
+    /**
+     * Table inverse : rapport entre rayon mesuré et rayon idéal, indexé par le carré du rayon idéal.
+     * Hors de la table, le point est en dehors de la photo.
+     */
+    Inverse inverse() {
+        int n = 4096;
+        double rMax = 0;                     // demi-diagonale maximale : √2/2, avec un peu de marge
+        for (double r = 0; r <= Math.min(0.75, cercle); r += 0.0005) {
+            if (1 + 3 * k1 * r * r + 5 * k2 * r * r * r * r <= 0.05) break;
+            rMax = r;
+        }
+        double idealMax = ideal(rMax), pas = idealMax * idealMax / (n - 1);
+        float[] rapports = new float[n + 1];
+        rapports[0] = 1;
+        for (int i = 1; i < n; i++) {
+            double cible = Math.sqrt(i * pas), bas = 0, haut = rMax;
+            for (int k = 0; k < 45; k++) {
+                double milieu = (bas + haut) / 2;
+                if (ideal(milieu) < cible) bas = milieu;
+                else haut = milieu;
+            }
+            rapports[i] = (float) (bas / cible);
+        }
+        rapports[n] = rapports[n - 1];
+        return new Inverse(rapports, 1 / pas, n - 1);
+    }
+
+    private double ideal(double r) {
+        return r * (1 + r * r * (k1 + r * r * k2));
+    }
+
+    record Inverse(float[] rapports, double echelle, int limite) {
+        /** Rapport à appliquer, ou -1 si le point est hors de la photo. */
+        double rapport(double ideal2) {
+            double t = ideal2 * echelle;
+            if (!(t < limite)) return -1;
+            int i = (int) t;
+            return rapports[i] + (t - i) * (rapports[i + 1] - rapports[i]);
+        }
+    }
+}
