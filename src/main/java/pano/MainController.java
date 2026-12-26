@@ -179,7 +179,7 @@ class MainController {
                 if (photos.stream().noneMatch(p -> p.id().equals(photo.id()))) photos.add(photo);
             photosModifiees(tache.getValue().refusees());
             if (tache.getValue().doublons() > 0) {
-                avertissementImport += " " + tache.getValue().doublons() + " JPEG ignoré(s) : le RAW de même nom est utilisé.";
+                avertissementImport += " " + tache.getValue().doublons() + " JPEG ou HEIC ignoré(s) : le RAW de même nom est utilisé.";
                 if (photos.size() < 2) vue.afficherStatut("Ajoutez encore au moins une photo." + avertissementImport, false);
             }
         });
@@ -194,7 +194,7 @@ class MainController {
     /** Beaucoup d'appareils enregistrent chaque vue en RAW et en JPEG : la compter deux fois fausserait l'assemblage. */
     static List<Path> sansDoublonsRaw(List<Path> fichiers) {
         Set<String> raws = fichiers.stream().filter(ImageService::estRaw).map(MainController::sansExtension).collect(Collectors.toSet());
-        return fichiers.stream().filter(f -> !List.of("jpg", "jpeg").contains(ImageService.extension(f))
+        return fichiers.stream().filter(f -> !List.of("jpg", "jpeg", "heic", "heif", "hif").contains(ImageService.extension(f))
                 || !raws.contains(sansExtension(f))).toList();
     }
 

@@ -52,6 +52,18 @@
       <version>4.14.0-1.5.14</version>
       <classifier>${javacpp.platform}</classifier>
     </dependency>
+    <!-- Lecture des HEIC (variante LGPL, sans les composants GPL). -->
+    <dependency>
+      <groupId>org.bytedeco</groupId>
+      <artifactId>ffmpeg</artifactId>
+      <version>8.1.2-1.5.14</version>
+    </dependency>
+    <dependency>
+      <groupId>org.bytedeco</groupId>
+      <artifactId>ffmpeg</artifactId>
+      <version>8.1.2-1.5.14</version>
+      <classifier>${javacpp.platform}</classifier>
+    </dependency>
     <!-- Lecture des RAW. Dernière version publiée ; compilée pour JavaCPP 1.5.11, elle fonctionne avec le nôtre. -->
     <dependency>
       <groupId>org.bytedeco</groupId>

@@ -1,5 +1,6 @@
 package pano;
 
+import org.bytedeco.javacpp.indexer.UByteIndexer;
 import org.bytedeco.javacpp.indexer.UShortIndexer;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Scalar;
@@ -11,6 +12,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.bytedeco.opencv.global.opencv_core.*;
@@ -118,7 +120,33 @@ class FormatsTest {
     @Test
     void ecarteLeJpegQuiDoubleUnRaw() {
         List<Path> gardes = MainController.sansDoublonsRaw(
-                List.of(Path.of("a/1.CR2"), Path.of("a/1.jpg"), Path.of("a/2.JPG"), Path.of("b/1.jpg"), Path.of("a/1.tif")));
+                List.of(Path.of("a/1.CR2"), Path.of("a/1.jpg"), Path.of("a/1.HEIC"), Path.of("a/2.JPG"), Path.of("b/1.jpg"), Path.of("a/1.tif")));
         assertEquals(List.of(Path.of("a/1.CR2"), Path.of("a/2.JPG"), Path.of("b/1.jpg"), Path.of("a/1.tif")), gardes);
+    }
+
+    /** Quatre quarts de couleur : rouge, vert, puis bleu, gris. */
+    @Test
+    void litUnHeic() throws Exception {
+        for (String nom : List.of("droite", "dixbits", "tournee")) {
+            Path fichier = Files.write(dossier.resolve(nom + "é.HEIC"),
+                    FormatsTest.class.getResourceAsStream(nom + ".heic").readAllBytes());
+            Photo photo = images.importer(fichier).getFirst();
+            boolean tournee = nom.equals("tournee");
+            assertEquals(tournee ? 64 : 128, photo.largeur(), nom);
+            assertEquals(tournee ? 128 : 64, photo.hauteur(), nom);
+            assertEquals(nom.equals("dixbits"), photo.fine(), nom);
+            // Un quart de tour à droite amène le bas gauche (bleu) en haut à gauche.
+            int[][] attendus = tournee ? new int[][]{{40, 40, 200}, {200, 40, 40}, {128, 128, 128}, {40, 180, 40}}
+                    : new int[][]{{200, 40, 40}, {40, 180, 40}, {40, 40, 200}, {128, 128, 128}};
+            try (Mat image = ImageService.en8Bits(images.charger(photo)); UByteIndexer p = image.createIndexer()) {
+                for (int q = 0; q < 4; q++)
+                    for (int c = 0; c < 3; c++)
+                        assertEquals(attendus[q][c], p.get(image.rows() * (1 + 2 * (q / 2)) / 4,
+                                image.cols() * (1 + 2 * (q % 2)) / 4, 2 - c), 6, nom + " quart " + q + " canal " + c);
+            }
+            byte[] entier = Files.readAllBytes(fichier);
+            Files.write(fichier, Arrays.copyOf(entier, entier.length * 3 / 4));
+            assertThrows(IOException.class, () -> images.importer(fichier), nom + " tronqué");
+        }
     }
 }

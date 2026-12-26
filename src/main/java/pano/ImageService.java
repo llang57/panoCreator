@@ -37,7 +37,7 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
 class ImageService {
 
     static final List<String> EXTENSIONS = Stream.concat(
-            Stream.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp", "insp"), LecteurRaw.EXTENSIONS.stream()).toList();
+            Stream.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp", "insp"), Stream.concat(LecteurHeic.EXTENSIONS.stream(), LecteurRaw.EXTENSIONS.stream())).toList();
 
     private static final int[] BALISES_OPTIQUE = {ExifIFD0Directory.TAG_MODEL, ExifSubIFDDirectory.TAG_LENS_MODEL,
             ExifSubIFDDirectory.TAG_FOCAL_LENGTH, ExifSubIFDDirectory.TAG_35MM_FILM_EQUIV_FOCAL_LENGTH,
@@ -155,6 +155,7 @@ class ImageService {
     /** Image en couleurs, 8 ou 16 bits selon le fichier. Lue par octets, car imread échoue sur certains chemins accentués. */
     Mat charger(Path fichier) throws IOException {
         if (estRaw(fichier)) return LecteurRaw.lire(fichier, false);
+        if (LecteurHeic.EXTENSIONS.contains(extension(fichier))) return LecteurHeic.lire(fichier);
         byte[] octets = Files.readAllBytes(fichier);
         if (octets.length == 0) throw new IOException("Fichier vide : " + fichier);
         try (Mat tampon = new Mat(octets)) {

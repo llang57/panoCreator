@@ -90,6 +90,7 @@ des photos. Décochez la case pour tout calculer sur le processeur ; le résulta
 | Lecture | Précision |
 |---|---|
 | JPEG, BMP, WebP, INSP | 8 bits par couleur |
+| HEIC, HEIF, HIF (iPhone, Android, Sony récents) | 8 ou 10 bits |
 | PNG | 8 ou 16 bits |
 | TIFF | 8, 12, 16 bits, ou 32 bits à virgule |
 | RAW : CR2, CR3, CRW, NEF, NRW, ARW, SR2, SRF, DNG, RAF, ORF, RW2, RWL, PEF, SRW, 3FR, ERF, KDC, MRW, IIQ | 16 bits |
@@ -99,11 +100,15 @@ PNG sont écrits en 16 bits, à choisir pour retoucher ensuite. Seul le JPEG por
 
 Les RAW sont développés de façon neutre, avec la balance des blancs de l'appareil et les mêmes réglages
 pour toutes les photos. Le rendu diffère donc du JPEG de l'appareil. Si une vue existe en RAW et en
-JPEG de même nom, déposés ensemble, seul le RAW est utilisé.
+JPEG ou HEIC de même nom, déposés ensemble, seul le RAW est utilisé.
 
-Non pris en charge : HEIC (iPhone), RAW des appareils sortis après 2023 environ (limite de la version
-de LibRaw disponible) et DNG compressés avec perte. Les profils de couleur des fichiers sont ignorés :
-exportez vos TIFF en sRVB. Les photos ignorées sont toujours signalées.
+Les HEIC sont remis dans le bon sens et leurs couleurs Display P3 (iPhone) converties en sRVB. Seule
+l'image principale est lue : ni la vidéo d'une Live Photo, ni la carte de profondeur, ni le supplément
+HDR. Les HIF enregistrés en HDR (HLG ou PQ) s'ouvrent, mais paraissent ternes.
+
+Non pris en charge : AVIF, RAW des appareils sortis après 2023 environ (limite de la version de LibRaw
+disponible) et DNG compressés avec perte. Hors HEIC, les profils de couleur sont ignorés : exportez vos
+TIFF en sRVB. Les photos ignorées sont toujours signalées.
 
 ## Créer un exécutable Windows
 
@@ -139,4 +144,5 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
 | `CarteGraphique` | Détection et activation d'OpenCL |
 | `LecteurRaw` | Développement des RAW (LibRaw) |
+| `LecteurHeic` | Lecture des HEIC et HIF (FFmpeg) |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |
