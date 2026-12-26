@@ -32,7 +32,8 @@ final class APropos {
 
     /** @param navigateur ouvre une adresse Internet hors du programme */
     static Alert creer(Window parent, Consumer<String> navigateur) {
-        Label role = texte("Assemble vos photos en panorama ou en photo sphérique 360°.");
+        Label role = texte("Assemble vos photos en panorama ou en photo sphérique 360°.\n"
+                + "Logiciel libre et gratuit, sous licence MIT. © 2026 Laurent LANG");
         Hyperlink projet = new Hyperlink("Page du projet et nouvelles versions");
         projet.setOnAction(e -> navigateur.accept(PROJET + "/releases"));
         Hyperlink probleme = new Hyperlink("Signaler un problème");

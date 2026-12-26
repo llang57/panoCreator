@@ -211,6 +211,10 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `LecteurHeic` | Lecture des HEIC et HIF (FFmpeg) |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |
 
+## Licence
+
+PanoCreator est distribué sous [licence MIT](LICENSE). Les bibliothèques qu'il embarque gardent leur propre licence.
+
 ## Crédits
 
 Les captures d'écran utilisent des vues extraites du panorama
