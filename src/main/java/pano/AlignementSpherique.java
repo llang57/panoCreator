@@ -122,6 +122,8 @@ class AlignementSpherique {
         List<Lien> liens = valider(paires, objectifs, groupes, SEUIL_LARGE);
         if (liens.isEmpty()) throw sansChevauchement();
         Ajustement a = placer(liens, manuels, objectifs, groupes, suivi);
+        a = secondeChance(a, paires, manuels, detection.gabarits, suivi);
+        groupes = a.groupes;
 
         // Second passage : l'objectif étant mieux connu, on retrie toutes les paires plus sévèrement.
         suivi.etape("Ajustement global…", 0.85);
@@ -130,6 +132,7 @@ class AlignementSpherique {
             Ajustement b = placer(fins, manuels, a.objectifs.clone(), groupes, suivi);
             if (b.nombre() >= a.nombre()) a = b;
         }
+        for (Paire p : detection.repetitions) groupes[p.j] = groupes[p.i];
         for (Lien l : valider(detection.repetitions, a.objectifs, groupes, SEUIL_FIN)) {
             if (a.rotations[l.i] == null) continue;
             if (a.rotations[l.j] == null) a.rotations[l.j] = Rotation.produit(a.rotations[l.i], l.relative);
@@ -297,6 +300,80 @@ class AlignementSpherique {
     private static double deplacement(Paire p) {
         double[] d = Arrays.stream(p.couples).mapToDouble(c -> Math.hypot(c[0] - c[2], c[1] - c[3])).sorted().toArray();
         return d[d.length / 2];
+    }
+
+    /**
+     * Photos sans doute mal placées : la plupart des points communs avec leurs voisines les plus
+     * ressemblantes ne se superposent pas. Soit elles montrent peu de détails, soit leur objectif est autre.
+     */
+    private static Set<Integer> douteuses(Ajustement a, List<Paire> paires) {
+        Set<Integer> trouvees = new HashSet<>();
+        for (int i = 0; i < a.rotations.length; i++) if (a.rotations[i] == null) trouvees.add(i);
+        while (a.rotations.length - trouvees.size() > 2) {
+            int pire = -1;
+            double min = 0.5;
+            for (int i = 0; i < a.rotations.length; i++) {
+                int photo = i;
+                if (trouvees.contains(i)) continue;
+                List<Paire> proches = paires.stream().filter(p -> (p.i == photo || p.j == photo)       // déjà triées
+                        && !trouvees.contains(p.i) && !trouvees.contains(p.j)).limit(3).toList();
+                int total = proches.stream().mapToInt(p -> p.couples.length).sum();
+                double accord = total == 0 ? 0 : proches.stream()
+                        .mapToInt(p -> a.valides(p, 3 * SEUIL_LARGE)).sum() / (double) total;
+                if (accord < min) {
+                    min = accord;
+                    pire = i;
+                }
+            }
+            if (pire < 0) break;
+            trouvees.add(pire);                   // elle ne compte plus dans le jugement de ses voisines
+        }
+        return trouvees;
+    }
+
+    /**
+     * Une photo non placée, ou douteuse, a peut-être été prise avec un autre objectif que ses métadonnées
+     * ne signalaient pas : on lui en cherche un, gardé seulement s'il fait concorder nettement plus de points.
+     */
+    private static Ajustement secondeChance(Ajustement a, List<Paire> paires, List<Manuel> manuels,
+                                            Objectif[] gabarits, Suivi suivi) {
+        Set<Integer> essayees = new HashSet<>();
+        for (int tour = 0; tour < 6; tour++) {
+            Set<Integer> candidates = douteuses(a, paires);
+            int[] soutien = new int[a.groupes.length];
+            for (Paire p : paires) {
+                if (!candidates.contains(p.i) && candidates.contains(p.j)) soutien[p.j] += p.couples.length;
+                if (!candidates.contains(p.j) && candidates.contains(p.i)) soutien[p.i] += p.couples.length;
+            }
+            int photo = candidates.stream().filter(i -> !essayees.contains(i) && soutien[i] >= 2 * COUPLES_MIN)
+                    .max(Comparator.comparingInt(i -> soutien[i])).orElse(-1);
+            if (photo < 0) return a;
+            essayees.add(photo);
+            suivi.etape("Recherche d'un autre objectif…", 0.8);
+
+            int nouveau = a.objectifs.length;
+            int[] groupes = a.groupes.clone();
+            Objectif[] objectifs = Arrays.copyOf(a.objectifs, nouveau + 1), modeles = Arrays.copyOf(gabarits, nouveau + 1);
+            modeles[nouveau] = gabarits[a.groupes[photo]];
+            for (int i : candidates) if (a.groupes[i] == a.groupes[photo]) groupes[i] = nouveau;
+            List<Paire> utiles = paires.stream().filter(p -> p.i == photo && !candidates.contains(p.j)
+                    || p.j == photo && !candidates.contains(p.i)).toList();
+            Objectif trouve = balayer(utiles, groupes, modeles, objectifs, nouveau);
+            objectifs[nouveau] = modeles[nouveau].essayer(trouve.type(), trouve.focale());
+            Ajustement essai = placer(valider(paires, objectifs, groupes, SEUIL_LARGE), manuels, objectifs, groupes, suivi);
+            if (essai.nombre() >= a.nombre()
+                    && accord(essai, paires, candidates) > 1.2 * accord(a, paires, candidates) + COUPLES_MIN) {
+                a = essai;
+                gabarits = modeles;
+            }
+        }
+        return a;
+    }
+
+    /** Nombre de points communs bien superposés sur les photos indiquées. */
+    private static int accord(Ajustement a, List<Paire> paires, Set<Integer> photos) {
+        return paires.stream().filter(p -> (photos.contains(p.i) || photos.contains(p.j))
+                && a.rotations[p.i] != null && a.rotations[p.j] != null).mapToInt(p -> a.valides(p, SEUIL_LARGE)).sum();
     }
 
     /** Vrai si la paire renseigne sur le groupe : l'autre photo est du même groupe ou d'un groupe connu. */
@@ -622,6 +699,10 @@ class AlignementSpherique {
             int n = 0;
             for (double[] c : l.couples) if (norme(residu(l.i, l.j, c, objectifs, rotations)) < seuil) n++;
             return n;
+        }
+
+        int valides(Paire p, double seuil) {
+            return valides(new Lien(p.i, p.j, p.couples, null), seuil);
         }
 
         double erreurMediane() {

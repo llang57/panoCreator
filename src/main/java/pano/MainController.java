@@ -287,7 +287,8 @@ class MainController {
             var alignement = spherique.aligner(reduites, groupes(selection), List.of(), carte, (m, f) -> suivi.etape(m, 0.8 * f));
             var piles = FusionExpositions.detecter(reduites, alignement);
             int vues = alignement.utilisees().size() - piles.stream().mapToInt(p -> p.autres().length).sum();
-            boolean special = !piles.isEmpty() || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
+            boolean toutes = alignement.utilisees().size() == selection.size();
+            boolean special = !piles.isEmpty() || toutes && alignement.optiques().size() > 1 || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
             if (!special || vues < 2) return null;
             calage = SphereStitcher.recentrer(spherique.completer(reduites, alignement, (m, f) -> suivi.etape(m, 0.8 * f)));
         } catch (StitchException e) {

@@ -279,4 +279,55 @@ class SphereStitcherTest {
         // Sans variation d'exposition, rien n'est fusionné.
         assertTrue(assembleur.caler(photos, false, MUET).piles().isEmpty());
     }
+
+    /** Six fisheyes et une rangée d'horizon à l'objectif classique, sans aucune métadonnée. */
+    @Test
+    void melangeDeuxObjectifs() throws Exception {
+        photographier(FISHEYE);
+        List<Mat> fisheyes = List.copyOf(photos);
+        List<double[]> poses = List.copyOf(orientations);
+        photos.clear();
+        orientations.clear();
+        photographier(CLASSIQUE);
+        List<Mat> toutes = new ArrayList<>(fisheyes);
+        toutes.addAll(photos.subList(0, 8));                // l'horizon ; même sphère, le tirage est identique
+        List<double[]> vraies = new ArrayList<>(poses);
+        vraies.addAll(orientations.subList(0, 8));
+
+        var a = new SphereStitcher().caler(toutes, false, MUET).alignement();
+        assertEquals(toutes.size(), a.utilisees().size());
+        double[] monde = Rotation.produit(vraies.getFirst(), Rotation.transposee(a.rotations()[0]));
+        for (int i = 0; i < toutes.size(); i++) {
+            Objectif attendu = i < fisheyes.size() ? FISHEYE : CLASSIQUE;
+            assertEquals(attendu.type() == Objectif.Type.RECTILIGNE, a.objectif(i).type() == Objectif.Type.RECTILIGNE, "photo " + i);
+            assertEquals(attendu.angleDeVue(), a.objectif(i).angleDeVue(), 1.5, "photo " + i);
+            double[] ecart = Rotation.produit(Rotation.transposee(vraies.get(i)), Rotation.produit(monde, a.rotations()[i]));
+            assertTrue(ecart[0] + ecart[4] + ecart[8] > 1 + 2 * Math.cos(Math.toRadians(0.6)), "photo " + i);
+        }
+    }
+
+    @Test
+    void distingueLesObjectifsParLesMetadonnees(@TempDir Path dossier) throws Exception {
+        ImageService images = new ImageService();
+        Mat image = new Mat(60, 90, CV_8UC3, new Scalar(90, 120, 150, 0));
+        List<String> optiques = new ArrayList<>();
+        for (String modele : List.of("AAA", "BBB", "AAA")) {
+            Path fichier = dossier.resolve(optiques.size() + ".jpg");
+            images.enregistrer(image, fichier);
+            // Segment EXIF minimal : un répertoire d'une seule entrée, le modèle de l'appareil (0x0110).
+            byte[] tiff = ("II*\0\10\0\0\0\1\0" + "\20\1\2\0\4\0\0\0" + modele + "\0" + "\0\0\0\0")
+                    .getBytes(StandardCharsets.ISO_8859_1);
+            byte[] jpeg = Files.readAllBytes(fichier);
+            var sortie = new java.io.ByteArrayOutputStream();
+            sortie.write(jpeg, 0, 2);
+            sortie.write(new byte[]{(byte) 0xFF, (byte) 0xE1, 0, (byte) (8 + tiff.length)});
+            sortie.write("Exif\0\0".getBytes(StandardCharsets.ISO_8859_1));
+            sortie.write(tiff);
+            sortie.write(jpeg, 2, jpeg.length - 2);
+            Files.write(fichier, sortie.toByteArray());
+            optiques.add(images.importer(fichier).getFirst().optique());
+        }
+        assertEquals(optiques.get(0), optiques.get(2));
+        assertNotEquals(optiques.get(0), optiques.get(1));
+    }
 }

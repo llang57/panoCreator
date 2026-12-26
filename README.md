@@ -15,8 +15,8 @@ Prérequis : JDK 23 ou plus récent, Maven.
 2. L'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
 3. Cliquez sur « Enregistrer le panorama… » : l'assemblage est refait en pleine résolution.
 
-Conseils de prise de vue : pivotez sur place, gardez le même zoom et environ un tiers
-de zone commune entre deux photos.
+Conseils de prise de vue : pivotez sur place, gardez de préférence le même zoom et environ
+un tiers de zone commune entre deux photos.
 
 En mode « Panorama simple », les photos prises au fisheye sont reconnues et redressées
 automatiquement.
@@ -36,7 +36,12 @@ Prises de vue indicatives, en pivotant toujours autour de l'objectif :
 | Fisheye plein format (180° en diagonale) | 6 autour, plus zénith et nadir |
 | Fisheye circulaire (180° et plus) | 4 autour, plus zénith |
 
-Toutes les photos doivent avoir le même objectif et le même zoom.
+### Plusieurs objectifs
+
+Vous pouvez mélanger des objectifs ou des zooms différents, par exemple une sphère au fisheye et
+quelques vues au téléobjectif pour un détail. Les photos sont regroupées d'après leurs métadonnées (appareil, objectif,
+focale). Si elles manquent, le logiciel tente de reconnaître seul les photos prises autrement ; c'est
+moins sûr, surtout pour des zooms proches ou des vues peu détaillées. Vérifiez alors l'aperçu.
 
 ### Caméras 360° à deux objectifs
 
@@ -93,7 +98,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
   mètre environ, placé sur le raccord, peut rester dédoublé ou coupé.
 - Expositions multiples : un objet qui bouge entre deux expositions peut laisser une trace fantôme.
   Une photo presque entièrement blanche ou noire peut être écartée, ce qui est signalé.
-- Un seul objectif par sphère.
+- Chaque objectif doit avoir des photos riches en détails communs avec les autres pour être bien mesuré.
 
 ## Code
 

@@ -1,5 +1,11 @@
 package pano;
 
+import com.drew.imaging.ImageMetadataReader;
+import com.drew.imaging.ImageProcessingException;
+import com.drew.metadata.Directory;
+import com.drew.metadata.Metadata;
+import com.drew.metadata.exif.ExifIFD0Directory;
+import com.drew.metadata.exif.ExifSubIFDDirectory;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
@@ -27,6 +33,9 @@ class ImageService {
 
     static final List<String> EXTENSIONS = List.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp", "insp");
 
+    private static final int[] BALISES_OPTIQUE = {ExifIFD0Directory.TAG_MODEL, ExifSubIFDDirectory.TAG_LENS_MODEL,
+            ExifSubIFDDirectory.TAG_FOCAL_LENGTH, ExifSubIFDDirectory.TAG_35MM_FILM_EQUIV_FOCAL_LENGTH,
+            ExifSubIFDDirectory.TAG_DIGITAL_ZOOM_RATIO};
     private static final int COTE_APERCU = 1600;
     private static final int COTE_VIGNETTE = 180;
 
@@ -52,7 +61,22 @@ class ImageService {
     private Photo preparer(Path fichier, Photo.Partie partie, Mat pleine) {
         Mat reduite = reduire(pleine, COTE_APERCU);
         try (Mat vignette = reduire(reduite, COTE_VIGNETTE)) {
-            return new Photo(fichier, partie, reduite, versImage(vignette), pleine.cols(), pleine.rows());
+            return new Photo(fichier, partie, reglage(fichier), reduite, versImage(vignette), pleine.cols(), pleine.rows());
+        }
+    }
+
+    /** Ce qui distingue deux optiques : appareil, objectif, focale et zoom numérique. */
+    private static String reglage(Path fichier) {
+        try {
+            Metadata lues = ImageMetadataReader.readMetadata(fichier.toFile());
+            StringBuilder texte = new StringBuilder();
+            for (Directory d : lues.getDirectories())
+                if (d instanceof ExifIFD0Directory || d instanceof ExifSubIFDDirectory)
+                    for (int balise : BALISES_OPTIQUE)
+                        if (d.containsTag(balise)) texte.append(d.getString(balise).strip()).append('|');
+            return texte.toString();
+        } catch (ImageProcessingException | IOException | RuntimeException e) {
+            return "";                        // sans métadonnées, seules les dimensions distinguent les optiques
         }
     }
 

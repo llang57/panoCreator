@@ -9,9 +9,10 @@ import java.nio.file.Path;
  * Photo importée : seule une version réduite reste en mémoire, l'original est relu à l'export.
  *
  * @param partie  partie du fichier utilisée ; une caméra 360° met deux photos dans un même fichier
+ * @param reglage appareil, objectif et focale d'après les métadonnées ; vide si elles manquent
  * @param largeur dimensions de l'original, une fois remis à l'endroit
  */
-record Photo(Path fichier, Partie partie, Mat reduite, Image vignette, int largeur, int hauteur) {
+record Photo(Path fichier, Partie partie, String reglage, Mat reduite, Image vignette, int largeur, int hauteur) {
 
     enum Partie {
         ENTIERE(""), GAUCHE(" (objectif gauche)"), DROITE(" (objectif droit)");
@@ -34,6 +35,6 @@ record Photo(Path fichier, Partie partie, Mat reduite, Image vignette, int large
 
     /** Deux photos de même signature sont supposées prises avec le même objectif. */
     String optique() {
-        return partie + " " + Math.max(largeur, hauteur) + "x" + Math.min(largeur, hauteur);
+        return partie + " " + reglage + " " + Math.max(largeur, hauteur) + "x" + Math.min(largeur, hauteur);
     }
 }
