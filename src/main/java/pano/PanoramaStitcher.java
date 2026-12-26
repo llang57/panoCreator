@@ -20,6 +20,10 @@ import static org.bytedeco.opencv.global.opencv_imgproc.resize;
 /** Assemble des photos avec le Stitcher d'OpenCV (l'ordre des photos est indifférent). */
 class PanoramaStitcher {
 
+    static {
+        BibliothequesNatives.sansFenetresOpenCv();
+    }
+
     private static final int COTE_MASQUE = 1000;
 
     /** @param utilisees indices des photos réellement présentes dans le panorama */

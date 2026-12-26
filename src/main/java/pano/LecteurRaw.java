@@ -27,6 +27,10 @@ final class LecteurRaw {
 
     private static final short[] COURBE = courbe();
 
+    static {
+        BibliothequesNatives.dependancesLibRaw();
+    }
+
     private LecteurRaw() {
     }
 

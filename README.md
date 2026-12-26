@@ -11,8 +11,8 @@ GitHub construit les exécutables pour chaque système, Java compris :
 |---|---|
 | Windows 10 et 11 | `windows-installateur.exe`, ou `windows-portable.zip` à décompresser, sans installation |
 | Linux x64 | `linux-x64.deb` (Debian, Ubuntu), ou `linux-x64.tar.gz` à décompresser puis lancer `PanoCreator/bin/PanoCreator` |
-| Mac Apple Silicon (M1 et suivants) | `macos-apple-silicon.dmg` |
-| Mac Intel | `macos-intel.dmg` |
+| Mac Apple Silicon (M1 et suivants), macOS 15 ou plus récent | `macos-apple-silicon.dmg` |
+| Mac Intel, macOS 15 ou plus récent | `macos-intel.dmg` |
 
 Ils se trouvent dans [Releases](https://github.com/llang57/panoCreator/releases) pour les versions publiées.
 Pour la dernière version de travail, ouvrez une exécution réussie dans
@@ -36,6 +36,7 @@ Prérequis : JDK 23 ou plus récent, Maven.
     mvn javafx:run
 
 Hors Windows, ajoutez `-Djavacpp.platform=linux-x86_64`, `macosx-arm64` ou `macosx-x86_64`.
+Sur Mac Intel, la lecture des RAW demande aussi `brew install jpeg-turbo jasper`.
 
 ## Utiliser
 
@@ -186,6 +187,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `FusionExpositions`, `Tons` | Regroupement et fusion des expositions d'une même vue, dosage des tons |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
 | `CarteGraphique` | Détection et activation d'OpenCL |
+| `BibliothequesNatives` | Chargement d'OpenCV, LibRaw et FFmpeg selon le système ; contrôle par `PanoCreator --verifier` |
 | `LecteurRaw` | Développement des RAW (LibRaw) |
 | `LecteurHeic` | Lecture des HEIC et HIF (FFmpeg) |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |

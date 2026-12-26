@@ -20,7 +20,7 @@ class PanoramaStitcherTest {
     private final PanoramaStitcher assembleur = new PanoramaStitcher();
 
     /** Paysage artificiel : formes aléatoires, donc riche en points d'intérêt. */
-    private static Mat scene(long graine) {
+    static Mat scene(long graine) {
         Random r = new Random(graine);
         Mat m = new Mat(600, 1400, CV_8UC3, new Scalar(200, 180, 160, 0));
         for (int i = 0; i < 1500; i++) {

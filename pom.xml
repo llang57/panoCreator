@@ -102,7 +102,8 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.6.1</version>
         <configuration>
-          <argLine>${jvm.acces.natif} ${jvm.unsafe}</argLine>
+          <!-- -Xss : même pile que le fil de calcul du programme, voir MainController -->
+          <argLine>${jvm.acces.natif} ${jvm.unsafe} -Xss64m</argLine>
         </configuration>
       </plugin>
       <!-- mvn javafx:run -->

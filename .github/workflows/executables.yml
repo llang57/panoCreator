@@ -5,8 +5,10 @@ name: Exécutables
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci-**']
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    paths-ignore: ['**.md']
+  pull_request:
     paths-ignore: ['**.md']
   workflow_dispatch:
 
@@ -15,7 +17,7 @@ permissions:
 
 concurrency:
   group: executables-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 defaults:
   run:
@@ -53,17 +55,42 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq xvfb fakeroot libgtk-3-0 libgl1
+          sudo apt-get install -yq xvfb fakeroot libgtk-3-0 libgl1 ocl-icd-libopencl1
+
+      - name: Outils macOS
+        if: matrix.plateforme == 'macosx-x86_64'
+        timeout-minutes: 5
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        # jpeg-turbo est déjà installé. Le mettre à jour ferait recompiler cmake pendant des dizaines de minutes :
+        # Homebrew ne fournit plus de paquets prêts pour Mac Intel.
+        run: |
+          brew install --ignore-dependencies --force-bottle jasper
+          ls -L /usr/local/opt/jpeg-turbo/lib/libjpeg.8.dylib /usr/local/opt/jasper/lib/libjasper.7.dylib
 
       - name: Tests et assemblage
-        run: mvn -B -ntp package -Djavacpp.platform=${{ matrix.plateforme }} | tee maven.log
+        # Sous Linux, la fenêtre testée a besoin d'un affichage, même virtuel.
+        run: |
+          [ "$RUNNER_OS" = Linux ] && lancer="xvfb-run -a" || lancer=
+          $lancer mvn -B -ntp package -Djavacpp.platform=${{ matrix.plateforme }} | tee maven.log
 
       - name: Programme autonome
         run: |
+          # Voir BibliothequesNatives.dependancesLibRaw
+          if [ ${{ matrix.plateforme }} = macosx-x86_64 ]; then
+            cp -L /usr/local/opt/jpeg-turbo/lib/libjpeg.8.dylib /usr/local/opt/jasper/lib/libjasper.7.dylib target/app/
+            otool -L target/app/*.dylib
+            # L'essai qui suit doit réussir comme sur un Mac où elles ne sont pas installées.
+            mv /usr/local/opt/jpeg-turbo /usr/local/opt/jpeg-turbo.absent
+            mv /usr/local/opt/jasper /usr/local/opt/jasper.absent
+          fi
           jpackage --type app-image --name PanoCreator --app-version "$VERSION" \
             --input target/app --main-jar pano-creator.jar --main-class pano.Launcher \
             --java-options "--enable-native-access=ALL-UNNAMED" \
             --java-options "--sun-misc-unsafe-memory-access=allow" \
+            $([ "$RUNNER_OS" = macOS ] && echo "--mac-package-identifier io.github.llang57.panocreator") \
             --dest target/dist
 
       - name: Essai de démarrage
@@ -73,7 +100,9 @@ jobs:
             Linux)   lancer=(xvfb-run -a target/dist/PanoCreator/bin/PanoCreator) ;;
             macOS)   lancer=(target/dist/PanoCreator.app/Contents/MacOS/PanoCreator) ;;
           esac
-          "${lancer[@]}" > demarrage.log 2>&1 &
+          "${lancer[@]}" --verifier 2>&1 | tee demarrage.log
+          grep -q "LibRaw .*FFmpeg" demarrage.log
+          "${lancer[@]}" >> demarrage.log 2>&1 &
           programme=$!
           sleep 20
           cat demarrage.log
@@ -95,7 +124,7 @@ jobs:
             Linux)
               tar -czf "sortie/$base-linux-x64.tar.gz" -C target/dist PanoCreator
               jpackage --type deb --name PanoCreator --app-version "$VERSION" --app-image target/dist/PanoCreator \
-                --linux-package-name panocreator --linux-shortcut --linux-menu-group Graphics --dest installateur
+                --linux-package-name panocreator --linux-package-deps "libgtk-3-0, libjpeg8, liblcms2-2" --linux-shortcut --linux-menu-group Graphics --dest installateur
               mv installateur/*.deb "sortie/$base-linux-x64.deb" ;;
             macOS)
               puce=${{ matrix.plateforme == 'macosx-arm64' && 'apple-silicon' || 'intel' }}
@@ -109,6 +138,12 @@ jobs:
               mv installateur/*.dmg "sortie/$base-macos-$puce.dmg" ;;
           esac
           ls -lh sortie
+          {
+            echo "### ${{ matrix.nom }}, version $VERSION"
+            echo "| Fichier | Taille |"
+            echo "|---|---|"
+            for f in sortie/*; do echo "| $(basename "$f") | $(du -m "$f" | cut -f1) Mo |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -120,6 +155,21 @@ jobs:
       - name: Résumé des échecs
         if: failure()
         run: |
+          # Plantage du code natif : bibliothèque en cause et pile d'appels.
+          for rapport in hs_err_pid*.log; do
+            [ -f "$rapport" ] || continue
+            extrait=$(grep -A2 -m1 "Problematic frame" "$rapport"; grep -m1 "^siginfo" "$rapport"; grep -A25 -m1 "^Native frames" "$rapport"; grep -A12 -m1 "^Java frames" "$rapport")
+            echo "::error title=Plantage natif::${extrait//$'\n'/%0A}"
+          done
+          if [ -f maven.log ]; then
+            extrait=$(grep -vE "^\[INFO\] *$|Download|^\s+at |^#" maven.log | grep -m1 -B25 -A3 "Exit Code\|terminated without" | cut -c1-300 || true)
+            echo "::error title=Contexte::${extrait//$'\n'/%0A}"
+          fi
+          for vidage in target/surefire-reports/*.dump*; do
+            [ -f "$vidage" ] || continue
+            extrait=$(head -c 3000 "$vidage")
+            echo "::error title=Arrêt de Java::${extrait//$'\n'/%0A}"
+          done
           for journal in maven.log demarrage.log; do
             [ -f $journal ] || continue
             grep -E "ERROR|Exception|Error|error:" $journal | head -8 | sed "s/^/::error title=$journal::/" || true
@@ -133,6 +183,7 @@ jobs:
           path: |
             target/surefire-reports
             demarrage.log
+            hs_err_pid*.log
           if-no-files-found: ignore
 
   publier:
@@ -147,6 +198,8 @@ jobs:
         with:
           path: sortie
           merge-multiple: true
+      - name: Sommes de contrôle
+        run: cd sortie && sha256sum * | tee ../SHA256SUMS.txt && mv ../SHA256SUMS.txt .
       - name: Créer la Release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -45,8 +45,10 @@ class MainController {
     private final ImageService images;
     private final PanoramaStitcher assembleur;
     private final List<Photo> photos = new ArrayList<>();
+    /** Sur Mac Apple Silicon, le Stitcher d'OpenCV déborde de la pile ordinaire et arrête le programme. */
+    private static final long PILE = 64L << 20;
     private final ExecutorService fond = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().daemon().name("assemblage").factory());
+            Thread.ofPlatform().stackSize(PILE).daemon().name("assemblage").factory());
 
     /**
      * Calage du moteur sphérique pour l'aperçu affiché, réutilisé à l'export.

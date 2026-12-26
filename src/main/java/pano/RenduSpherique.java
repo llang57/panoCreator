@@ -23,6 +23,10 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
  */
 class RenduSpherique {
 
+    static {
+        BibliothequesNatives.sansFenetresOpenCv();
+    }
+
     private static final int BANDES = 5;
     private static final int PRECISION = 64;     // la fusion calcule sur 14 bits, assez pour ne rien perdre de visible
     private static final int DEBORD = 256;       // colonnes répétées de part et d'autre du raccord
