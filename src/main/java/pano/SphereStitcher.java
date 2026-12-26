@@ -23,9 +23,10 @@ class SphereStitcher {
      * @param alignement orientation des photos à dessiner ; une pile n'y figure que par sa référence
      * @param piles      expositions différentes d'une même vue, à fusionner avant l'assemblage
      * @param reduites   photos réduites, piles fusionnées
+     * @param tons       dosage des expositions fusionnées
      */
     record Calage(AlignementSpherique.Resultat alignement, Exposition exposition, Coutures coutures,
-                  List<FusionExpositions.Pile> piles, List<Mat> reduites) {
+                  List<FusionExpositions.Pile> piles, List<Mat> reduites, Tons tons) {
 
         /** Indices de toutes les photos qui contribuent au panorama. */
         Set<Integer> utilisees() {
@@ -38,7 +39,7 @@ class SphereStitcher {
         RenduSpherique.Source source(RenduSpherique.Source originales, int[][] tailles) {
             return i -> {
                 for (var pile : piles)
-                    if (pile.reference() == i) return FusionExpositions.fusionner(originales, pile, tailles[i][0], tailles[i][1]);
+                    if (pile.reference() == i) return FusionExpositions.fusionner(originales, pile, tailles[i][0], tailles[i][1], tons);
                 return originales.photo(i);
             };
         }
@@ -89,23 +90,40 @@ class SphereStitcher {
     /** Seconde partie : luminosité et raccords. */
     Calage completer(List<Mat> reduites, AlignementSpherique.Resultat alignement, Suivi suivi) {
         List<FusionExpositions.Pile> piles = FusionExpositions.detecter(reduites, alignement);
-        List<Mat> vues = new ArrayList<>(reduites);
+        if (!piles.isEmpty()) suivi.etape("Fusion des expositions…", 0.93);
+        List<Mat> vues = fusionner(reduites, piles, Tons.NEUTRE);
         double[][] rotations = alignement.rotations().clone();
         for (var pile : piles) {
-            suivi.etape("Fusion des expositions…", 0.93);
-            try {
-                vues.set(pile.reference(), FusionExpositions.fusionner(reduites::get, pile,
-                        reduites.get(pile.reference()).cols(), reduites.get(pile.reference()).rows()));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);        // impossible : les photos réduites sont en mémoire
-            }
             for (int i : pile.autres()) rotations[i] = null;
         }
         var retenues = alignement.avec(rotations);
         suivi.etape("Harmonisation de la luminosité…", 0.95);
         Exposition exposition = Exposition.estimer(vues, retenues);
         return new Calage(retenues, exposition,
-                Coutures.calculer(vues, retenues, exposition, (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)), piles, vues);
+                Coutures.calculer(vues, retenues, exposition, (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)), piles, vues, Tons.NEUTRE);
+    }
+
+    /** Même calage avec un autre dosage des expositions ; {@code originales} : photos réduites avant fusion. */
+    static Calage doser(Calage calage, List<Mat> originales, Tons tons) {
+        if (calage.piles.isEmpty() || calage.tons.equals(tons)) return calage;
+        List<Mat> vues = fusionner(originales, calage.piles, tons);
+        return new Calage(calage.alignement, Exposition.estimer(vues, calage.alignement), calage.coutures,
+                calage.piles, vues, tons);
+    }
+
+    /** Copie de la liste où la référence de chaque pile est remplacée par la fusion. */
+    private static List<Mat> fusionner(List<Mat> reduites, List<FusionExpositions.Pile> piles, Tons tons) {
+        List<Mat> vues = new ArrayList<>(reduites);
+        List<Mat> fusions = piles.parallelStream().map(pile -> {
+            Mat reference = reduites.get(pile.reference());
+            try {
+                return FusionExpositions.fusionner(reduites::get, pile, reference.cols(), reference.rows(), tons);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);        // impossible : les photos réduites sont en mémoire
+            }
+        }).toList();
+        for (int k = 0; k < fusions.size(); k++) vues.set(piles.get(k).reference(), fusions.get(k));
+        return vues;
     }
 
     /** Fait pivoter un panorama partiel pour que la zone vide tombe derrière, au raccord ±180°. */
@@ -133,7 +151,7 @@ class SphereStitcher {
         for (int i = 0; i < rotations.length; i++)
             if (rotations[i] != null) rotations[i] = Rotation.produit(pivot, rotations[i]);
         return new Calage(calage.alignement.avec(rotations), calage.exposition, new Coutures(l, h, zones),
-                calage.piles, calage.reduites);
+                calage.piles, calage.reduites, calage.tons);
     }
 
     /** Partie utile d'un panorama partiel : sans aucun bord noir, ou simplement là où il y a une image. */

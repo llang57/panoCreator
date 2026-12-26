@@ -60,6 +60,11 @@ regroupées et fusionnées automatiquement, dans les deux modes. L'exposition m�
 référence ; les photos claires apportent le détail des ombres, les sombres celui des fenêtres et du ciel.
 Le résultat est une image ordinaire, directement affichable, et non un fichier HDR.
 
+Trois curseurs apparaissent alors sous l'aperçu : tons foncés, moyens et clairs. Vers la gauche, ces
+tons sont repris de la photo la plus sombre ; vers la droite, de la plus claire. Par exemple, baissez
+les tons clairs pour retrouver le détail d'une fenêtre, montez les foncés pour déboucher les ombres.
+Le réglage vaut pour tout le panorama et s'applique aussi à l'enregistrement.
+
 ### Photos non placées : points de contrôle
 
 Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée automatiquement.
@@ -112,7 +117,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |
 | `Exposition` | Gains par photo et vignettage |
 | `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
-| `FusionExpositions` | Regroupement et fusion des expositions d'une même vue |
+| `FusionExpositions`, `Tons` | Regroupement et fusion des expositions d'une même vue, dosage des tons |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
 | `CarteGraphique` | Détection et activation d'OpenCL |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |

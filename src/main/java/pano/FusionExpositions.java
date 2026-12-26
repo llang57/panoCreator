@@ -146,7 +146,7 @@ final class FusionExpositions {
     }
 
     /** Photo fusionnée, au cadrage de la référence et aux dimensions demandées. */
-    static Mat fusionner(RenduSpherique.Source source, Pile pile, int largeur, int hauteur) throws IOException {
+    static Mat fusionner(RenduSpherique.Source source, Pile pile, int largeur, int hauteur, Tons tons) throws IOException {
         Mat resultat = new Mat();
         try (PointerScope memoire = new PointerScope()) {
             Mat reference = reduire(source.photo(pile.reference), largeur, hauteur);
@@ -157,8 +157,66 @@ final class FusionExpositions {
             try (MergeMertens melange = createMergeMertens()) {
                 melange.process(new MatVector(vues.toArray(Mat[]::new)), fusion);
             }
+            if (!tons.equals(Tons.NEUTRE)) {
+                vues.sort(Comparator.comparingDouble(FusionExpositions::clarte));
+                doser(fusion, vues.getFirst(), vues.getLast(), tons);
+            }
             fusion.convertTo(resultat, CV_8U, 255, 0);
         }
+        return resultat;
+    }
+
+    /** Rapproche chaque point de la photo la plus sombre ou la plus claire, selon la famille de tons où il se trouve. */
+    private static void doser(Mat fusion, Mat sombre, Mat claire, Tons tons) {
+        Mat gris = eclairage(fusion);
+        double[] dosages = new double[1025];
+        for (int k = 0; k < dosages.length; k++) dosages[k] = tons.dosage(k / 1024.0);
+        try (FloatIndexer f = fusion.createIndexer(); FloatIndexer g = gris.createIndexer();
+             UByteIndexer s = sombre.createIndexer(); UByteIndexer c = claire.createIndexer()) {
+            IntStream.range(0, fusion.rows()).parallel().forEach(y -> {
+                for (int x = 0; x < fusion.cols(); x++) {
+                    double d = dosages[(int) (1024 * Math.clamp(g.get(y, x), 0f, 1f))], part = Math.abs(d);
+                    if (part == 0) continue;
+                    UByteIndexer cible = d < 0 ? s : c;
+                    for (int b = 0; b < 3; b++)
+                        f.put(y, x, b, (float) ((1 - part) * f.get(y, x, b) + part * cible.get(y, x, b) / 255.0));
+                }
+            });
+        }
+    }
+
+    /**
+     * Luminosité de chaque zone, sans sa texture mais avec des contours nets (filtre guidé par l'image même) :
+     * les détails d'un sol clair suivent ainsi tous le même dosage, sans halo au bord d'une fenêtre.
+     */
+    private static Mat eclairage(Mat fusion) {
+        Mat gris = new Mat(), petit = new Mat(), carre = new Mat();
+        cvtColor(fusion, gris, COLOR_BGR2GRAY);
+        double echelle = Math.min(1, 800.0 / Math.max(gris.cols(), gris.rows()));
+        resize(gris, petit, new Size(), echelle, echelle, INTER_AREA);
+        multiply(petit, petit, carre);
+        int cote = Math.max(petit.cols(), petit.rows()) / 40 * 2 + 1;
+        Size fenetre = new Size(cote, cote);
+        Mat moyenne = new Mat(), variance = new Mat();
+        blur(petit, moyenne, fenetre);
+        blur(carre, variance, fenetre);
+        Mat a = new Mat(petit.size(), CV_32F), b = new Mat(petit.size(), CV_32F);
+        try (FloatIndexer m = moyenne.createIndexer(); FloatIndexer v = variance.createIndexer();
+             FloatIndexer pa = a.createIndexer(); FloatIndexer pb = b.createIndexer()) {
+            for (int y = 0; y < petit.rows(); y++)
+                for (int x = 0; x < petit.cols(); x++) {
+                    float mu = m.get(y, x), ecart = Math.max(0, v.get(y, x) - mu * mu), pente = ecart / (ecart + 0.02f);
+                    pa.put(y, x, pente);
+                    pb.put(y, x, (1 - pente) * mu);
+                }
+        }
+        blur(a, a, fenetre);
+        blur(b, b, fenetre);
+        Mat grandA = new Mat(), grandB = new Mat(), resultat = new Mat();
+        resize(a, grandA, gris.size(), 0, 0, INTER_LINEAR);
+        resize(b, grandB, gris.size(), 0, 0, INTER_LINEAR);
+        multiply(grandA, gris, resultat);
+        add(resultat, grandB, resultat);
         return resultat;
     }
 

@@ -20,6 +20,9 @@ class MainView extends BorderPane {
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
     final ImageView apercu = new ImageView();
+    final Slider clairs = curseur("Tons clairs"), moyens = curseur("Tons moyens"), fonces = curseur("Tons foncés");
+    final Button tonsNeutres = new Button("Réinitialiser");
+    final HBox melangeur = new HBox(10);
     private final HBox vignettes = new HBox(10);
     private final Label invite = new Label("Déposez vos photos ici");
 
@@ -88,7 +91,41 @@ class MainView extends BorderPane {
         enregistrer.setMinWidth(Region.USE_PREF_SIZE);
         HBox bas = new HBox(14, statut, progression, enregistrer);
         bas.setAlignment(Pos.CENTER_LEFT);
-        setBottom(bas);
+        for (Slider s : new Slider[]{fonces, moyens, clairs}) {
+            Label nom = new Label(s.getAccessibleText()), valeur = new Label();
+            nom.setMinWidth(Region.USE_PREF_SIZE);
+            nom.setLabelFor(s);
+            valeur.setMinWidth(38);
+            valeur.textProperty().bind(s.valueProperty().map(v -> "%+d".formatted(Math.round(v.doubleValue())).replace("+0", "0")));
+            HBox.setHgrow(s, Priority.ALWAYS);
+            melangeur.getChildren().addAll(nom, s, valeur);
+        }
+        tonsNeutres.setMinWidth(Region.USE_PREF_SIZE);
+        tonsNeutres.setOnAction(e -> reinitialiserTons());
+        melangeur.getChildren().add(tonsNeutres);
+        melangeur.setAlignment(Pos.CENTER_LEFT);
+        melangeur.setVisible(false);                  // utile seulement si des expositions sont fusionnées
+        melangeur.managedProperty().bind(melangeur.visibleProperty());
+        setBottom(new VBox(10, melangeur, bas));
+    }
+
+    private static Slider curseur(String nom) {
+        Slider s = new Slider(-100, 100, 0);
+        s.setBlockIncrement(10);
+        s.setMinWidth(60);
+        s.setAccessibleText(nom);
+        s.setTooltip(new Tooltip("À gauche : " + nom.toLowerCase() + " repris de la photo la plus sombre. "
+                + "À droite : de la plus claire."));
+        return s;
+    }
+
+    Tons tons() {
+        return new Tons(Math.round(clairs.getValue()) / 100.0, Math.round(moyens.getValue()) / 100.0,
+                Math.round(fonces.getValue()) / 100.0);
+    }
+
+    void reinitialiserTons() {
+        for (Slider s : new Slider[]{clairs, moyens, fonces}) s.setValue(0);
     }
 
     void afficherPhotos(Iterable<Photo> photos, Consumer<Photo> retirer) {

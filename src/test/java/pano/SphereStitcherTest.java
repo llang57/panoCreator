@@ -276,6 +276,18 @@ class SphereStitcherTest {
         try (var rendu = assembleur.apercu(calage, 1024, MUET)) {
             assertTrue(rendu.couverture() > 0.97);
         }
+        // Chaque curseur agit sur sa famille de tons, et presque pas sur l'opposée.
+        int reference = calage.piles().getFirst().reference();
+        double[] neutre = moyennes(calage.reduites().get(reference), calage.reduites().get(reference));
+        double[] clairs = moyennes(calage.reduites().get(reference),
+                SphereStitcher.doser(calage, toutes, new Tons(-1, 0, 0)).reduites().get(reference));
+        double[] fonces = moyennes(calage.reduites().get(reference),
+                SphereStitcher.doser(calage, toutes, new Tons(0, 0, 1)).reduites().get(reference));
+        assertTrue(clairs[1] < neutre[1] - 15, "tons clairs assombris : " + clairs[1] + " / " + neutre[1]);
+        assertEquals(neutre[0], clairs[0], 2);
+        assertTrue(fonces[0] > neutre[0] + 5, "tons foncés éclaircis : " + fonces[0] + " / " + neutre[0]);
+        assertEquals(neutre[1], fonces[1], 2);
+
         // Sans variation d'exposition, rien n'est fusionné.
         assertTrue(assembleur.caler(photos, false, MUET).piles().isEmpty());
     }
@@ -329,5 +341,15 @@ class SphereStitcherTest {
         }
         assertEquals(optiques.get(0), optiques.get(2));
         assertNotEquals(optiques.get(0), optiques.get(1));
+    }
+
+    /** Luminosité moyenne de {@code image} dans les zones foncées, puis claires, de {@code modele}. */
+    private static double[] moyennes(Mat modele, Mat image) {
+        Mat gris = new Mat(), valeurs = new Mat(), fonces = new Mat(), clairs = new Mat();
+        cvtColor(modele, gris, COLOR_BGR2GRAY);
+        cvtColor(image, valeurs, COLOR_BGR2GRAY);
+        threshold(gris, fonces, 80, 255, THRESH_BINARY_INV);
+        threshold(gris, clairs, 190, 255, THRESH_BINARY);
+        return new double[]{mean(valeurs, fonces).get(0), mean(valeurs, clairs).get(0)};
     }
 }
