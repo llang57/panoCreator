@@ -35,8 +35,16 @@ class RenduSpherique {
         Mat photo(int indice) throws IOException;
     }
 
-    /** @param couverture part de la sphère couverte par les photos, entre 0 et 1 */
-    record Resultat(Mat image, double couverture) {
+    /**
+     * @param masque     255 là où une photo est présente, 0 ailleurs
+     * @param couverture part de la sphère couverte par les photos, entre 0 et 1
+     */
+    record Resultat(Mat image, Mat masque, double couverture) implements AutoCloseable {
+        @Override
+        public void close() {
+            image.close();
+            masque.close();
+        }
     }
 
     /** Largeur qui conserve la définition des photos, limitée à {@code maximum}. */
@@ -60,12 +68,14 @@ class RenduSpherique {
             cos[x] = Math.cos(lon);
         }
 
-        Mat resultat = new Mat();
+        Mat resultat = new Mat(), presence = new Mat();
         double couverture;
         try (PointerScope memoire = new PointerScope()) {
             suivi.etape("Répartition des photos…", 0);
             Mat zones = new Mat(hauteur, largeur, CV_8U);
             couverture = repartir(projections, coutures, zones.createBuffer(), sin, cos, largeur, hauteur);
+
+            compare(zones, new Mat(new Size(1, 1), CV_8U, Scalar.all(VIDE)), presence, CMP_NE);
 
             MultiBandBlender fusion = new MultiBandBlender(0, BANDES, CV_32F);
             fusion.prepare(new Rect(0, 0, largeur + 2 * DEBORD, hauteur));
@@ -85,7 +95,7 @@ class RenduSpherique {
             fusion.blend(fusionnee, masque);
             new Mat(fusionnee, new Rect(DEBORD, 0, largeur, hauteur)).convertTo(resultat, CV_8U);
         }
-        return new Resultat(resultat, couverture);
+        return new Resultat(resultat, presence, couverture);
     }
 
     /**

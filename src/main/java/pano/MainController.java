@@ -43,8 +43,13 @@ class MainController {
     private final ExecutorService fond = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("assemblage").factory());
 
-    /** Calage sphérique de l'aperçu affiché, réutilisé à l'export. */
-    private record Sphere(List<Photo> photos, SphereStitcher.Calage calage, List<PointControle> points) {
+    /**
+     * Calage du moteur sphérique pour l'aperçu affiché, réutilisé à l'export.
+     *
+     * @param simple panorama partiel à découper, et non photo 360°
+     */
+    private record Sphere(List<Photo> photos, SphereStitcher.Calage calage, List<PointControle> points,
+                          boolean simple, boolean recadrer) {
     }
 
     private final SphereStitcher spherique = new SphereStitcher();
@@ -213,7 +218,10 @@ class MainController {
             protected Apercu call() throws Exception {
                 CarteGraphique.activer(carte);
                 if (enSphere) return apercuSpherique(selection, choisis, placements, carte, suivi());
+                Apercu special = apercuSimpleSpherique(selection, recadrer, carte, suivi());
+                if (special != null) return special;
                 updateMessage("Préparation de l'aperçu…");
+                updateProgress(-1, 1);
                 try (PointerScope memoire = new PointerScope()) {
                     var resultat = assembleur.assembler(selection.stream().map(Photo::reduite).toList(), recadrer);
                     Image image = images.versImage(images.reduire(resultat.image(), 4000));
@@ -253,16 +261,47 @@ class MainController {
         Map<Integer, Position> parIndice = new HashMap<>();
         placements.forEach((fichier, position) -> parIndice.put(indices.get(fichier), position));
         var calage = spherique.caler(reduites, manuels, parIndice, carte, (m, f) -> suivi.etape(m, 0.8 * f));
-        int[][] tailles = reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
-        var rendu = spherique.dessiner(reduites::get, tailles, calage, LARGEUR_APERCU,
+        var rendu = spherique.dessiner(reduites::get, tailles(reduites), calage, LARGEUR_APERCU,
                 (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
-        try (Mat image = rendu.image()) {
+        try (rendu) {
+            Mat image = rendu.image();
             String message = rendu.couverture() > 0.999 ? "Sphère complète, prête à être enregistrée."
                     : "Sphère couverte à " + (int) (rendu.couverture() * 100) + " % : les zones noires n'ont pas été photographiées ou pas raccordées.";
             var objectif = calage.alignement().objectif();
             message += " Optique détectée : %s, %.0f°.".formatted(objectif.type().libelle, objectif.angleDeVue());
-            return new Apercu(images.versImage(image), calage.alignement().utilisees(), new Sphere(selection, calage, choisis), message);
+            return new Apercu(images.versImage(image), calage.alignement().utilisees(), new Sphere(selection, calage, choisis, false, false), message);
         }
+    }
+
+    /** Panorama simple que le Stitcher d'OpenCV ne sait pas traiter ; null s'il convient. */
+    private Apercu apercuSimpleSpherique(List<Photo> selection, boolean recadrer, boolean carte, Suivi suivi)
+            throws IOException {
+        List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
+        SphereStitcher.Calage calage;
+        try {
+            var alignement = spherique.aligner(reduites, List.of(), carte, (m, f) -> suivi.etape(m, 0.8 * f));
+            if (alignement.objectif().type() == Objectif.Type.RECTILIGNE) return null;
+            calage = SphereStitcher.recentrer(spherique.completer(reduites, alignement, (m, f) -> suivi.etape(m, 0.8 * f)));
+        } catch (StitchException e) {
+            return null;                              // le Stitcher donnera sa propre explication
+        }
+        try (var rendu = spherique.dessiner(reduites::get, tailles(reduites), calage, LARGEUR_APERCU,
+                (m, f) -> suivi.etape(m, 0.8 + 0.2 * f)); Mat image = SphereStitcher.decouper(rendu, recadrer)) {
+            var objectif = calage.alignement().objectif();
+            return new Apercu(images.versImage(image), calage.alignement().utilisees(),
+                    new Sphere(selection, calage, List.of(), true, recadrer),
+                    "Le panorama est prêt à être enregistré. Optique détectée : %s, %.0f°."
+                            .formatted(objectif.type().libelle, objectif.angleDeVue()));
+        }
+    }
+
+    private static int[][] tailles(List<Mat> images) {
+        return images.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
+    }
+
+    /** Vrai si l'aperçu est une photo 360°, à enregistrer avec ses métadonnées. */
+    private boolean photo360() {
+        return sphere != null && !sphere.simple;
     }
 
     /** Tâche de fond qui affiche son avancement et s'interrompt si elle est annulée. */
@@ -320,17 +359,17 @@ class MainController {
         FileChooser dialogue = new FileChooser();
         dialogue.setTitle("Enregistrer le panorama");
         dialogue.setInitialDirectory(dossierInitial());
-        dialogue.setInitialFileName(sphere == null ? "panorama.jpg" : "sphere.jpg");
+        dialogue.setInitialFileName(photo360() ? "sphere.jpg" : "panorama.jpg");
         dialogue.getExtensionFilters().addAll(
                 new FileChooser.ExtensionFilter("Image JPEG", "*.jpg", "*.jpeg"));
         // Les visionneuses 360° ne reconnaissent les sphères qu'en JPEG.
-        if (sphere == null) dialogue.getExtensionFilters().add(
+        if (!photo360()) dialogue.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("Image PNG (sans perte)", "*.png"));
         File choix = dialogue.showSaveDialog(vue.getScene().getWindow());
         if (choix == null) return;
 
         Path destination = choix.toPath();
-        if (!(sphere == null ? List.of("jpg", "jpeg", "png") : List.of("jpg", "jpeg")).contains(ImageService.extension(destination))) {
+        if (!(photo360() ? List.of("jpg", "jpeg") : List.of("jpg", "jpeg", "png")).contains(ImageService.extension(destination))) {
             boolean png = dialogue.getSelectedExtensionFilter() != null
                     && dialogue.getSelectedExtensionFilter().getExtensions().contains("*.png");
             destination = destination.resolveSibling(destination.getFileName() + (png ? ".png" : ".jpg"));
@@ -404,8 +443,15 @@ class MainController {
             return photo;
         };
         var rendu = spherique.dessiner(source, tailles, calee.calage, SphereStitcher.largeurMaxExport(), suivi);
-        try (Mat image = rendu.image()) {
+        try (rendu) {
             suivi.etape("Enregistrement…", 0.95);
+            if (calee.simple) {
+                try (Mat image = SphereStitcher.decouper(rendu, calee.recadrer)) {
+                    images.enregistrer(image, destination);
+                    return "Panorama enregistré : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels).";
+                }
+            }
+            Mat image = rendu.image();
             images.enregistrerSphere(image, destination);
             return "Photo sphérique enregistrée : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels).";
         }

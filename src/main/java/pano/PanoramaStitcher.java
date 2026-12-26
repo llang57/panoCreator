@@ -64,7 +64,7 @@ class PanoramaStitcher {
     }
 
     /** Plus grand rectangle sans bord noir, cherché sur un masque réduit pour rester rapide. */
-    private static Rect cadreUtile(Mat masque) {
+    static Rect cadreUtile(Mat masque) {
         int largeur = masque.cols(), hauteur = masque.rows();
         double echelle = Math.min(1.0, (double) COTE_MASQUE / Math.max(largeur, hauteur));
         int l = Math.max(1, (int) (largeur * echelle)), h = Math.max(1, (int) (hauteur * echelle));

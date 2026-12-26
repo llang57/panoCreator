@@ -18,6 +18,9 @@ Prérequis : JDK 23 ou plus récent, Maven.
 Conseils de prise de vue : pivotez sur place, gardez le même zoom et environ un tiers
 de zone commune entre deux photos.
 
+En mode « Panorama simple », les photos prises au fisheye sont reconnues et redressées
+automatiquement.
+
 ## Photos sphériques 360°
 
 Choisissez « Photo sphérique 360° ». Le logiciel retrouve seul l'orientation de chaque photo,
@@ -70,7 +73,6 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 - Les raccords contournent les objets proches ou en mouvement quand une photo voisine montre le
   même endroit sans eux. Un appareil déplacé entre deux photos peut laisser des décalages visibles.
 - Un seul objectif par sphère ; pas d'images « double fisheye » de caméras 360°, ni de fusion HDR.
-- Le mode simple ne gère pas les fisheyes : utilisez le mode sphérique.
 
 ## Code
 

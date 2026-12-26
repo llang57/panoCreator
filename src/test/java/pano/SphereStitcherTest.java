@@ -104,6 +104,22 @@ class SphereStitcherTest {
         assertEquals(1024, images.charger(fichier).cols());
     }
 
+    /** Trois photos fisheye de suite, la première n'étant pas au milieu : le panorama ne doit pas être coupé. */
+    @Test
+    void recentreEtDecoupeUnPanoramaPartiel() throws Exception {
+        photographier(FISHEYE);
+        List<Mat> trois = List.of(photos.get(0), photos.get(1), photos.get(2));
+        SphereStitcher assembleur = new SphereStitcher();
+        var calage = SphereStitcher.recentrer(assembleur.caler(trois, false, MUET));
+        int[][] tailles = trois.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        var rendu = assembleur.dessiner(trois::get, tailles, calage, 1024, MUET);
+        Mat entier = SphereStitcher.decouper(rendu, false), recadre = SphereStitcher.decouper(rendu, true);
+        int largeur = rendu.image().cols();
+        assertTrue(entier.cols() > largeur * 0.7 && entier.cols() < largeur * 0.9, "largeur " + entier.cols());
+        assertTrue(recadre.cols() > largeur * 0.5 && recadre.cols() <= entier.cols(), "largeur " + recadre.cols());
+        assertTrue(recadre.rows() > 100 && recadre.rows() < entier.rows(), "hauteur " + recadre.rows());
+    }
+
     /** Clic simulé : une direction visible sur deux photos, avec une imprécision d'environ un pixel. */
     private AlignementSpherique.Manuel clic(int i, int j, double[] direction, Random hasard) {
         double[] couple = new double[4];
