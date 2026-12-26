@@ -1,0 +1,153 @@
+# Teste le programme et construit les exécutables Windows, Linux et macOS.
+# - à chaque modification de main, ou à la demande : fichiers à télécharger au bas de la page de l'exécution ;
+# - pour une étiquette v1.2.3 : les fichiers sont en plus publiés dans une « Release ».
+name: Exécutables
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: executables-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  construire:
+    name: ${{ matrix.nom }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: Windows,             machine: windows-2022,   plateforme: windows-x86_64 }
+          - { nom: Linux,               machine: ubuntu-22.04,   plateforme: linux-x86_64 }
+          - { nom: macOS Apple Silicon, machine: macos-15,       plateforme: macosx-arm64 }
+          - { nom: macOS Intel,         machine: macos-15-intel, plateforme: macosx-x86_64 }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+
+      - name: Numéro de version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"
+          else version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -1); fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Outils Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb fakeroot libgtk-3-0 libgl1
+
+      - name: Tests et assemblage
+        run: mvn -B -ntp package -Djavacpp.platform=${{ matrix.plateforme }} | tee maven.log
+
+      - name: Programme autonome
+        run: |
+          jpackage --type app-image --name PanoCreator --app-version "$VERSION" \
+            --input target/app --main-jar pano-creator.jar --main-class pano.Launcher \
+            --java-options "--enable-native-access=ALL-UNNAMED" \
+            --java-options "--sun-misc-unsafe-memory-access=allow" \
+            --dest target/dist
+
+      - name: Essai de démarrage
+        run: |
+          case "$RUNNER_OS" in
+            Windows) lancer=(target/dist/PanoCreator/PanoCreator.exe) ;;
+            Linux)   lancer=(xvfb-run -a target/dist/PanoCreator/bin/PanoCreator) ;;
+            macOS)   lancer=(target/dist/PanoCreator.app/Contents/MacOS/PanoCreator) ;;
+          esac
+          "${lancer[@]}" > demarrage.log 2>&1 &
+          programme=$!
+          sleep 20
+          cat demarrage.log
+          if ! kill -0 $programme 2>/dev/null; then echo "::error::Le programme s'est arrêté au démarrage"; exit 1; fi
+          if grep -qE "Exception|UnsatisfiedLinkError" demarrage.log; then echo "::error::Erreur au démarrage"; exit 1; fi
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //T //IM PanoCreator.exe; else pkill -f PanoCreator || true; fi
+
+      - name: Fichiers à distribuer
+        run: |
+          mkdir -p sortie
+          base="PanoCreator-$VERSION"
+          case "$RUNNER_OS" in
+            Windows)
+              (cd target/dist && 7z a -tzip "../../sortie/$base-windows-portable.zip" PanoCreator > /dev/null)
+              jpackage --type exe --name PanoCreator --app-version "$VERSION" --app-image target/dist/PanoCreator \
+                --vendor PanoCreator --win-per-user-install --win-menu --win-shortcut --win-dir-chooser \
+                --win-upgrade-uuid 5f0b6c0e-3d0c-4d0f-9a55-7c1f3f2b8e41 --dest installateur
+              mv installateur/*.exe "sortie/$base-windows-installateur.exe" ;;
+            Linux)
+              tar -czf "sortie/$base-linux-x64.tar.gz" -C target/dist PanoCreator
+              jpackage --type deb --name PanoCreator --app-version "$VERSION" --app-image target/dist/PanoCreator \
+                --linux-package-name panocreator --linux-shortcut --linux-menu-group Graphics --dest installateur
+              mv installateur/*.deb "sortie/$base-linux-x64.deb" ;;
+            macOS)
+              puce=${{ matrix.plateforme == 'macosx-arm64' && 'apple-silicon' || 'intel' }}
+              # hdiutil échoue parfois sur ces machines (« Resource busy ») : trois essais.
+              for essai in 1 2 3; do
+                jpackage --type dmg --name PanoCreator --app-version "$VERSION" \
+                  --app-image target/dist/PanoCreator.app --dest installateur && break
+                [ $essai = 3 ] && exit 1
+                sleep 15
+              done
+              mv installateur/*.dmg "sortie/$base-macos-$puce.dmg" ;;
+          esac
+          ls -lh sortie
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PanoCreator-${{ matrix.plateforme }}
+          path: sortie/*
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Résumé des échecs
+        if: failure()
+        run: |
+          for journal in maven.log demarrage.log; do
+            [ -f $journal ] || continue
+            grep -E "ERROR|Exception|Error|error:" $journal | head -8 | sed "s/^/::error title=$journal::/" || true
+          done
+
+      - name: Rapports de tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapports-${{ matrix.plateforme }}
+          path: |
+            target/surefire-reports
+            demarrage.log
+          if-no-files-found: ignore
+
+  publier:
+    name: Publication
+    if: github.ref_type == 'tag'
+    needs: construire
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: sortie
+          merge-multiple: true
+      - name: Créer la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" sortie/* --repo "$GITHUB_REPOSITORY" --title "PanoCreator ${GITHUB_REF_NAME#v}" --generate-notes

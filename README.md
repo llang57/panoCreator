@@ -3,11 +3,39 @@
 Logiciel d'assemblage de photographies panoramiques : panoramas simples et photos
 sphériques 360° × 180°, avec calage entièrement automatique.
 
-## Lancer
+## Télécharger
+
+GitHub construit les exécutables pour chaque système, Java compris :
+
+| Système | Fichier |
+|---|---|
+| Windows 10 et 11 | `windows-installateur.exe`, ou `windows-portable.zip` à décompresser, sans installation |
+| Linux x64 | `linux-x64.deb` (Debian, Ubuntu), ou `linux-x64.tar.gz` à décompresser puis lancer `PanoCreator/bin/PanoCreator` |
+| Mac Apple Silicon (M1 et suivants) | `macos-apple-silicon.dmg` |
+| Mac Intel | `macos-intel.dmg` |
+
+Ils se trouvent dans [Releases](https://github.com/llang57/panoCreator/releases) pour les versions publiées.
+Pour la dernière version de travail, ouvrez une exécution réussie dans
+[Actions](https://github.com/llang57/panoCreator/actions/workflows/executables.yml), rubrique « Artifacts »
+(compte GitHub nécessaire).
+
+Ces fichiers ne sont pas signés, d'où un avertissement au premier lancement :
+
+- **Windows** : « Informations complémentaires », puis « Exécuter quand même ».
+- **macOS** : après un premier essai refusé, Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ».
+
+Pour publier une version :
+
+    git tag v1.0.0
+    git push origin v1.0.0
+
+## Lancer depuis les sources
 
 Prérequis : JDK 23 ou plus récent, Maven.
 
     mvn javafx:run
+
+Hors Windows, ajoutez `-Djavacpp.platform=linux-x86_64`, `macosx-arm64` ou `macosx-x86_64`.
 
 ## Utiliser
 
@@ -124,7 +152,7 @@ Non pris en charge : AVIF, RAW des appareils sortis après 2023 environ (limite 
 disponible) et DNG compressés avec perte. Hors HEIC, les profils de couleur sont ignorés : exportez vos
 TIFF en sRVB. Les photos ignorées sont toujours signalées.
 
-## Créer un exécutable Windows
+## Créer un exécutable Windows sur son poste
 
     mvn package
     jpackage --type app-image --name PanoCreator --input target/app --main-jar pano-creator.jar --main-class pano.Launcher --java-options "--enable-native-access=ALL-UNNAMED" --java-options "--sun-misc-unsafe-memory-access=allow" --dest target/dist
