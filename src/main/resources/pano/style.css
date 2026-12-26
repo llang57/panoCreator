@@ -1,4 +1,5 @@
 .fenetre { -fx-padding: 16; -fx-font-size: 14px; -fx-background-color: #f4f5f7; }
+.menu-bar { -fx-background-color: transparent; -fx-padding: 0; }
 .bande, .bande > .viewport { -fx-background-color: transparent; }
 .apercu { -fx-background-color: #e4e7ec; -fx-background-radius: 8; }
 .fenetre > .apercu { -fx-border-color: transparent; -fx-border-width: 12 0 12 0; -fx-background-insets: 12 0 12 0; }

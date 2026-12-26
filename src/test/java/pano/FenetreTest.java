@@ -1,6 +1,7 @@
 package pano;
 
 import javafx.application.Platform;
+import javafx.concurrent.Worker;
 import javafx.scene.Scene;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
@@ -55,6 +56,12 @@ class FenetreTest {
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
             assertTrue(Files.exists(sortie), surFenetre(vue.statut::getText));
             assertTrue(images.charger(sortie).cols() > 1000);
+
+            FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
+            attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
+            assertEquals(5, surFenetre(() -> aide.page.getEngine().executeScript(
+                    "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
+            assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {
             controleur.arreter();
         }

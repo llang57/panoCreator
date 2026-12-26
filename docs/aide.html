@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aide de PanoCreator</title>
+<style>
+  :root { --fond: #fff; --texte: #1f2937; --doux: #5b6472; --trait: #d9dee6; --bande: #f3f5f8; --accent: #1d4ed8; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fond: #16191f; --texte: #e6e9ee; --doux: #a3acba; --trait: #343b47; --bande: #20252e; --accent: #8fb0ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+  .page { max-width: 1120px; margin: 0 auto; padding: 32px 24px 80px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 48px; }
+  nav { position: sticky; top: 24px; align-self: start; font-size: 15px; }
+  nav ul { list-style: none; margin: 0; padding: 0; }
+  nav a { display: block; padding: 5px 0; color: var(--doux); text-decoration: none; }
+  nav a:hover { color: var(--accent); text-decoration: underline; }
+  h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.2; }
+  h2 { margin: 52px 0 12px; padding-top: 20px; border-top: 1px solid var(--trait); font-size: 25px; line-height: 1.3; scroll-margin-top: 12px; }
+  h3 { margin: 28px 0 6px; font-size: 19px; }
+  p, ul, ol { margin: 0 0 14px; }
+  li { margin-bottom: 6px; }
+  a { color: var(--accent); }
+  img { display: block; width: 100%; height: auto; margin: 18px 0 24px; border: 1px solid var(--trait); border-radius: 6px; }
+  table { width: 100%; margin: 0 0 18px; border-collapse: collapse; font-size: 16px; }
+  th, td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--trait); text-align: left; vertical-align: top; }
+  b.bouton { white-space: nowrap; padding: 1px 7px; border: 1px solid var(--trait); border-radius: 4px; background: var(--bande); font-weight: 600; }
+  .note { padding: 12px 16px; border-radius: 6px; background: var(--bande); }
+  @media (max-width: 820px) { .page { display: block; padding: 24px 16px 60px; } nav { position: static; margin-bottom: 28px; } }
+  @media print { nav { display: none; } .page { display: block; } h2, h3 { break-after: avoid; } img { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+<nav aria-label="Sommaire">
+  <ul>
+    <li><a href="#debut">Votre premier panorama</a></li>
+    <li><a href="#photos">Réussir ses photos</a></li>
+    <li><a href="#sphere">Photo sphérique 360°</a></li>
+    <li><a href="#centre">Centre et horizon</a></li>
+    <li><a href="#lumiere">Lumières difficiles</a></li>
+    <li><a href="#points">Photos non raccordées</a></li>
+    <li><a href="#enregistrer">Enregistrer</a></li>
+    <li><a href="#fichiers">Photos acceptées</a></li>
+    <li><a href="#problemes">En cas de problème</a></li>
+  </ul>
+</nav>
+<main>
+
+<h1>Aide de PanoCreator</h1>
+<p>PanoCreator réunit plusieurs photos en une seule grande image : un panorama, ou une photo à 360° que l'on peut explorer dans toutes les directions.</p>
+
+<h2 id="debut">Votre premier panorama</h2>
+<ol>
+  <li>Faites glisser vos photos dans la fenêtre, ou cliquez au milieu pour les choisir. Leur ordre n'a pas d'importance.</li>
+  <li>Patientez : le programme reconnaît s'il s'agit d'un panorama ou d'une photo à 360°, et l'aperçu apparaît tout seul.</li>
+  <li>Cliquez sur <b class="bouton">Enregistrer le panorama…</b> et choisissez un nom.</li>
+</ol>
+<img src="captures/panorama-simple.jpg" width="1650" height="1080" alt="La fenêtre de PanoCreator avec cinq photos et le panorama obtenu">
+<p>Si le programme se trompe de type d'image, choisissez vous-même <b class="bouton">Panorama simple</b> ou <b class="bouton">Photo sphérique 360°</b> en haut à droite, à la place de <b class="bouton">Automatique</b>.</p>
+<p>Pour enlever une photo, cliquez sur la croix de sa vignette. Pour en ajouter, ou tout retirer avant de commencer un autre panorama, ouvrez le menu <b class="bouton">Fichier</b>. Vos photos d'origine ne sont jamais modifiées.</p>
+<p>Dans le menu <b class="bouton">Options</b>, <b class="bouton">Retirer les bords noirs</b> découpe l'image pour qu'elle soit bien rectangulaire. Décochez-la pour garder toute la surface photographiée.</p>
+
+<h2 id="photos">Réussir ses photos</h2>
+<ul>
+  <li><b>Tournez sur place</b>, sans marcher entre deux photos. C'est le conseil le plus important.</li>
+  <li><b>Faites se chevaucher les photos</b> d'environ un tiers.</li>
+  <li><b>Gardez le même zoom</b> du début à la fin.</li>
+  <li><b>Évitez les objets très proches</b> : ils se raccordent moins bien que le décor.</li>
+</ul>
+
+<h2 id="sphere">Photo sphérique 360°</h2>
+<p>Ce mode crée une image complète, du sol au ciel, reconnue par les visionneuses 360°. Déposez toutes vos photos : le programme passe seul dans ce mode si elles couvrent presque toutes les directions. Sinon, choisissez <b class="bouton">Photo sphérique 360°</b> en haut à droite.</p>
+<img src="captures/sphere.jpg" width="1650" height="1080" alt="Une photo sphérique assemblée à partir de 38 photos">
+<h3>Combien de photos prendre ?</h3>
+<table>
+  <tr><th>Objectif</th><th>Photos conseillées</th></tr>
+  <tr><td>Ordinaire</td><td>12 photos en faisant un tour complet, 12 autres en visant plus haut, 12 en visant plus bas, puis une vers le ciel et une vers le sol</td></tr>
+  <tr><td>Fisheye qui remplit l'image</td><td>6 photos en faisant un tour, puis une vers le ciel et une vers le sol</td></tr>
+  <tr><td>Fisheye qui donne une image ronde</td><td>4 photos en faisant un tour, puis une vers le ciel</td></tr>
+</table>
+<h3>Vous avez une caméra 360° ?</h3>
+<p>Déposez directement son fichier d'origine, celui qui montre deux images rondes côte à côte. Si votre caméra a déjà assemblé l'image, vous n'avez pas besoin de PanoCreator.</p>
+
+<h2 id="centre">Centre et horizon</h2>
+<p>Ces réglages se trouvent sous l'aperçu. L'image enregistrée sera cadrée comme celle que vous voyez.</p>
+<img src="captures/centre.jpg" width="1650" height="1080" alt="Choix du centre de l'image, avec les traits de repère">
+<ul>
+  <li><b class="bouton">Choisir le centre</b> : cliquez sur ce bouton, puis dans l'image, sur ce que vous voulez placer au milieu.</li>
+  <li><b class="bouton">↺</b> <b class="bouton">↻</b> penchent l'image, pour redresser un horizon de travers.</li>
+  <li><b class="bouton">▲</b> <b class="bouton">▼</b> font monter ou descendre l'image.</li>
+  <li>La liste à côté des flèches règle l'effet de chaque clic, de 0,2° pour un ajustement fin à 90° pour une image couchée.</li>
+  <li><b class="bouton">Orientation automatique</b> annule tous ces réglages.</li>
+</ul>
+<p>Laissez <b class="bouton">Garder l'horizon droit</b> coché dans la plupart des cas. Sans cette option, l'horizon peut se courber.</p>
+<p class="note">Dans un panorama simple, choisir un centre proche du bord donne une image plus étroite : elle est découpée de la même façon des deux côtés.</p>
+
+<h2 id="lumiere">Lumières difficiles</h2>
+<p>Dans une pièce avec des fenêtres, une seule photo ne peut pas montrer à la fois l'intérieur et l'extérieur. Prenez alors chaque vue plusieurs fois : une sombre, une normale et une claire. Beaucoup d'appareils le font seuls, avec la fonction « bracketing ».</p>
+<p>Déposez toutes ces photos ensemble : PanoCreator les reconnaît et garde le meilleur de chacune. Trois curseurs apparaissent sous l'aperçu.</p>
+<img src="captures/hdr.jpg" width="1650" height="1080" alt="Les curseurs des tons foncés, moyens et clairs sous l'aperçu">
+<ul>
+  <li><b>Les fenêtres ou le ciel sont trop blancs</b> : déplacez « Tons clairs » vers la gauche.</li>
+  <li><b>Les coins sombres manquent de détails</b> : déplacez « Tons foncés » vers la droite.</li>
+  <li><b>L'ensemble est trop clair ou trop sombre</b> : déplacez « Tons moyens ».</li>
+</ul>
+<p><b class="bouton">Réinitialiser</b> remet les trois curseurs au milieu.</p>
+
+<h2 id="points">Photos non raccordées</h2>
+<p>Un message vous prévient quand une photo n'a pas pu être placée. C'est fréquent avec un ciel, un plafond ou un mur uni.</p>
+<p>Pour une photo sphérique, vous pouvez la placer vous-même :</p>
+<ol>
+  <li>Dans le menu <b class="bouton">Options</b>, cliquez sur <b class="bouton">Points de contrôle…</b>.</li>
+  <li>Choisissez à gauche la photo à placer, et à droite une photo voisine déjà placée.</li>
+  <li>Cliquez sur un détail à gauche, puis sur le même détail à droite. Recommencez avec trois ou quatre détails éloignés les uns des autres ; deux est le minimum.</li>
+  <li>Cliquez sur <b class="bouton">Appliquer</b>.</li>
+</ol>
+<img src="captures/points-de-controle.jpg" width="1770" height="1230" alt="Quatre détails communs désignés sur deux photos">
+<p>La molette de la souris agrandit la photo, et vous la déplacez en la faisant glisser. Si un point est marqué « à vérifier », il est sans doute mal placé : supprimez-le et recommencez.</p>
+<h3>La photo ne montre aucun détail</h3>
+<p>Indiquez dans quelle direction elle a été prise, puis cliquez sur <b class="bouton">Placer la photo de gauche</b> et sur <b class="bouton">Appliquer</b>.</p>
+<ul>
+  <li><b>Azimut</b> : 0 au centre du panorama, un nombre positif vers la droite, négatif vers la gauche.</li>
+  <li><b>Élévation</b> : 0 à l'horizon, 90 vers le ciel, -90 vers le sol.</li>
+  <li><b>Roulis</b> : inclinaison de l'appareil, 0 s'il était droit.</li>
+</ul>
+<p class="note">Les points placés à la main sont perdus à la fermeture du programme. Enregistrez votre panorama avant de quitter.</p>
+
+<h2 id="enregistrer">Enregistrer</h2>
+<table>
+  <tr><th>Format</th><th>Quand le choisir</th></tr>
+  <tr><td>JPEG</td><td>Pour partager, imprimer ou publier. C'est aussi le format à choisir pour une photo à 360°, car lui seul est reconnu par les visionneuses.</td></tr>
+  <tr><td>TIFF ou PNG</td><td>Pour retoucher ensuite l'image dans un autre logiciel. Les fichiers sont plus lourds.</td></tr>
+</table>
+<p>L'enregistrement prend plus de temps que l'aperçu, car l'image est refaite dans sa taille réelle.</p>
+
+<h2 id="fichiers">Photos acceptées</h2>
+<ul>
+  <li><b>Photos courantes</b> : JPEG, PNG, TIFF, WebP, BMP.</li>
+  <li><b>Photos d'iPhone et de téléphones récents</b> : HEIC, HEIF, HIF.</li>
+  <li><b>Fichiers RAW</b> des principales marques : Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Pentax… Les appareils sortis après 2023 environ peuvent ne pas être reconnus.</li>
+  <li><b>Caméras 360°</b> : INSP et JPEG à deux images rondes.</li>
+</ul>
+<p>Si vous déposez la même photo en RAW et en JPEG, seul le RAW est utilisé. Les fichiers illisibles sont toujours signalés.</p>
+
+<h2 id="problemes">En cas de problème</h2>
+<h3>Un avertissement s'affiche au premier lancement</h3>
+<ul>
+  <li><b>Windows</b> : cliquez sur « Informations complémentaires », puis sur « Exécuter quand même ».</li>
+  <li><b>Mac</b> : après un premier essai refusé, ouvrez Réglages Système, Confidentialité et sécurité, puis cliquez sur « Ouvrir quand même ».</li>
+</ul>
+<h3>« Ces photos ne semblent pas se chevaucher »</h3>
+<p>Vérifiez que chaque photo montre une partie de la suivante, et qu'aucune photo ne manque au milieu de la série.</p>
+<h3>Des objets sont dédoublés ou coupés</h3>
+<p>L'appareil s'est sans doute déplacé entre deux photos, ou quelque chose a bougé. Essayez de retirer la photo concernée si ses voisines montrent la même zone.</p>
+<h3>Le panorama est penché ou couché</h3>
+<p>Utilisez les flèches de la rubrique <a href="#centre">Centre et horizon</a>, avec 90° si l'image est couchée.</p>
+<h3>Le programme se ferme tout seul</h3>
+<p>La version 1.0.0 pouvait s'arrêter quand on déposait les photos d'une sphère en mode « Panorama simple ». Installez la <a href="https://github.com/llang57/panoCreator/releases/latest">dernière version</a>. Si cela arrive encore, décochez « Utiliser la carte graphique » dans le menu Options avant d'ajouter vos photos, et prévenez-nous.</p>
+<h3>Votre problème n'est pas dans cette liste</h3>
+<p><a href="https://github.com/llang57/panoCreator/issues">Décrivez-le sur la page du projet</a>, en précisant votre système et le message affiché.</p>
+
+</main>
+</div>
+</body>
+</html>

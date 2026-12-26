@@ -1,12 +1,18 @@
 package pano;
 
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.*;
 import javafx.scene.shape.Line;
+import javafx.scene.text.TextAlignment;
 import javafx.util.StringConverter;
 
 import java.util.function.Consumer;
@@ -14,13 +20,17 @@ import java.util.function.Consumer;
 /** Fenêtre principale : photos en haut, aperçu au centre, actions en bas. Aucune logique ici. */
 class MainView extends BorderPane {
 
-    final Button parcourir = new Button("Ajouter des photos…");
-    final Button vider = new Button("Tout retirer");
+    final MenuItem parcourir = new MenuItem("Ajouter des photos…");
+    final MenuItem vider = new MenuItem("Tout retirer");
     final Button enregistrer = new Button("Enregistrer le panorama…");
-    final Button points = new Button("Points de contrôle…");
-    final CheckBox recadrer = new CheckBox("Retirer les bords noirs");
+    final MenuItem aide = new MenuItem("Mode d'emploi");
+    final MenuItem aPropos = new MenuItem("À propos de PanoCreator");
+    /** Vrai pour une photo sphérique, choisie ou reconnue : ses options diffèrent de celles d'un panorama. */
+    final BooleanProperty enSphere = new SimpleBooleanProperty();
+    final MenuItem points = new MenuItem("Points de contrôle…");
+    final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
     final ChoiceBox<Type> type = new ChoiceBox<>();
-    final CheckBox carteGraphique = new CheckBox("Utiliser la carte graphique");
+    final CheckMenuItem carteGraphique = new CheckMenuItem("Utiliser la carte graphique");
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
     final ImageView apercu = new ImageView();
@@ -35,11 +45,11 @@ class MainView extends BorderPane {
     final Button orientationNeutre = new Button("Orientation automatique");
     final HBox orientation = new HBox(10);
     private final HBox vignettes = new HBox(10);
-    private final Label invite = new Label("Déposez vos photos ici");
+    private final Label invite = new Label("Déposez vos photos ici,\nou cliquez pour les choisir");
 
     /** Nature de l'image à produire. */
     enum Type {
-        SIMPLE("Panorama simple"), SPHERE("Photo sphérique 360°");
+        AUTO("Automatique"), SIMPLE("Panorama simple"), SPHERE("Photo sphérique 360°");
 
         private final String libelle;
 
@@ -56,20 +66,30 @@ class MainView extends BorderPane {
     MainView() {
         getStyleClass().add("fenetre");
         recadrer.setSelected(true);
-        recadrer.visibleProperty().bind(type.valueProperty().isEqualTo(Type.SIMPLE));
-        recadrer.managedProperty().bind(recadrer.visibleProperty());
+        recadrer.visibleProperty().bind(enSphere.not());
         type.getItems().setAll(Type.values());
-        type.setValue(Type.SIMPLE);
-        points.visibleProperty().bind(type.valueProperty().isEqualTo(Type.SPHERE));
-        points.managedProperty().bind(points.visibleProperty());
-        points.setTooltip(new Tooltip("Raccorder à la main les photos non placées"));
+        type.setValue(Type.AUTO);
+        points.visibleProperty().bind(enSphere);
         type.setAccessibleText("Type d'image à créer");
         carteGraphique.setDisable(true);          // activée si une carte compatible est détectée
 
-        for (Control c : new Control[]{parcourir, vider, type, points, recadrer}) c.setMinWidth(Region.USE_PREF_SIZE);
+        MenuItem enregistrerMenu = new MenuItem(enregistrer.getText());
+        enregistrerMenu.disableProperty().bind(enregistrer.disabledProperty());
+        enregistrerMenu.setOnAction(e -> enregistrer.fire());
+        parcourir.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
+        enregistrerMenu.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
+        aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
+        MenuBar menus = new MenuBar(
+                new Menu("Fichier", null, parcourir, enregistrerMenu, new SeparatorMenuItem(), vider),
+                new Menu("Options", null, points, recadrer, carteGraphique),
+                new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
+        menus.setMinWidth(Region.USE_PREF_SIZE);
+        type.setMinWidth(Region.USE_PREF_SIZE);
         Region ressort = new Region();
         HBox.setHgrow(ressort, Priority.ALWAYS);
-        HBox outils = new HBox(14, parcourir, vider, type, points, ressort, recadrer, carteGraphique);
+        Label creer = new Label("Image à créer :");
+        creer.setLabelFor(type);
+        HBox outils = new HBox(14, menus, ressort, creer, type);
         outils.setAlignment(Pos.CENTER_LEFT);
 
         ScrollPane bande = new ScrollPane(vignettes);
@@ -83,6 +103,13 @@ class MainView extends BorderPane {
         setTop(new VBox(12, outils, bande));
 
         invite.getStyleClass().add("invite");
+        invite.setTextAlignment(TextAlignment.CENTER);
+        invite.setAlignment(Pos.CENTER);
+        invite.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+        invite.setCursor(Cursor.HAND);
+        invite.setOnMouseClicked(e -> {
+            if (!parcourir.isDisable()) parcourir.fire();
+        });
         invite.visibleProperty().bind(apercu.imageProperty().isNull());
         apercu.setPreserveRatio(true);
         apercu.setSmooth(true);

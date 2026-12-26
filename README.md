@@ -44,8 +44,11 @@ Sur Mac Intel, la lecture des RAW demande aussi `brew install jpeg-turbo jasper`
 
 ## Utiliser
 
-1. Déposez vos photos dans la fenêtre, dans n'importe quel ordre.
-2. L'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
+Le mode d'emploi illustré s'ouvre dans le programme avec le menu « Aide » ou la touche F1. C'est la page
+[docs/aide.html](docs/aide.html), à tenir à jour avec l'interface.
+
+1. Déposez vos photos dans la fenêtre, dans n'importe quel ordre, ou cliquez au milieu pour les choisir.
+2. Le type d'image (panorama ou photo 360°) est reconnu, et l'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
 3. Cliquez sur « Enregistrer le panorama… » : l'assemblage est refait en pleine résolution.
 
 ![Panorama simple assemblé à partir de cinq photos](docs/captures/panorama-simple.jpg)
@@ -75,7 +78,8 @@ bord donne donc une image plus étroite. L'orientation est conservée si vous aj
 
 ## Photos sphériques 360°
 
-Choisissez « Photo sphérique 360° ». Le logiciel retrouve seul l'orientation de chaque photo,
+Ce mode est choisi automatiquement si les photos raccordées couvrent au moins 70 % de la sphère ; sinon,
+choisissez « Photo sphérique 360° ». Le logiciel retrouve seul l'orientation de chaque photo,
 le type d'optique (classique, fisheye plein format ou circulaire), la focale et la distorsion.
 Il harmonise l'exposition et le vignettage, met l'horizon à niveau, puis produit un JPEG 2:1
 portant les métadonnées reconnues par les visionneuses 360°.
@@ -121,7 +125,7 @@ Le réglage vaut pour tout le panorama et s'applique aussi à l'enregistrement.
 ### Photos non placées : points de contrôle
 
 Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée automatiquement.
-Cliquez alors sur « Points de contrôle… » :
+Ouvrez alors « Points de contrôle… » dans le menu Options :
 
 - **Il reste quelque chose à viser** : choisissez la photo à gauche, une voisine déjà placée à
   droite, puis cliquez sur le même détail des deux côtés. Deux points suffisent, trois ou quatre
@@ -138,7 +142,7 @@ automatiquement, pour déterminer l'objectif. Les points sont perdus à la ferme
 ## Carte graphique
 
 Si une carte compatible OpenCL (NVIDIA, AMD, Intel) est détectée, elle accélère la comparaison
-des photos pour les sphères et les panoramas réglables. Décochez la case pour tout calculer
+des photos pour les sphères et les panoramas réglables. Décochez-la dans le menu Options pour tout calculer
 sur le processeur ; le résultat est équivalent.
 
 ## Formats de fichiers
@@ -193,6 +197,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `SphereStitcher` | Enchaînement des étapes d'une sphère |
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
+| `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
+| `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
 | `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |
 | `Cadrage` | Centre et orientation choisis pour l'image de sortie |
 | `Exposition` | Gains par photo et vignettage |

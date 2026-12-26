@@ -86,6 +86,12 @@
       <artifactId>javafx-controls</artifactId>
       <version>25</version>
     </dependency>
+    <!-- Affichage du mode d'emploi -->
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-web</artifactId>
+      <version>25</version>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -96,6 +102,13 @@
 
   <build>
     <finalName>pano-creator</finalName>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <!-- Numéro de version, pour la boîte « À propos » -->
+      <resource><directory>src/main/version</directory><filtering>true</filtering></resource>
+      <!-- Le mode d'emploi, avec ses captures, est affiché par FenetreAide -->
+      <resource><directory>docs</directory><targetPath>pano/aide</targetPath></resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

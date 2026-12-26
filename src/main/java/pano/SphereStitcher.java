@@ -83,6 +83,22 @@ class SphereStitcher {
         return aligneur.aligner(memoire.detection, manuels, suivi);
     }
 
+    /**
+     * Vrai si les photos raccordées forment une photo sphérique plutôt qu'un panorama : au moins 70 % de la sphère.
+     * Un tour complet sur une seule rangée en couvre la moitié environ, trois rangées plus de 90 %.
+     */
+    static boolean couvreSphere(AlignementSpherique.Resultat alignement, List<Mat> reduites) {
+        List<Projection> vues = alignement.utilisees().stream().map(i -> new Projection(alignement.objectif(i),
+                alignement.rotations()[i], reduites.get(i).cols(), reduites.get(i).rows())).toList();
+        int essais = 2000, couverts = 0;
+        double[] p = new double[3];
+        for (int k = 0; k < essais; k++) {            // directions réparties uniformément, en spirale
+            double y = 1 - (2 * k + 1.0) / essais, r = Math.sqrt(1 - y * y), a = k * Math.PI * (3 - Math.sqrt(5));
+            if (vues.stream().anyMatch(v -> v.projeter(r * Math.cos(a), y, r * Math.sin(a), p) && v.marge(p[0], p[1]) > 0)) couverts++;
+        }
+        return couverts >= 0.7 * essais;
+    }
+
     /** Seconde partie : luminosité et raccords. */
     Calage completer(List<Mat> reduites, AlignementSpherique.Resultat alignement, Suivi suivi) {
         List<FusionExpositions.Pile> piles = FusionExpositions.detecter(reduites, alignement);

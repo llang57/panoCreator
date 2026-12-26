@@ -13,6 +13,7 @@ Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dan
 - Un seul paquet, `pano`, classes non publiques sauf `Launcher` et `PanoApp`. Pas de framework ni de FXML.
 - `MainView` ne contient aucune logique ; `MainController` relie la vue aux services.
 - Les commentaires expliquent pourquoi, pas quoi.
+- `docs/aide.html` est le mode d'emploi affiché par le programme : le tenir à jour, avec `docs/captures`, comme le README.
 
 ## Commandes
 
@@ -69,7 +70,7 @@ fait le parcours complet dans la vraie fenêtre : il a révélé l'arrêt du pro
 ## Publication
 
 - `.github/workflows/executables.yml` : tests et exécutables pour Windows, Linux, Mac Apple Silicon et Mac Intel, à
-  chaque modification de `main` (hors `.md` et `docs/`) et sur les branches `ci-*`, à utiliser pour les essais.
+  chaque modification de `main` (hors `.md`) et sur les branches `ci-*`, à utiliser pour les essais.
 - Nouvelle version : écrire `notes/vX.Y.Z.md`, changer la version dans `pom.xml`, puis envoyer l'étiquette `vX.Y.Z`,
   qui publie la Release. Ne le faire que sur demande.
 - `.github/workflows/notes.yml` recopie `notes/` dans les Releases publiées.

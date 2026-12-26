@@ -1,0 +1,59 @@
+package pano;
+
+import javafx.concurrent.Worker;
+import javafx.scene.Scene;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.web.WebView;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.w3c.dom.events.EventTarget;
+
+import java.util.function.Consumer;
+
+/** Mode d'emploi, lu dans le programme : la page est docs/aide.html, embarquée à la construction. */
+class FenetreAide extends Stage {
+
+    final WebView page = new WebView();
+
+    /** @param navigateur ouvre une adresse Internet hors du programme */
+    FenetreAide(Window parent, Consumer<String> navigateur) {
+        initOwner(parent);
+        setTitle("Aide de PanoCreator");
+        page.setContextMenuEnabled(false);
+        // Une photo lâchée ici remplacerait l'aide.
+        page.addEventFilter(DragEvent.ANY, DragEvent::consume);
+        page.getEngine().getLoadWorker().stateProperty().addListener((o, avant, etat) -> {
+            if (etat == Worker.State.SUCCEEDED) detournerLiens(page.getEngine().getDocument(), navigateur);
+        });
+        page.getEngine().load(FenetreAide.class.getResource("aide/aide.html").toExternalForm());
+
+        Scene scene = new Scene(page, 1080, 760);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.ESCAPE), this::hide);
+        setMinWidth(480);
+        setMinHeight(360);
+        setScene(scene);
+    }
+
+    void ouvrir() {
+        setIconified(false);
+        show();
+        toFront();
+    }
+
+    private static void detournerLiens(Document document, Consumer<String> navigateur) {
+        NodeList liens = document.getElementsByTagName("a");
+        for (int i = 0; i < liens.getLength(); i++) {
+            String adresse = ((Element) liens.item(i)).getAttribute("href");
+            if (!adresse.startsWith("http")) continue;
+            ((EventTarget) liens.item(i)).addEventListener("click", e -> {
+                e.preventDefault();
+                navigateur.accept(adresse);
+            }, false);
+        }
+    }
+}

@@ -80,6 +80,7 @@ class SphereStitcherTest {
         var calage = assembleur.caler(photos, false, MUET);
 
         assertEquals(photos.size(), calage.alignement().utilisees().size());
+        assertTrue(SphereStitcher.couvreSphere(calage.alignement(), photos));
         Objectif trouve = calage.alignement().objectif(0);
         assertEquals(objectif.type(), trouve.type());
         assertEquals(objectif.angleDeVue(), trouve.angleDeVue(), 0.5);
@@ -111,6 +112,7 @@ class SphereStitcherTest {
         List<Mat> trois = List.of(photos.get(0), photos.get(1), photos.get(2));
         SphereStitcher assembleur = new SphereStitcher();
         var calage = SphereStitcher.recentrer(assembleur.caler(trois, false, MUET));
+        assertFalse(SphereStitcher.couvreSphere(calage.alignement(), trois));
         int[][] tailles = trois.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
         var rendu = assembleur.dessiner(trois::get, tailles, calage, 1024, MUET);
         Mat entier = decouper(rendu, false), recadre = decouper(rendu, true);

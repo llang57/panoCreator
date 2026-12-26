@@ -2,7 +2,6 @@ package pano;
 
 import javafx.animation.PauseTransition;
 import javafx.concurrent.Task;
-import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.TransferMode;
@@ -147,8 +146,8 @@ class MainController {
             boolean trouvee = tache.getValue().isPresent();
             vue.carteGraphique.setSelected(trouvee);
             vue.carteGraphique.setDisable(!trouvee);
-            vue.carteGraphique.setText(trouvee ? "Carte graphique" : "Aucune carte graphique compatible");
-            tache.getValue().ifPresent(nom -> vue.carteGraphique.setTooltip(new Tooltip("Calcul accéléré par : " + nom)));
+            vue.carteGraphique.setText(tache.getValue().map(nom -> "Utiliser la carte graphique (" + nom + ")")
+                    .orElse("Aucune carte graphique compatible"));
         });
         fond.execute(tache);
     }
@@ -281,7 +280,8 @@ class MainController {
         vue.orientation.setVisible(true);
         List<Photo> selection = List.copyOf(photos);
         boolean recadrer = vue.recadrer.isSelected();
-        boolean enSphere = vue.type.getValue() == MainView.Type.SPHERE;
+        MainView.Type type = vue.type.getValue();
+        if (type != MainView.Type.AUTO) vue.enSphere.set(type == MainView.Type.SPHERE);
         boolean carte = vue.carteGraphique.isSelected();
         List<PointControle> choisis = List.copyOf(points);
         Map<String, Position> placements = Map.copyOf(positions);
@@ -293,6 +293,8 @@ class MainController {
             @Override
             protected Apercu call() throws Exception {
                 CarteGraphique.activer(carte);
+                boolean enSphere = type == MainView.Type.SPHERE || type == MainView.Type.AUTO
+                        && (!choisis.isEmpty() || !placements.isEmpty() || estSphere(selection, carte, suivi()));
                 if (enSphere) return apercuSpherique(selection, choisis, placements, voulu, anciens, tons, carte, suivi());
                 Apercu special = apercuSimpleSpherique(selection, recadrer, oriente, voulu, anciens, tons, carte, suivi());
                 if (special != null) return special;
@@ -313,7 +315,7 @@ class MainController {
                 orientable = false;
                 vue.centrer.setSelected(false);
             }
-            afficher(selection, tache.getValue(), enSphere);
+            afficher(selection, tache.getValue());
         });
         tache.setOnFailed(e -> {
             actualiserPoints(Set.of());
@@ -323,9 +325,11 @@ class MainController {
         lancer(tache);
     }
 
-    private void afficher(List<Photo> selection, Apercu apercu, boolean enSphere) {
+    private void afficher(List<Photo> selection, Apercu apercu) {
         detacherProgression();
         sphere = apercu.sphere();
+        boolean enSphere = photo360();
+        vue.enSphere.set(enSphere);
         cadreApercu = apercu.cadre();
         reperes = sphere == null ? Map.of() : rotations(sphere.photos, sphere.base);
         vue.melangeur.setVisible(sphere != null && !sphere.calage.piles().isEmpty());
@@ -333,9 +337,11 @@ class MainController {
         actualiserPoints(placees);
         vue.apercu.setImage(apercu.image());
         String ecartees = nomsEcartes(selection, apercu.utilisees());
-        String message = apercu.message() + (ecartees.isEmpty() ? ""
+        String reconnu = vue.type.getValue() != MainView.Type.AUTO ? ""
+                : enSphere ? "Photo sphérique 360° reconnue. " : "Panorama simple reconnu. ";
+        String message = reconnu + apercu.message() + (ecartees.isEmpty() ? ""
                 : " Photos non raccordées, absentes du panorama : " + ecartees + "."
-                + (enSphere ? " Utilisez « Points de contrôle… » pour les placer." : ""));
+                + (enSphere ? " Utilisez « Points de contrôle… », dans le menu Options, pour les placer." : ""));
         vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
         actualiserBoutons();
         if (!reglageAJour()) attenteReglages.playFromStart();      // réglage modifié pendant le calcul
@@ -403,13 +409,24 @@ class MainController {
                         actuelle.points, actuelle.simple, actuelle.recadrer), suivi());
             }
         };
-        tache.setOnSucceeded(e -> afficher(actuelle.photos, tache.getValue(), !actuelle.simple));
+        tache.setOnSucceeded(e -> afficher(actuelle.photos, tache.getValue()));
         tache.setOnFailed(e -> echec(tache.getException()));
         apercuEnCours = tache;
         lancer(tache);
     }
 
     // ---- Calcul de l'aperçu ----
+
+    /** Reconnaît une photo sphérique à l'étendue que couvrent les photos raccordées. */
+    private boolean estSphere(List<Photo> selection, boolean carte, Suivi suivi) {
+        List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
+        try {
+            var alignement = spherique.aligner(reduites, groupes(selection), List.of(), carte, (m, f) -> suivi.etape(m, 0.5 * f));
+            return SphereStitcher.couvreSphere(alignement, reduites);
+        } catch (StitchException e) {
+            return false;                             // le Stitcher donnera sa propre explication
+        }
+    }
 
     private Apercu apercuSpherique(List<Photo> selection, List<PointControle> choisis,
                                    Map<String, Position> placements, Cadrage cadrage,
