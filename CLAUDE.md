@@ -1,0 +1,73 @@
+# PanoCreator
+
+Application JavaFX d'assemblage de panoramas et de photos sphériques 360°, destinée à remplacer Hugin pour
+des utilisateurs non techniques. L'automatique passe avant les réglages ; tout message affiché doit être
+compréhensible sans vocabulaire technique.
+
+Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dans [README.md](README.md) : le tenir
+à jour avec le code.
+
+## Conventions
+
+- Code, commentaires, interface, commits et documentation en français. Identifiants français sans accent.
+- Un seul paquet, `pano`, classes non publiques sauf `Launcher` et `PanoApp`. Pas de framework ni de FXML.
+- `MainView` ne contient aucune logique ; `MainController` relie la vue aux services.
+- Les commentaires expliquent pourquoi, pas quoi.
+
+## Commandes
+
+    mvn javafx:run                          # lancer
+    mvn test                                # tous les tests (ouvre une fenêtre JavaFX)
+    mvn test -Dtest=FormatsTest             # une classe
+    mvn test -Dtest=SphereStitcherTest#placeLePointChoisiAuCentre
+    mvn package                             # jars réunis dans target/app, prêts pour jpackage
+
+Hors Windows, ajouter `-Djavacpp.platform=linux-x86_64`, `macosx-arm64` ou `macosx-x86_64`.
+La commande `jpackage` est dans le README. `PanoCreator --verifier` contrôle le chargement des bibliothèques natives.
+
+## Deux moteurs d'assemblage
+
+- `PanoramaStitcher` : le `Stitcher` d'OpenCV, pour les panoramas simples ordinaires. 8 bits, orientation imposée.
+- `SphereStitcher` : moteur maison. `AlignementSpherique` → `Exposition` → `Coutures` → `RenduSpherique`.
+  Sert aux sphères, et aux panoramas simples dès qu'il y a fisheye, objectifs mélangés, expositions multiples,
+  plus de 8 bits ou orientation choisie (voir `MainController.apercuSimpleSpherique`).
+
+`SphereStitcher.Calage` ne dépend pas de la résolution : calculé sur les photos réduites pour l'aperçu, il est
+réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la même image.
+
+## Géométrie
+
+- Repère : x à droite, **y en bas**, z devant. Rotations 3×3 en `double[9]` par lignes, de l'appareil vers le monde.
+- Focale et distances sur la photo exprimées en fraction de son grand côté.
+- Le calage de base n'est jamais modifié par l'orientation choisie (`Cadrage`) : `SphereStitcher.orienter` en crée une
+  copie tournée. Les placements manuels (`Position`) sont enregistrés dans le repère de base.
+
+## Pièges
+
+- **OpenCV et threads** : le réglage OpenCL est propre à chaque thread. Appeler `CarteGraphique.activer` dans celui qui
+  calcule.
+- **Pile** : le `Stitcher` déborde de la pile ordinaire sur Mac Apple Silicon. Le lancer depuis le fil `fond` de
+  `MainController` (64 Mo) ; les tests utilisent `-Xss64m`.
+- **Linux** : opencv_highgui amène GTK 2, incompatible avec JavaFX. `BibliothequesNatives.sansFenetresOpenCv` l'écarte ;
+  le numéro `@.414` qui s'y trouve est à changer avec la version d'OpenCV.
+- **Mac Intel** : LibRaw réclame libjpeg et jasper, ajoutées par le workflow et chargées par
+  `BibliothequesNatives.dependancesLibRaw`.
+- **Mémoire native** : libérer les `Mat` (`try` ou `PointerScope`). Une vue (`new Mat(image, cadre)`) ne doit pas
+  survivre à son image : la cloner. `createBuffer` suppose une image continue.
+- **Fichiers accentués** : lire et écrire les images par `ImageService`, jamais par `imread` ou `imwrite`.
+- **16 bits** : une photo peut être `CV_8UC3` ou `CV_16UC3` ; `ImageService.en8Bits` convertit si nécessaire.
+- **FFmpeg** : garder la variante LGPL, sans le suffixe `-gpl`.
+- L'avertissement de versions JavaCPP / LibRaw (1.5.14 / 1.5.11) est normal.
+
+## Tests
+
+Les photos de test sont fabriquées par le code, sauf trois petits HEIC dans `src/test/resources/pano`. `FenetreTest`
+fait le parcours complet dans la vraie fenêtre : il a révélé l'arrêt du programme sous Linux, ne pas le contourner.
+
+## Publication
+
+- `.github/workflows/executables.yml` : tests et exécutables pour Windows, Linux, Mac Apple Silicon et Mac Intel, à
+  chaque modification de `main` (hors `.md`) et sur les branches `ci-*`, à utiliser pour les essais.
+- Nouvelle version : écrire `notes/vX.Y.Z.md`, changer la version dans `pom.xml`, puis envoyer l'étiquette `vX.Y.Z`,
+  qui publie la Release. Ne le faire que sur demande.
+- `.github/workflows/notes.yml` recopie `notes/` dans les Releases publiées.
