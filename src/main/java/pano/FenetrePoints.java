@@ -1,8 +1,16 @@
 package pano;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.SortedList;
+import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
@@ -10,7 +18,9 @@ import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 /**
  * Raccorde à la main les photos que le calcul automatique n'a pas placées :
@@ -18,32 +28,92 @@ import java.util.function.Supplier;
  */
 class FenetrePoints extends Stage {
 
-    /** Point trouvé par le programme : {u, v} sur la photo de gauche, puis sur celle de droite, et écart en fraction du grand côté. */
-    record Automatique(double[] a, double[] b, double ecart) {
+    /** Point trouvé par le programme ; l'écart est une fraction du grand côté de la photo. */
+    record Automatique(PointControle point, double ecart) {
     }
 
-    /** Ce que le dernier calcul sait de deux photos. */
+    /** Un clic est moins précis qu'un point trouvé par le programme : on lui en demande moins. */
+    enum Qualite {
+        ATTENTE("Pas encore appliqué"), MAUVAISE("Mauvaise"), MOYENNE("Moyenne"), BONNE("Bonne");
+
+        private final String libelle;
+
+        Qualite(String libelle) {
+            this.libelle = libelle;
+        }
+
+        static Qualite de(double ecart, boolean manuel) {
+            if (Double.isNaN(ecart)) return ATTENTE;
+            return ecart <= (manuel ? 0.0025 : 0.0005) ? BONNE : ecart <= (manuel ? AlignementSpherique.ERREUR_SUSPECTE : 0.0015) ? MOYENNE : MAUVAISE;
+        }
+
+        @Override
+        public String toString() {
+            return libelle;
+        }
+    }
+
+    /**
+     * Ligne du tableau.
+     *
+     * @param numero celui du repère affiché sur les photos, 0 pour un point du programme
+     * @param ecart  NaN tant que le point n'a pas été appliqué
+     * @param pixels le même, sur la photo d'origine
+     */
+    record Ligne(PointControle point, int numero, Photo a, Photo b, double ecart, double pixels) {
+        boolean manuel() {
+            return numero > 0;
+        }
+
+        Qualite qualite() {
+            return Qualite.de(ecart, manuel());
+        }
+    }
+
+    enum Etendue {
+        PAIRE("Ces deux photos"), TOUTES("Toutes les photos");
+
+        private final String libelle;
+
+        Etendue(String libelle) {
+            this.libelle = libelle;
+        }
+
+        @Override
+        public String toString() {
+            return libelle;
+        }
+    }
+
+    /** Ce que sait le dernier calcul. */
     interface Liaison {
-        List<Automatique> points(String a, String b);
+        /** Points du programme, sauf ceux que l'utilisateur a supprimés. */
+        List<Automatique> automatiques();
 
         /** Null si l'une des deux n'est pas placée. */
         Report.Lien calage(Photo a, Photo b);
     }
 
     static final int AFFICHES_MAX = 40;            // au-delà, on ne distingue plus rien
+    /** En dessous, deux photos ne se raccorderaient plus : mieux vaut un point médiocre. */
+    static final int GARDES_MIN = 20;
 
     private final ImageService images;
     private final Liaison liaison;
-    private final List<PointControle> points;
+    private final List<PointControle> points, ecartes;
+    private final Runnable recalculer;
     private final Map<String, Position> positions;       // dans le repère du calage, avant orientation de l'image
     private final Supplier<double[]> orientation;
 
     private List<Photo> photos = List.of();
     private Set<String> placees = Set.of();
     private Map<PointControle, Double> erreurs = Map.of();
+    private List<Automatique> automatiques = List.of();
+    private boolean placement = true;          // on peut donner l'orientation d'une photo : seulement en photo sphérique
     private double[] attenteA, attenteB;       // point en préparation
     private boolean proposeA, proposeB;        // vrai si ce côté est une estimation, et non un clic
     private boolean remplissage;
+    private String apresCalcul = "";           // ce que l'on vient de faire, à rappeler avec le résultat
 
     final ComboBox<Photo> choixA = new ComboBox<>(), choixB = new ComboBox<>();
     final VueZoom vueA = new VueZoom((u, v) -> pointer(true, u, v)), vueB = new VueZoom((u, v) -> pointer(false, u, v));
@@ -57,13 +127,23 @@ class FenetrePoints extends Stage {
     final Label trouves = new Label();
     private String bilanTrouves = "";
     private List<Automatique> affiches = List.of();
-    private final VBox liste = new VBox(4);
+    private int rangChoisi = -1;               // parmi eux, celui de la ligne choisie
+    private final ObservableList<Ligne> lignes = FXCollections.observableArrayList();
+    final TableView<Ligne> table = new TableView<>();
+    final ChoiceBox<Etendue> etendue = new ChoiceBox<>();
+    final Button supprimer = new Button("Supprimer la sélection"), supprimerMauvais = new Button("Supprimer les mauvais"),
+            retablir = new Button("Rétablir les points supprimés");
+    private final Label bilan = new Label();
+    private final VBox sansReperes = new VBox(8);
+    private Ligne choisie;                     // montrée sur les photos
 
-    /** @param points,positions modifiés directement ; {@code orientation} donne la rotation du calage vers l'image affichée ; {@code recalculer} est appelé par « Appliquer » */
-    FenetrePoints(Window parent, ImageService images, List<PointControle> points,
+    /** @param points,ecartes,positions modifiés directement ; {@code orientation} donne la rotation du calage vers l'image affichée ; {@code recalculer} est appelé par « Appliquer » */
+    FenetrePoints(Window parent, ImageService images, List<PointControle> points, List<PointControle> ecartes,
                   Map<String, Position> positions, Liaison liaison, Supplier<double[]> orientation, Runnable recalculer) {
         this.images = images;
         this.points = points;
+        this.ecartes = ecartes;
+        this.recalculer = recalculer;
         this.positions = positions;
         this.liaison = liaison;
         this.orientation = orientation;
@@ -75,13 +155,8 @@ class FenetrePoints extends Stage {
         aide.setWrapText(true);
         aide.setMinHeight(Region.USE_PREF_SIZE);
         HBox vues = new HBox(12, cote(choixA, vueA), cote(choixB, vueB));
+        VBox haut = new VBox(10, vues);
         VBox.setVgrow(vues, Priority.ALWAYS);
-
-        ScrollPane defilement = new ScrollPane(liste);
-        defilement.setFitToWidth(true);
-        defilement.setPrefHeight(120);
-        defilement.setMinHeight(120);
-        defilement.getStyleClass().add("bande");
 
         Label sansDetail = new Label("Photo sans aucun détail (ciel, plafond) : indiquez où elle visait.");
         HBox manuel = new HBox(8, new Label("Azimut"), azimut, new Label("Élévation"), elevation,
@@ -100,7 +175,7 @@ class FenetrePoints extends Stage {
 
         montrer.setSelected(true);
         montrer.setMinWidth(Region.USE_PREF_SIZE);
-        montrer.setOnAction(e -> afficherPoints());
+        montrer.setOnAction(e -> marquerPoints());
         loupe.setSelected(true);
         loupe.setMinWidth(Region.USE_PREF_SIZE);
         loupe.setOnAction(e -> reglerLoupe());
@@ -118,10 +193,18 @@ class FenetrePoints extends Stage {
         HBox ligneTrouves = new HBox(14, loupe, montrer, trouves, abandonner, ajouter);
         ligneTrouves.setAlignment(Pos.CENTER_LEFT);
         vueA.survol = vueB.survol = this::survoler;
+        haut.getChildren().add(ligneTrouves);
+        SplitPane partage = new SplitPane(haut, preparerTable());
+        partage.setOrientation(Orientation.VERTICAL);
+        partage.setDividerPositions(0.62);
+        partage.getStyleClass().add("partage");
+        VBox.setVgrow(partage, Priority.ALWAYS);
+        sansReperes.getChildren().setAll(sansDetail, manuel);
+        sansReperes.managedProperty().bind(sansReperes.visibleProperty());
 
-        VBox racine = new VBox(10, aide, vues, ligneTrouves, defilement, sansDetail, manuel, bas);
+        VBox racine = new VBox(10, aide, partage, sansReperes, bas);
         racine.getStyleClass().add("fenetre");
-        Scene scene = new Scene(racine, 1180, 820);
+        Scene scene = new Scene(racine, 1180, 860);
         scene.getStylesheets().add(PanoApp.class.getResource("style.css").toExternalForm());
         setScene(scene);
         setMinWidth(900);
@@ -141,6 +224,171 @@ class FenetrePoints extends Stage {
             afficherPoints();
         });
         appliquer.setOnAction(e -> recalculer.run());
+    }
+
+    private VBox preparerTable() {
+        TableColumn<Ligne, Qualite> qualite = colonne("Qualité", 150, Ligne::qualite);
+        TableColumn<Ligne, Double> ecart = colonne("Écart (pixels)", 110, Ligne::pixels);
+        TableColumn<Ligne, String> origine = colonne("Origine", 150, l -> l.manuel() ? "À la main, point " + l.numero : "Programme");
+        TableColumn<Ligne, String> gauche = colonne("Photo", 230, l -> l.a.nom()), droite = colonne("Photo voisine", 230, l -> l.b.nom());
+        qualite.setCellFactory(c -> new TableCell<>() {
+            @Override
+            protected void updateItem(Qualite q, boolean vide) {
+                super.updateItem(q, vide);
+                setText(vide || q == null ? null : q.toString());
+                getStyleClass().removeAll("qualite-mauvaise", "qualite-moyenne", "qualite-bonne");
+                if (!vide && q != null && q != Qualite.ATTENTE) getStyleClass().add("qualite-" + q.name().toLowerCase(Locale.ROOT));
+            }
+        });
+        ecart.setCellFactory(c -> new TableCell<>() {
+            @Override
+            protected void updateItem(Double e, boolean vide) {
+                super.updateItem(e, vide);
+                setText(vide || e == null ? null : e.isNaN() ? "" : "%.1f".formatted(e));
+            }
+        });
+        origine.setComparator(Comparator.comparing((String s) -> s.length()).thenComparing(Comparator.naturalOrder()));   // point 2 avant point 10
+        table.getColumns().setAll(List.of(qualite, ecart, origine, gauche, droite));
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        SortedList<Ligne> triees = new SortedList<>(lignes);
+        triees.comparatorProperty().bind(table.comparatorProperty());
+        table.setItems(triees);
+        ecart.setSortType(TableColumn.SortType.DESCENDING);
+        table.getSortOrder().setAll(List.of(ecart));
+        table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        table.setMinHeight(90);
+        table.setAccessibleText("Points de contrôle et leur qualité");
+        Label vide = new Label("Aucun point entre ces photos.");
+        table.setPlaceholder(vide);
+        table.getSelectionModel().selectedItemProperty().addListener((o, avant, apres) -> {
+            if (apres != null && !remplissage) montrer(apres);
+        });
+        table.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.DELETE) supprimer.fire();
+        });
+
+        etendue.getItems().setAll(Etendue.values());
+        etendue.setValue(Etendue.PAIRE);
+        etendue.setOnAction(e -> remplirTable());
+        supprimer.disableProperty().bind(Bindings.isEmpty(table.getSelectionModel().getSelectedItems()));
+        supprimer.setOnAction(e -> {
+            List<Ligne> choix = List.copyOf(table.getSelectionModel().getSelectedItems());
+            supprimer(choix);
+            afficherMessage((choix.size() == 1 ? "1 point supprimé." : choix.size() + " points supprimés.")
+                    + " Cliquez sur « Appliquer » pour voir le résultat.", false);
+        });
+        supprimerMauvais.setTooltip(new Tooltip("Retire les points de mauvaise qualité de la liste, puis recalcule l'aperçu"));
+        supprimerMauvais.setOnAction(e -> supprimerMauvais());
+        retablir.setTooltip(new Tooltip("Rend au programme tous les points que vous lui avez retirés"));
+        retablir.setOnAction(e -> {
+            ecartes.clear();
+            retablir.setDisable(true);
+            afficherMessage("Les points reviendront dans la liste quand vous aurez cliqué sur « Appliquer ».", false);
+        });
+        Label titre = new Label("Points :");
+        titre.setLabelFor(etendue);
+        bilan.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(bilan, Priority.ALWAYS);
+        for (Region r : new Region[]{titre, etendue, supprimer, supprimerMauvais, retablir}) r.setMinWidth(Region.USE_PREF_SIZE);
+        HBox outils = new HBox(10, titre, etendue, bilan, supprimer, supprimerMauvais, retablir);
+        outils.setAlignment(Pos.CENTER_LEFT);
+        outils.setPadding(new Insets(10, 0, 0, 0));
+        VBox v = new VBox(8, outils, table);
+        VBox.setVgrow(table, Priority.ALWAYS);
+        return v;
+    }
+
+    private static <T> TableColumn<Ligne, T> colonne(String nom, double largeur, Function<Ligne, T> valeur) {
+        TableColumn<Ligne, T> c = new TableColumn<>(nom);
+        c.setCellValueFactory(l -> new ReadOnlyObjectWrapper<>(valeur.apply(l.getValue())));
+        c.setPrefWidth(largeur);
+        return c;
+    }
+
+    /** Toutes les lignes, dans l'ordre des photos. */
+    private List<Ligne> toutesLesLignes() {
+        Map<String, Photo> parId = new HashMap<>();
+        for (Photo p : photos) parId.put(p.id(), p);
+        List<Ligne> toutes = new ArrayList<>();
+        Map<Set<String>, Integer> numeros = new HashMap<>();
+        for (PointControle p : points)
+            if (parId.containsKey(p.photoA()) && parId.containsKey(p.photoB()))
+                ajouterLigne(toutes, p, numeros.merge(Set.of(p.photoA(), p.photoB()), 1, Integer::sum), erreurs.getOrDefault(p, Double.NaN), parId);
+        for (Automatique p : automatiques)
+            if (parId.containsKey(p.point.photoA()) && parId.containsKey(p.point.photoB())) ajouterLigne(toutes, p.point, 0, p.ecart, parId);
+        return toutes;
+    }
+
+    private static void ajouterLigne(List<Ligne> lignes, PointControle p, int numero, double ecart, Map<String, Photo> parId) {
+        Photo a = parId.get(p.photoA()), b = parId.get(p.photoB());
+        lignes.add(new Ligne(p, numero, a, b, ecart, ecart * Math.max(a.largeur(), a.hauteur())));
+    }
+
+    private void remplirTable() {
+        Photo a = choixA.getValue(), b = choixB.getValue();
+        List<Ligne> toutes = toutesLesLignes();
+        if (etendue.getValue() == Etendue.PAIRE)
+            toutes = a == null || b == null || a == b ? List.of() : toutes.stream().filter(l -> l.point.concerne(a.id(), b.id())).toList();
+        choisie = null;
+        lignes.setAll(toutes);
+        int mauvais = (int) toutes.stream().filter(l -> l.qualite() == Qualite.MAUVAISE).count();
+        bilan.setText(toutes.isEmpty() ? "" : toutes.size() + (toutes.size() == 1 ? " point" : " points") + (mauvais == 0 ? ", aucun mauvais" : ", dont "
+                + mauvais + " mauvais"));
+        supprimerMauvais.setDisable(mauvais == 0);
+        retablir.setDisable(ecartes.isEmpty());
+    }
+
+    /** Montre le point sur ses deux photos, sous les deux loupes. */
+    private void montrer(Ligne l) {
+        attenteA = attenteB = null;
+        if (choixA.getValue() == null || choixB.getValue() == null || !l.point.concerne(choixA.getValue().id(), choixB.getValue().id())) {
+            remplissage = true;                    // le tableau doit garder sa sélection
+            choixA.setValue(l.a);
+            choixB.setValue(l.b);
+            remplissage = false;
+            afficherPhotos();
+        }
+        choisie = l;
+        marquerPoints();
+        double[] a = l.point.sur(choixA.getValue().id()), b = l.point.sur(choixB.getValue().id());
+        vueA.rendreVisible(a[0], a[1]);
+        vueB.rendreVisible(b[0], b[1]);
+    }
+
+    private void supprimer(List<Ligne> choix) {
+        Set<PointControle> retires = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Ligne l : choix) {
+            retires.add(l.point);
+            if (!l.manuel()) ecartes.add(l.point);
+        }
+        points.removeIf(retires::contains);
+        automatiques = automatiques.stream().filter(p -> !retires.contains(p.point)).toList();
+        table.getSelectionModel().clearSelection();
+        afficherPoints();
+    }
+
+    /** Supprime les mauvais points de la liste affichée, puis recalcule. */
+    private void supprimerMauvais() {
+        List<Ligne> mauvais = mauvais(List.copyOf(lignes));
+        int gardes = (int) lignes.stream().filter(l -> l.qualite() == Qualite.MAUVAISE).count() - mauvais.size();
+        String reste = gardes == 0 ? "" : " " + gardes + (gardes == 1 ? " a été gardé" : " ont été gardés") + " : sans "
+                + (gardes == 1 ? "lui" : "eux") + ", des photos risqueraient de ne plus se raccorder.";
+        if (mauvais.isEmpty()) {
+            afficherMessage("Aucun point supprimé." + reste, false);
+            return;
+        }
+        supprimer(mauvais);
+        apresCalcul = (mauvais.size() == 1 ? "1 mauvais point supprimé." : mauvais.size() + " mauvais points supprimés.") + reste + " ";
+        recalculer.run();
+    }
+
+    /** Points à supprimer : les mauvais, sauf entre deux photos qui n'en garderaient pas assez pour tenir ensemble. */
+    static List<Ligne> mauvais(List<Ligne> lignes) {
+        Map<Set<String>, Integer> restants = new HashMap<>();
+        for (Ligne l : lignes)
+            if (!l.manuel() && l.qualite() != Qualite.MAUVAISE) restants.merge(Set.of(l.point.photoA(), l.point.photoB()), 1, Integer::sum);
+        return lignes.stream().filter(l -> l.qualite() == Qualite.MAUVAISE
+                && (l.manuel() || restants.getOrDefault(Set.of(l.point.photoA(), l.point.photoB()), 0) >= GARDES_MIN)).toList();
     }
 
     private static Spinner<Double> angle(double min, double max) {
@@ -179,12 +427,19 @@ class FenetrePoints extends Stage {
         return v;
     }
 
-    /** Met à jour la fenêtre après un calcul ou une modification de la liste des photos. */
-    void actualiser(List<Photo> nouvelles, Set<String> placees, Map<PointControle, Double> erreurs) {
+    /**
+     * Met à jour la fenêtre après un calcul ou une modification de la liste des photos.
+     *
+     * @param placement faux si le panorama n'accepte pas de photo placée d'après son orientation
+     */
+    void actualiser(List<Photo> nouvelles, Set<String> placees, Map<PointControle, Double> erreurs, boolean placement) {
+        boolean memesPhotos = photos.equals(nouvelles);
         Photo a = choixA.getValue(), b = choixB.getValue();
         this.photos = List.copyOf(nouvelles);
         this.placees = placees;
         this.erreurs = erreurs;
+        this.placement = placement;
+        automatiques = liaison.automatiques();
         remplissage = true;
         choixA.getItems().setAll(photos);
         choixB.getItems().setAll(photos);
@@ -194,7 +449,8 @@ class FenetrePoints extends Stage {
         choixA.setValue(a);
         choixB.setValue(b);
         remplissage = false;
-        photosChoisies();
+        if (memesPhotos && a == montreeA && b == montreeB) afficherPoints();       // garde le zoom et le point en préparation
+        else photosChoisies();
     }
 
     /** Photo déjà placée la plus proche dans l'ordre des fichiers : souvent la prise de vue voisine. */
@@ -205,17 +461,25 @@ class FenetrePoints extends Stage {
                         .thenComparing(p -> Math.abs(photos.indexOf(p) - i))).orElse(null);
     }
 
+    private Photo montreeA, montreeB;
+
     private void photosChoisies() {
         if (remplissage) return;
         attenteA = attenteB = null;
+        afficherPhotos();
+        afficherPoints();
+    }
+
+    private void afficherPhotos() {
         Photo a = choixA.getValue(), b = choixB.getValue();
+        montreeA = a;
+        montreeB = b;
         vueA.afficher(a == null ? null : images.versImage(a.reduite()));
         vueB.afficher(b == null ? null : images.versImage(b.reduite()));
         Position p = a == null || !positions.containsKey(a.id()) ? null : positions.get(a.id()).tournee(orientation.get());
         azimut.getValueFactory().setValue(p == null ? 0 : arrondi(p.azimut()));
         elevation.getValueFactory().setValue(p == null ? 0 : arrondi(p.elevation()));
         roulis.getValueFactory().setValue(p == null ? 0 : arrondi(p.roulis()));
-        afficherPoints();
     }
 
     private static double arrondi(double degres) {
@@ -236,7 +500,9 @@ class FenetrePoints extends Stage {
             return;
         }
         proposer(gauche, a, b);
-        afficherPoints();
+        choisie = null;
+        table.getSelectionModel().clearSelection();
+        marquerPoints();
     }
 
     /** Place de l'autre côté le point estimé, à confirmer ou à corriger d'un clic. */
@@ -278,65 +544,64 @@ class FenetrePoints extends Stage {
     }
 
     private void afficherPoints() {
+        remplissage = true;
+        remplirTable();
+        remplissage = false;
+        marquerPoints();
+    }
+
+    /** Dessine les points sur les deux photos, sans toucher au tableau. */
+    private void marquerPoints() {
         vueA.effacerReperes();
         vueB.effacerReperes();
-        liste.getChildren().clear();
         Photo a = choixA.getValue(), b = choixB.getValue();
         if (a == null || b == null) return;
-        afficherAutomatiques(a, b);
+        marquerAutomatiques(a, b);
         int n = 0;
-        for (PointControle p : List.copyOf(points)) {
+        for (PointControle p : points) {
             if (!p.concerne(a.id(), b.id()) || a == b) continue;
             String numero = String.valueOf(++n);
             double[] sa = p.sur(a.id()), sb = p.sur(b.id());
             vueA.ajouterRepere(sa[0], sa[1], numero, false);
             vueB.ajouterRepere(sb[0], sb[1], numero, false);
-            Double erreur = erreurs.get(p);
-            double pixels = erreur == null ? 0 : erreur * Math.max(a.largeur(), a.hauteur());
-            boolean suspect = erreur != null && erreur > AlignementSpherique.ERREUR_SUSPECTE;
-            Label texte = new Label("Point " + numero + (erreur == null ? " : pas encore appliqué"
-                    : " : écart de " + Math.round(pixels) + " px" + (suspect ? ", à vérifier" : "")));
-            if (suspect) texte.getStyleClass().add("erreur");
-            Button supprimer = new Button("Supprimer");
-            supprimer.setOnAction(e -> {
-                points.remove(p);
-                afficherPoints();
-            });
-            HBox ligne = new HBox(10, supprimer, texte);
-            ligne.setAlignment(Pos.CENTER_LEFT);
-            liste.getChildren().add(ligne);
         }
-        if (n == 0) liste.getChildren().add(new Label("Aucun point ajouté à la main entre ces deux photos."));
         if (attenteA != null) vueA.ajouterRepere(attenteA[0], attenteA[1], "?", true);
         if (attenteB != null) vueB.ajouterRepere(attenteB[0], attenteB[1], "?", true);
-        // Les deux loupes côte à côte permettent de comparer avant d'ajouter.
-        vueA.epingler(attenteA);
-        vueB.epingler(attenteB);
+        // Les deux loupes côte à côte permettent de comparer avant d'ajouter ou de supprimer.
+        boolean enAttente = attenteA != null || attenteB != null;
+        vueA.epingler(enAttente || choisie == null ? attenteA : choisie.point.sur(a.id()));
+        vueB.epingler(enAttente || choisie == null ? attenteB : choisie.point.sur(b.id()));
         ajouter.setVisible(attenteA != null && attenteB != null);
-        abandonner.setVisible(attenteA != null || attenteB != null);
+        abandonner.setVisible(enAttente);
         oublier.setDisable(!positions.containsKey(a.id()));
         placer.setDisable(placees.contains(a.id()) && !positions.containsKey(a.id()));
+        sansReperes.setVisible(placement);
+        survoler(-1);
     }
 
     /** Chaque point a la même couleur des deux côtés. */
-    private void afficherAutomatiques(Photo a, Photo b) {
-        List<Automatique> tous = a == b ? List.of() : liaison.points(a.id(), b.id());
-        affiches = montrer.isSelected() ? repartir(tous, AFFICHES_MAX) : List.of();
+    private void marquerAutomatiques(Photo a, Photo b) {
+        List<Automatique> tous = a == b ? List.of() : automatiques.stream().filter(p -> p.point.concerne(a.id(), b.id())).toList();
+        affiches = new ArrayList<>(montrer.isSelected() ? repartir(tous, AFFICHES_MAX) : List.of());
+        rangChoisi = -1;
+        if (choisie != null && !choisie.manuel()) {
+            rangChoisi = IntStream.range(0, affiches.size()).filter(i -> affiches.get(i).point == choisie.point).findFirst().orElse(affiches.size());
+            if (rangChoisi == affiches.size()) affiches.add(new Automatique(choisie.point, choisie.ecart));
+        }
         for (int i = 0; i < affiches.size(); i++) {
             Color couleur = Color.hsb(i * 137.508 % 360, 0.85, 1);      // angle d'or : deux points de suite contrastent
-            Automatique p = affiches.get(i);
-            vueA.ajouterPastille(p.a[0], p.a[1], couleur);
-            vueB.ajouterPastille(p.b[0], p.b[1], couleur);
+            double[] sa = affiches.get(i).point.sur(a.id()), sb = affiches.get(i).point.sur(b.id());
+            vueA.ajouterPastille(sa[0], sa[1], couleur);
+            vueB.ajouterPastille(sb[0], sb[1], couleur);
         }
         bilanTrouves = a == b ? "" : tous.isEmpty() ? "Aucun entre ces deux photos."
                 : tous.size() + (tous.size() == 1 ? " trouvé" : " trouvés") + " entre ces deux photos"
                 + (affiches.isEmpty() || affiches.size() == tous.size() ? "." : ", dont " + affiches.size() + " affichés.");
-        trouves.setText(bilanTrouves);
     }
 
     private void survoler(int rang) {
-        vueA.souligner(rang);
-        vueB.souligner(rang);
+        vueA.souligner(rang < 0 ? rangChoisi : rang);
+        vueB.souligner(rang < 0 ? rangChoisi : rang);
         trouves.setText(rang < 0 || rang >= affiches.size() ? bilanTrouves : "Écart de ce point : "
                 + Math.round(affiches.get(rang).ecart * Math.max(choixA.getValue().largeur(), choixA.getValue().hauteur())) + " px");
     }
@@ -353,13 +618,19 @@ class FenetrePoints extends Stage {
             gardes.add(p);
             int loin = 0;
             for (int i = 0; i < distance.length; i++) {
-                double[] q = tous.get(i).a;
-                distance[i] = Math.min(distance[i], Math.hypot(q[0] - p.a[0], q[1] - p.a[1]));
+                PointControle q = tous.get(i).point;
+                distance[i] = Math.min(distance[i], Math.hypot(q.ua() - p.point.ua(), q.va() - p.point.va()));
                 if (distance[i] > distance[loin]) loin = i;
             }
             choix = loin;
         }
         return gardes;
+    }
+
+    /** Résultat d'un calcul, précédé de ce qui l'a demandé. */
+    void afficherResultat(String texte, boolean erreur) {
+        afficherMessage(apresCalcul + texte, erreur);
+        apresCalcul = "";
     }
 
     void afficherMessage(String texte, boolean erreur) {

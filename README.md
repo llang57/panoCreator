@@ -56,6 +56,9 @@ Le mode d'emploi illustré s'ouvre dans le programme avec le menu « Aide » ou 
 La molette agrandit l'aperçu sous la souris, jusqu'à voir ses pixels ; faites glisser pour vous déplacer. Le zoom ne change
 pas l'image enregistrée.
 
+Décochez la case d'une vignette pour refaire le panorama sans cette photo, puis cochez-la pour la reprendre. Ses points et ses masques
+sont conservés, contrairement à la croix, qui la retire.
+
 Conseils de prise de vue : pivotez sur place, gardez de préférence le même zoom et environ
 un tiers de zone commune entre deux photos.
 
@@ -94,7 +97,7 @@ bord donne donc une image plus étroite. L'orientation est conservée si vous aj
 ## Annuler et rétablir
 
 Le menu « Édition » (Ctrl+Z et Ctrl+Y) revient sur les cinquante derniers changements : photos ajoutées ou retirées, centre,
-projection, tons, points, masques, objectif, retouche du sol. L'historique repart de zéro à l'ouverture d'un projet.
+photos écartées, projection, tons, points, masques, objectif, retouche du sol. L'historique repart de zéro à l'ouverture d'un projet.
 
 ## Choisir la projection
 
@@ -188,6 +191,17 @@ ou réduite garde des métadonnées GPano exactes.
 navigateur, sur ordinateur ou téléphone. L'image est dedans, réduite à 8192 pixels de large au plus : rien d'autre à
 copier, et la page n'appelle aucun site extérieur. Ouvrez-la d'un double-clic ou déposez-la sur votre site.
 
+## Exporter en faces de cube
+
+Pour un logiciel de visite virtuelle qui le demande, « Exporter en faces de cube… », dans le menu Fichier, découpe une photo sphérique
+en six images carrées, dans l'orientation affichée. Vous donnez un nom, par exemple `salon.jpg` ; le programme ajoute à chacune :
+
+| `_f` | `_b` | `_r` | `_l` | `_u` | `_d` |
+|---|---|---|---|---|---|
+| devant | derrière | droite | gauche | haut | bas |
+
+Le bas de la face `_u` et le haut de la face `_d` touchent la face avant. JPEG, TIFF ou PNG. Aucun fichier n'est remplacé.
+
 ## Traiter plusieurs panoramas d'un coup
 
 « Traitement par lots… », dans le menu Fichier, assemble une liste de panoramas sans intervention :
@@ -258,16 +272,21 @@ Le réglage vaut pour tout le panorama et s'applique aussi à l'enregistrement.
 
 ![Réglage des tons d'une sphère en trois expositions](docs/captures/hdr.jpg)
 
-### Photos non placées : points de contrôle
+### Points de contrôle
+
+La fenêtre « Points de contrôle… », dans le menu Options, sert dans les deux modes : raccorder une photo à la main, et vérifier les
+points qui relient les photos.
+
+#### Photos non placées
 
 Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée automatiquement.
-Ouvrez alors « Points de contrôle… » dans le menu Options :
+Deux moyens de la placer :
 
 - **Il reste quelque chose à viser** : choisissez la photo à gauche, une voisine déjà placée à
   droite, puis cliquez sur un détail d'un côté. Le programme propose le même de l'autre côté, à confirmer par
   « Ajouter ce point » ou à corriger d'un clic. Une loupe suit la souris. Deux points suffisent, trois ou quatre
   bien écartés sont préférables. Molette pour zoomer, glisser pour se déplacer.
-- **La photo est totalement unie** : indiquez son azimut (0° au centre du panorama), son élévation
+- **La photo est totalement unie** (photo sphérique seulement) : indiquez son azimut (0° au centre du panorama), son élévation
   (90° au zénith, -90° au sol) et son roulis, puis « Placer la photo de gauche ».
 
 ![Un détail choisi à gauche et retrouvé à droite](docs/captures/points-de-controle.jpg)
@@ -278,9 +297,26 @@ elle est affinée en comparant les pixels. Le message distingue un détail retro
 Les pastilles de couleur sont les points trouvés par le programme et retenus pour le calage, 40 au plus par paire, répartis
 sur la zone commune. Survolez-en une pour voir sa jumelle et leur écart. Placez vos points là où il n'y en a pas.
 
-« Appliquer » recalcule l'aperçu et affiche l'écart de chaque point ; un écart « à vérifier »
-trahit en général un clic au mauvais endroit. Il faut qu'au moins deux photos se raccordent
-automatiquement, pour déterminer l'objectif. Les points sont gardés dans le projet.
+#### Liste des points et qualité
+
+Le tableau donne tous les points, ceux du programme et les vôtres, pour les deux photos choisies ou pour toutes. Un clic sur un titre
+de colonne le trie ; les plus grands écarts sont en tête au départ. Choisir une ligne montre le point sur ses deux photos, sous les loupes.
+
+![La liste des points, triée du pire au meilleur](docs/captures/liste-points.jpg)
+
+| Qualité | Point du programme | Point à la main |
+|---|---|---|
+| Bonne | écart de 0,05 % au plus du grand côté de la photo | 0,25 % au plus |
+| Moyenne | 0,15 % au plus | 1 % au plus |
+| Mauvaise | au-delà | au-delà : souvent un clic au mauvais endroit |
+
+- **Supprimer la sélection** (touche Suppr ; Ctrl ou Maj pour choisir plusieurs lignes), puis « Appliquer ».
+- **Supprimer les mauvais** retire d'un coup les mauvais points de la liste affichée et recalcule. Le nouveau calage peut en révéler
+  quelques autres. Les points sont gardés entre deux photos qui en auraient trop peu ensuite pour se raccorder.
+- **Rétablir les points supprimés** rend au programme les siens. Ctrl+Z, dans la fenêtre principale, annule aussi une suppression.
+
+« Appliquer » recalcule l'aperçu et l'écart de chaque point. Il faut qu'au moins deux photos se raccordent
+automatiquement, pour déterminer l'objectif. Les points, ajoutés ou supprimés, sont gardés dans le projet.
 
 ## Carte graphique
 
@@ -354,7 +390,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Champ` | Champ visuel et place d'une image dans la sphère complète |
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
 | `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
-| `FenetrePoints`, `PointControle`, `Position` | Raccord manuel des photos non placées |
+| `FenetrePoints`, `PointControle`, `Position` | Raccord manuel des photos, liste des points et de leur qualité |
 | `Masque`, `FenetreMasques`, `VueMasque` | Zones à effacer ou à garder, peintes sur les photos |
 | `Projet` | Fichier `.pano` : photos et choix de l'utilisateur |
 | `Report` | Position, sur une photo, d'un détail désigné sur une autre |

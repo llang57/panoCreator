@@ -92,6 +92,27 @@ class RetoucheTest {
         }
     }
 
+    /** Chaque face regarde du bon côté, dans le sens des logiciels de visite virtuelle. */
+    @Test
+    void decoupeLesSixFacesDuCube() {
+        Mat sphere = sphere(Cadrage.NEUTRE, 0).image();
+        int n = 301;
+        // Direction {x à droite, y en bas, z devant} au milieu de la face, puis vers son bord droit et son bord bas.
+        double[][][] attendu = {{{0, 0, 1}, {1, 0, 0}, {0, 1, 0}}, {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}},
+                {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}, {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}}};
+        for (Assemblage.Face f : Assemblage.Face.values()) {
+            Mat face = Retouche.vue(sphere, f.versSphere, n);
+            double[][] a = attendu[f.ordinal()];
+            int[] milieu = couleur(face, n / 2, n / 2), droite = couleur(face, n - 1, n / 2), bas = couleur(face, n / 2, n - 1);
+            for (int c = 0; c < 3; c++) {
+                assertEquals(128 + 60 * a[0][c], milieu[c], 3, f + " milieu");
+                assertEquals(128 + 60 * (a[0][c] + a[1][c]) / Math.sqrt(2), droite[c], 3, f + " à droite");
+                assertEquals(128 + 60 * (a[0][c] + a[2][c]) / Math.sqrt(2), bas[c], 3, f + " en bas");
+            }
+        }
+        assertEquals("visite.v2_f.jpg", Assemblage.Face.DEVANT.fichier(java.nio.file.Path.of("visite.v2.jpg")).getFileName().toString());
+    }
+
     /** Un nouveau calage a tourné de {@code r} : les photos comme la retouche. */
     @Test
     void suitUnNouveauCalage() {

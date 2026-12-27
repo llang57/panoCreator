@@ -15,6 +15,7 @@ import javafx.scene.layout.*;
 import javafx.scene.text.TextAlignment;
 import javafx.util.StringConverter;
 
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -27,6 +28,7 @@ class MainView extends BorderPane {
     final MenuItem enregistrerProjet = new MenuItem("Enregistrer le projet");
     final MenuItem enregistrerProjetSous = new MenuItem("Enregistrer le projet sous…");
     final MenuItem publier = new MenuItem("Publier en page web…"), lots = new MenuItem("Traitement par lots…");
+    final MenuItem cube = new MenuItem("Exporter en faces de cube…");
     final MenuItem extraireSol = new MenuItem("Extraire le sol…"), remettreSol = new MenuItem("Remettre le sol retouché…"),
             retirerSol = new MenuItem("Retirer la retouche");
     private final Menu sol = new Menu("Retouche du sol", null, extraireSol, remettreSol, retirerSol);
@@ -90,7 +92,7 @@ class MainView extends BorderPane {
         recadrer.visibleProperty().bind(enSphere.not());
         type.getItems().setAll(Type.values());
         type.setValue(Type.AUTO);
-        points.visibleProperty().bind(enSphere);
+        cube.visibleProperty().bind(enSphere);
         sol.visibleProperty().bind(enSphere);
         type.setAccessibleText("Type d'image à créer");
         carteGraphique.setDisable(true);          // activée si une carte compatible est détectée
@@ -107,7 +109,7 @@ class MainView extends BorderPane {
         voir.setAccelerator(new KeyCodeCombination(KeyCode.F5));
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
-                new Menu("Fichier", null, parcourir, enregistrerMenu, publier, new SeparatorMenuItem(),
+                new Menu("Fichier", null, parcourir, enregistrerMenu, publier, cube, new SeparatorMenuItem(),
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
                 new Menu("Édition", null, annuler, retablir),
@@ -283,7 +285,8 @@ class MainView extends BorderPane {
         for (Slider s : new Slider[]{clairs, moyens, fonces}) s.setValue(0);
     }
 
-    void afficherPhotos(Iterable<Photo> photos, Consumer<Photo> retirer) {
+    /** @param utiliser reçoit la photo et le nouvel état de sa case */
+    void afficherPhotos(Iterable<Photo> photos, Set<String> exclues, Consumer<Photo> retirer, BiConsumer<Photo, Boolean> utiliser) {
         vignettes.getChildren().clear();
         for (Photo photo : photos) {
             ImageView image = new ImageView(photo.vignette());
@@ -296,8 +299,16 @@ class MainView extends BorderPane {
             croix.setTooltip(new Tooltip("Retirer cette photo"));
             croix.setAccessibleText("Retirer " + nom);
             croix.setOnAction(e -> retirer.accept(photo));
-            StackPane cadre = new StackPane(image, croix);
+            CheckBox utilisee = new CheckBox();
+            utilisee.getStyleClass().add("utilisee");
+            utilisee.setTooltip(new Tooltip("Décochez pour faire le panorama sans cette photo, sans la retirer"));
+            utilisee.setAccessibleText("Utiliser " + nom);
+            utilisee.setSelected(!exclues.contains(photo.id()));
+            image.opacityProperty().bind(utilisee.selectedProperty().map(oui -> oui ? 1 : 0.3));
+            utilisee.setOnAction(e -> utiliser.accept(photo, utilisee.isSelected()));
+            StackPane cadre = new StackPane(image, croix, utilisee);
             StackPane.setAlignment(croix, Pos.TOP_RIGHT);
+            StackPane.setAlignment(utilisee, Pos.TOP_LEFT);
 
             Label legende = new Label(nom);
             legende.setMaxWidth(130);

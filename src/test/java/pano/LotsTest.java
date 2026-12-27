@@ -60,11 +60,23 @@ class LotsTest {
         List<Photo> photos = new ArrayList<>();
         for (String n : List.of("a.png", "b.png")) photos.addAll(images.importer(dossier.resolve(n)));
         Projet v = Projet.vierge(photos, Enregistrement.parDefaut(Enregistrement.Format.JPEG));
-        Projet p = new Projet(v.photos(), v.type(), v.points(), v.positions(), v.masques(), v.objectifs(), v.cadrage(), v.reperes(), false,
+        Projet p = new Projet(v.photos(), v.type(), v.points(), v.ecartes(), v.exclues(), v.positions(), v.masques(), v.objectifs(), v.cadrage(), v.reperes(), false,
                 ProjectionSortie.PLANE, v.projectionSphere(), Map.of(), v.tons(), false, v.enregistrement(), null);
         p.ecrire(racine.resolve("plan.pano"));
         message = a.traiter(racine.resolve("plan.pano"), Enregistrement.Format.PNG, false, MUET);
         assertTrue(message.contains("Plane") && Files.exists(racine.resolve("plan.jpg")), message);
+
+        // Une photo écartée ne sert pas, et ce qui la concerne est ignoré.
+        Path ailleurs = racine.resolve("ailleurs.png");
+        images.enregistrer(PanoramaStitcherTest.scene(7), ailleurs);
+        List<Photo> trois = new ArrayList<>(photos);
+        trois.addAll(images.importer(ailleurs));
+        String id = trois.getLast().id(), a0 = trois.getFirst().id();
+        Projet sans = new Projet(Projet.vierge(trois, v.enregistrement()).photos(), v.type(), List.of(new PointControle(a0, 0, 0, id, 0, 0)),
+                List.of(new PointControle(id, 0, 0, a0, 0, 0)), java.util.Set.of(id), Map.of(id, new Position(0, 0, 0)), v.masques(), v.objectifs(),
+                v.cadrage(), v.reperes(), false, v.projectionPanorama(), v.projectionSphere(), Map.of(), v.tons(), true, v.enregistrement(), null);
+        Assemblage.Apercu apercu = a.calculer(new Assemblage.Demande(sans, trois, false), MUET);
+        assertEquals(java.util.Set.of(0, 1), java.util.Set.copyOf(apercu.utilisees()));
 
         Files.delete(dossier.resolve("b.png"));
         assertTrue(assertThrows(StitchException.class, () -> a.traiter(racine.resolve("plan.pano"), Enregistrement.Format.PNG, false, MUET))

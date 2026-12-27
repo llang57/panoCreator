@@ -74,6 +74,28 @@ class AlignementSpherique {
             this.paires = paires;
             this.repetitions = repetitions;
         }
+
+        /** Les mêmes ressemblances, sans celles que l'utilisateur a supprimées. */
+        Detection sans(List<Manuel> ecartes) {
+            if (ecartes.isEmpty()) return this;
+            Map<List<Integer>, List<double[]>> parPaire = new HashMap<>();
+            for (Manuel m : ecartes) {
+                double[] c = m.couple;
+                parPaire.computeIfAbsent(List.of(m.i, m.j), k -> new ArrayList<>()).add(c);
+                parPaire.computeIfAbsent(List.of(m.j, m.i), k -> new ArrayList<>()).add(new double[]{c[2], c[3], c[0], c[1]});
+            }
+            return new Detection(groupes, gabarits, filtrer(paires, parPaire), filtrer(repetitions, parPaire));
+        }
+
+        private static List<Paire> filtrer(List<Paire> paires, Map<List<Integer>, List<double[]>> ecartes) {
+            return paires.stream().map(p -> {
+                List<double[]> e = ecartes.get(List.of(p.i, p.j));
+                return e == null ? p : new Paire(p.i, p.j, Arrays.stream(p.couples).filter(c -> e.stream().noneMatch(x -> {
+                    for (int k = 0; k < 4; k++) if (Math.abs(x[k] - c[k]) >= PointControle.TOLERANCE) return false;
+                    return true;
+                })).toArray(double[][]::new));
+            }).filter(p -> p.couples.length >= COUPLES_MIN).sorted(PLUS_SURES).toList();
+        }
     }
 
     /** Déplacement médian, sur la photo, en dessous duquel deux photos montrent la même vue. */
@@ -98,6 +120,9 @@ class AlignementSpherique {
     /** Points communs à deux photos : lignes {u1, v1, u2, v2}. */
     private record Paire(int i, int j, double[][] couples) {
     }
+
+    private static final Comparator<Paire> PLUS_SURES = Comparator.comparingInt((Paire p) -> -p.couples.length)
+            .thenComparingInt(Paire::i).thenComparingInt(Paire::j);             // résultat reproductible
 
     /** Paire validée ; {@code relative} amène le repère de j dans celui de i. */
     private record Lien(int i, int j, double[][] couples, double[] relative) {
@@ -204,8 +229,7 @@ class AlignementSpherique {
                     if (!secondaires.contains(i) && !secondaires.contains(j)) combinaisons.add(new int[]{i, j});
             List<Paire> paires = comparer(combinaisons, points, descripteurs, suivi);
             paires.removeIf(p -> p.couples.length < COUPLES_MIN);
-            paires.sort(Comparator.comparingInt((Paire p) -> -p.couples.length)
-                    .thenComparingInt(Paire::i).thenComparingInt(Paire::j));   // résultat reproductible
+            paires.sort(PLUS_SURES);
             return new Detection(groupes, gabarits, paires, repetitions);
         }
     }

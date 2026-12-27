@@ -50,7 +50,9 @@ class SphereStitcher {
     private record Memoire(List<Mat> photos, AlignementSpherique.Detection detection) {
     }
 
-    private Memoire memoire;        // évite de tout recomparer après l'ajout d'un point manuel
+    private static final int MEMOIRES = 3;
+    /** Évite de tout recomparer après l'ajout d'un point, ou quand on écarte une photo puis la remet. La dernière en tête. */
+    private final List<Memoire> memoires = new ArrayList<>();
     private final RenduSpherique rendu = new RenduSpherique();
 
     /** Toutes les photos sont supposées prises avec le même objectif. */
@@ -65,14 +67,17 @@ class SphereStitcher {
     Calage caler(List<Mat> reduites, int[] groupes, List<AlignementSpherique.Manuel> manuels,
                  Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        return caler(reduites, groupes, List.of(), manuels, positions, carteGraphique, suivi);
+        return caler(reduites, groupes, List.of(), manuels, List.of(), positions, carteGraphique, suivi);
     }
 
-    /** @param indices objectif présumé de chaque groupe ; liste vide si on ne sait rien */
+    /**
+     * @param indices objectif présumé de chaque groupe ; liste vide si on ne sait rien
+     * @param ecartes points trouvés par le programme, à ne pas utiliser
+     */
     Calage caler(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
-                 Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
+                 List<AlignementSpherique.Manuel> ecartes, Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        var alignement = aligner(reduites, groupes, indices, manuels, carteGraphique, suivi);
+        var alignement = aligner(reduites, groupes, indices, manuels, ecartes, carteGraphique, suivi);
         double[][] rotations = alignement.rotations();
         positions.forEach((i, position) -> {
             if (rotations[i] == null) rotations[i] = position.rotation();
@@ -80,16 +85,24 @@ class SphereStitcher {
         return completer(reduites, alignement, suivi);
     }
 
-    /** Première partie du calage : orientation des photos et objectif. */
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices,
-                                         List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi)
+                                         List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi) throws StitchException {
+        return aligner(reduites, groupes, indices, manuels, List.of(), carteGraphique, suivi);
+    }
+
+    /** Première partie du calage : orientation des photos et objectif. */
+    AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
+                                         List<AlignementSpherique.Manuel> ecartes, boolean carteGraphique, Suivi suivi)
             throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
             throw new StitchException("Trop de photos : " + RenduSpherique.PHOTOS_MAX + " au maximum.");
         var aligneur = new AlignementSpherique(carteGraphique);
-        if (memoire == null || !memoire.photos.equals(reduites))
-            memoire = new Memoire(List.copyOf(reduites), aligneur.detecter(reduites, groupes, suivi));
-        return aligneur.aligner(memoire.detection, indices, manuels, suivi);
+        Memoire memoire = memoires.stream().filter(m -> m.photos.equals(reduites)).findFirst().orElse(null);
+        if (memoire == null) memoire = new Memoire(List.copyOf(reduites), aligneur.detecter(reduites, groupes, suivi));
+        memoires.remove(memoire);
+        memoires.addFirst(memoire);
+        if (memoires.size() > MEMOIRES) memoires.removeLast();
+        return aligneur.aligner(memoire.detection.sans(ecartes), indices, manuels, suivi);
     }
 
     /**

@@ -283,6 +283,29 @@ class SphereStitcherTest {
         for (double e : resultat.ecarts()) assertTrue(e < AlignementSpherique.ERREUR_SUSPECTE, "écart " + e);
     }
 
+    /** Les points supprimés ne reviennent pas, et ceux qui restent suffisent au même calage. */
+    @Test
+    void seCaleSansLesPointsSupprimes() throws Exception {
+        photographier(CLASSIQUE);
+        SphereStitcher assembleur = new SphereStitcher();
+        var avant = assembleur.caler(photos, false, MUET).alignement();
+        double seuil = avant.communs().stream().mapToDouble(AlignementSpherique.Commun::ecart).sorted().skip(avant.communs().size() * 9L / 10).findFirst().orElseThrow();
+        // Désignés dans l'autre sens et un peu décalés, comme après la relecture d'un projet sur un autre système.
+        List<AlignementSpherique.Manuel> ecartes = avant.communs().stream().filter(c -> c.ecart() >= seuil).map(c -> new AlignementSpherique.Manuel(
+                c.j(), c.i(), new double[]{c.couple()[2] + 1e-4, c.couple()[3], c.couple()[0], c.couple()[1] - 1e-4})).toList();
+        var apres = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), ecartes, Map.of(), false, MUET).alignement();
+        assertEquals(photos.size(), apres.utilisees().size());
+        assertTrue(apres.communs().size() < avant.communs().size() && apres.communs().size() > avant.communs().size() / 2);
+        for (var c : apres.communs())
+            assertTrue(ecartes.stream().noneMatch(e -> e.i() == c.j() && e.j() == c.i() && Math.abs(e.couple()[0] - c.couple()[2]) < 2e-4
+                    && Math.abs(e.couple()[1] - c.couple()[3]) < 2e-4 && Math.abs(e.couple()[2] - c.couple()[0]) < 2e-4), "un point supprimé est revenu");
+        double[] repere = Rotation.produit(orientations.getFirst(), Rotation.transposee(apres.rotations()[0]));
+        for (int i = 0; i < photos.size(); i++) {
+            double[] trouvee = Rotation.produit(repere, apres.rotations()[i]);
+            for (int k = 0; k < 9; k++) assertEquals(orientations.get(i)[k], trouvee[k], 0.012);
+        }
+    }
+
     @Test
     void placeUnePhotoUnieParSonOrientation() throws Exception {
         photographier(CLASSIQUE);

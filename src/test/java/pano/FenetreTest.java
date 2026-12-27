@@ -322,18 +322,94 @@ class FenetreTest {
             surFenetre(() -> {
                 List<FenetrePoints.Automatique> tous = java.util.stream.IntStream.range(0, 900).mapToObj(i -> {
                     double[] p = i < 800 ? new double[]{0.001 * (i % 20), 0.001 * (i / 20)} : new double[]{(i - 800) / 100.0, 0.4};
-                    return new FenetrePoints.Automatique(p, p, 0);
+                    return new FenetrePoints.Automatique(new PointControle("a", p[0], p[1], "b", p[0], p[1]), 0);
                 }).toList();
                 var montres = FenetrePoints.repartir(tous, 20);
                 assertEquals(20, new java.util.HashSet<>(montres).size());
-                assertTrue(montres.stream().filter(p -> p.a()[1] == 0.4).count() >= 15);
+                assertTrue(montres.stream().filter(p -> p.point().va() == 0.4).count() >= 15);
                 assertEquals(3, FenetrePoints.repartir(tous.subList(0, 3), 20).size());
                 return null;
             });
 
+            // « Supprimer les mauvais » ne détache pas deux photos qui n'auraient plus assez de points.
+            surFenetre(() -> {
+                Photo photo = controleur.photos().getFirst();
+                List<FenetrePoints.Ligne> lignes = new java.util.ArrayList<>();
+                for (int i = 0; i < 60; i++) {
+                    PointControle p = new PointControle("a", i / 100.0, 0, i < 30 ? "b" : "c", 0, 0);
+                    lignes.add(new FenetrePoints.Ligne(p, 0, photo, photo, i % 30 < (i < 30 ? 5 : 25) ? 0.004 : 0.0001, 1));
+                }
+                lignes.add(new FenetrePoints.Ligne(new PointControle("a", 0, 0, "c", 0, 0), 1, photo, photo, 0.02, 1));
+                lignes.add(new FenetrePoints.Ligne(new PointControle("a", 0, 0, "c", 0, 0), 2, photo, photo, 0.002, 1));
+                lignes.add(new FenetrePoints.Ligne(new PointControle("a", 0, 0, "c", 0, 0), 3, photo, photo, Double.NaN, 1));
+                var mauvais = FenetrePoints.mauvais(lignes);
+                assertEquals(6, mauvais.size());
+                assertEquals(1, mauvais.stream().filter(FenetrePoints.Ligne::manuel).count());
+                return null;
+            });
+
+            // Liste des points : triée du pire au meilleur, et un point supprimé ne revient pas.
+            surFenetre(() -> {
+                vue.points.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled() && !controleur.fenetrePoints.table.getItems().isEmpty(), vue);
+            List<FenetrePoints.Ligne> retirees = surFenetre(() -> {
+                FenetrePoints f = controleur.fenetrePoints;
+                var lignes = f.table.getItems();
+                assertTrue(lignes.size() > 20);
+                for (int i = 1; i < lignes.size(); i++) assertTrue(lignes.get(i - 1).ecart() >= lignes.get(i).ecart());
+                assertTrue(f.retablir.isDisabled());
+                f.table.getSelectionModel().selectRange(0, 5);
+                List<FenetrePoints.Ligne> lot5 = List.copyOf(f.table.getSelectionModel().getSelectedItems());
+                assertEquals(5, lot5.size());
+                int avantRetrait = lignes.size();
+                f.supprimer.fire();
+                assertEquals(avantRetrait - 5, f.table.getItems().size());
+                assertTrue(f.supprimer.isDisabled());
+                f.appliquer.fire();
+                return lot5;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                FenetrePoints f = controleur.fenetrePoints;
+                assertTrue(f.table.getItems().size() > 15);
+                for (var l : retirees) assertTrue(f.table.getItems().stream().noneMatch(x -> x.point().memeDetail(l.point())));
+                f.etendue.setValue(FenetrePoints.Etendue.TOUTES);
+                f.table.getSelectionModel().select(3);
+                assertEquals(1, f.table.getSelectionModel().getSelectedItems().size(), "montrer un point ne change pas la sélection");
+                assertFalse(f.retablir.isDisabled());
+                f.hide();
+                vue.annuler.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertTrue(retirees.stream().allMatch(l -> controleur.fenetrePoints.table.getItems().stream().anyMatch(x -> x.point().memeDetail(l.point()))),
+                        "annuler rend les points");
+                return null;
+            });
+
+            // Photo écartée : plus assez de photos, puis elle revient d'une annulation.
+            surFenetre(() -> {
+                vue.applyCss();                         // la fenêtre n'est pas montrée : ses vignettes ne sont pas encore construites
+                vue.layout();
+                var case1 = (javafx.scene.control.CheckBox) vue.lookup(".utilisee");
+                assertTrue(case1.isSelected());
+                case1.fire();
+                assertTrue(vue.enregistrer.isDisabled());
+                assertTrue(vue.statut.getText().contains("cochées"), vue.statut.getText());
+                vue.annuler.fire();
+                vue.applyCss();
+                vue.layout();
+                assertTrue(((javafx.scene.control.CheckBox) vue.lookup(".utilisee")).isSelected());
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(11, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(12, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {

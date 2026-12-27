@@ -64,6 +64,11 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - `Historique` : une étape est un `Projet` immuable et ses photos. Les étapes sont notées par `actualiserBoutons`, si
   le projet a changé : un choix absent de `Projet` ne s'annule pas.
 - `PageWeb` : un seul fichier, sans aucune adresse extérieure.
+- `Demande` retire les photos écartées (`Projet.exclues`) et ce qui les concerne : dans `Assemblage`, passer par ses méthodes
+  `points`, `ecartes` et `positions`, jamais par celles du projet, et numéroter les photos d'après `Demande.photos`.
+- Points supprimés (`Projet.ecartes`) : reconnus à une petite tolérance près (`PointControle.memeDetail`), car la carte graphique ou
+  un autre système les décalent un peu. Retirés avant le calage par `Detection.sans`.
+- `Assemblage.Face` : suffixes et sens des faces de cube communs à editeurPanovisu et aux logiciels de visite ; ne pas les changer.
 - `Projet` : tout nouveau choix de l'utilisateur doit y être ajouté (`MainController.projet` et `reprendre`). Augmenter
   `VERSION` si un ancien programme lirait mal le fichier ; une clé nouvelle doit rester facultative à la lecture.
 

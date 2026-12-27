@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,6 +22,7 @@ class ProjetTest {
                 new Projet.Reference(b, Photo.Partie.GAUCHE), new Projet.Reference(b, Photo.Partie.DROITE));
         String un = photos.get(0).id(), deux = photos.get(1).id(), trois = photos.get(2).id();
         return new Projet(photos, MainView.Type.SPHERE, List.of(new PointControle(un, 0.1, -0.2, trois, 1 / 3.0, 0.4)),
+                List.of(new PointControle(un, 0.2, 0.1, deux, -0.3, 0), new PointControle(deux, 0, 0, trois, 0.25, 0)), Set.of(trois),
                 Map.of(deux, new Position(12, -90, 3.5)),
                 Map.of(trois, Masque.vierge(300, 200).peindre(100, 100, 400, 300, 40, Masque.EFFACER).peindre(500, 100, 600, 100, 10, Masque.GARDER)),
                 Map.of("clé | \"bizarre\"", new IndiceObjectif(null, 0.8, true), "z", IndiceObjectif.choisi(Objectif.Type.EQUISOLIDE, 15)),
@@ -41,6 +43,8 @@ class ProjetTest {
         assertEquals(p.photos(), lu.photos());
         assertEquals(p.type(), lu.type());
         assertEquals(p.points(), lu.points());
+        assertEquals(p.ecartes(), lu.ecartes());
+        assertEquals(p.exclues(), lu.exclues());
         assertEquals(p.positions(), lu.positions());
         assertEquals(p.objectifs(), lu.objectifs());
         assertEquals(p.reglages(), lu.reglages());

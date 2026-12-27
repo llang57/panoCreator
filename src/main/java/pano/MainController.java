@@ -57,6 +57,8 @@ class MainController {
     private Apercu apercu;                                // celui qui est affiché
     private Sphere sphere;                                // le sien, null si le Stitcher l'a fait
     private final List<PointControle> points = new ArrayList<>();
+    private final List<PointControle> pointsEcartes = new ArrayList<>();     // trouvés par le programme, supprimés par l'utilisateur
+    private final Set<String> exclues = new HashSet<>();                     // photos gardées dans la liste mais pas utilisées
     private final Map<String, Position> positions = new HashMap<>();
     private Cadrage cadrage = Cadrage.NEUTRE;
     private double[] cadreApercu;
@@ -71,7 +73,7 @@ class MainController {
     FenetreEnregistrement fenetreEnregistrement;
     private Map<String, double[]> reperes = Map.of();     // photos du dernier calage, pour garder l'orientation au suivant
     private boolean orientable;                           // panorama simple confié au moteur sphérique, seul orientable
-    private FenetrePoints fenetrePoints;
+    FenetrePoints fenetrePoints;
     private final Map<String, Masque> masques = new HashMap<>();
     FenetreMasques fenetreMasques;
     private Retouche retouche;                            // du sol ; null si on n'y a pas touché
@@ -120,6 +122,7 @@ class MainController {
         vue.recadrer.setOnAction(e -> actualiserApercu());
         vue.enregistrer.setOnAction(e -> preparerEnregistrement());
         vue.publier.setOnAction(e -> publier());
+        vue.cube.setOnAction(e -> exporterCube());
         vue.lots.setOnAction(e -> ouvrirLots());
         vue.extraireSol.setOnAction(e -> extraireSol());
         vue.remettreSol.setOnAction(e -> remettreSol());
@@ -309,17 +312,38 @@ class MainController {
         avertissementImport = refusees.isEmpty() ? ""
                 : " Fichiers ignorés (format non pris en charge ou illisible) : " + String.join(", ", refusees) + ".";
         Set<String> presentes = photos.stream().map(Photo::id).collect(Collectors.toSet());
-        points.removeIf(p -> !presentes.contains(p.photoA()) || !presentes.contains(p.photoB()));
+        for (List<PointControle> liste : List.of(points, pointsEcartes))
+            liste.removeIf(p -> !presentes.contains(p.photoA()) || !presentes.contains(p.photoB()));
+        exclues.retainAll(presentes);
         positions.keySet().retainAll(presentes);
         masques.keySet().retainAll(presentes);
-        if (fenetrePoints != null && photos.size() < 2) fenetrePoints.close();
-        if (fenetreMasques != null && photos.size() < 2) fenetreMasques.close();
-        else if (fenetreMasques != null) fenetreMasques.actualiser(photos);
-        vue.afficherPhotos(photos, photo -> {
+        vue.afficherPhotos(photos, exclues, photo -> {
             photos.remove(photo);
             photosModifiees();
+        }, (photo, oui) -> {
+            if (oui) exclues.remove(photo.id());
+            else exclues.add(photo.id());
+            actualiserFenetres();
+            actualiserApercu();
         });
+        actualiserFenetres();
         actualiserApercu();
+    }
+
+    List<Photo> photos() {
+        return photos;
+    }
+
+    /** Photos qui servent au panorama. */
+    private List<Photo> utiles() {
+        return photos.stream().filter(p -> !exclues.contains(p.id())).toList();
+    }
+
+    private void actualiserFenetres() {
+        List<Photo> utiles = utiles();
+        if (fenetrePoints != null && utiles.size() < 2) fenetrePoints.close();
+        if (fenetreMasques != null && utiles.size() < 2) fenetreMasques.close();
+        else if (fenetreMasques != null) fenetreMasques.actualiser(utiles);
     }
 
     // ---- Projet ----
@@ -327,6 +351,8 @@ class MainController {
     private void repartirDeZero() {
         photos.clear();
         points.clear();
+        pointsEcartes.clear();
+        exclues.clear();
         positions.clear();
         masques.clear();
         reperes = Map.of();
@@ -355,7 +381,7 @@ class MainController {
         objectifs.keySet().retainAll(optiques);
         boolean memeImage = vue.apercu.getImage() != null && vue.apercu.getImage() == imageDecoupee;
         return new Projet(photos.stream().map(p -> new Projet.Reference(p.fichier(), p.partie())).toList(), vue.type.getValue(),
-                List.copyOf(points), Map.copyOf(positions), Map.copyOf(masques), objectifs, cadrage, reperes, orientable,
+                List.copyOf(points), List.copyOf(pointsEcartes), Set.copyOf(exclues), Map.copyOf(positions), Map.copyOf(masques), objectifs, cadrage, reperes, orientable,
                 projectionPanorama, projectionSphere, Map.copyOf(reglages), vue.tons(), vue.recadrer.isSelected(),
                 memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche);
     }
@@ -364,7 +390,7 @@ class MainController {
     boolean travailNonEnregistre() {
         if (photos.isEmpty()) return false;
         if (projetEnregistre == null)
-            return !points.isEmpty() || !positions.isEmpty() || !masques.isEmpty() || cadrage != Cadrage.NEUTRE
+            return !points.isEmpty() || !pointsEcartes.isEmpty() || !exclues.isEmpty() || !positions.isEmpty() || !masques.isEmpty() || cadrage != Cadrage.NEUTRE
                     || retouche != null && retouche.posee();
         return orientations != orientationsEnregistrees || !projet().empreinte().equals(projetEnregistre);
     }
@@ -496,6 +522,8 @@ class MainController {
     private void remettre(Projet p, List<Photo> lues) {
         photos.clear();
         points.clear();
+        pointsEcartes.clear();
+        exclues.clear();
         positions.clear();
         masques.clear();
         reglages.clear();
@@ -512,6 +540,8 @@ class MainController {
         retouche = p.retouche() != null || retouche == null ? p.retouche() : retouche.sansImage();
         photos.addAll(lues);
         points.addAll(p.points());
+        pointsEcartes.addAll(p.ecartes());
+        exclues.addAll(p.exclues());
         positions.putAll(p.positions());
         masques.putAll(p.masques());
         for (Photo photo : lues) objectifsChoisis.remove(photo.optique());
@@ -561,7 +591,7 @@ class MainController {
         proposerProjections();
         if (fenetreMasques != null) {
             fenetreMasques.oublierTraits();
-            if (photos.size() >= 2) fenetreMasques.actualiser(photos);
+            if (utiles().size() >= 2) fenetreMasques.actualiser(utiles());
         }
         if (sansRecaler) reglagesModifies();
         else photosModifiees();
@@ -576,18 +606,17 @@ class MainController {
         vue.apercu.montrer(null, null);
         actualiserBoutons();
 
-        if (photos.size() < 2) {
+        if (utiles().size() < 2) {
             detacherProgression();
             vue.melangeur.setVisible(false);
             vue.orientation.setVisible(false);
-            vue.afficherStatut((photos.isEmpty()
+            vue.afficherStatut((photos.size() >= 2 ? "Gardez au moins deux photos cochées." : photos.isEmpty()
                     ? "Ajoutez au moins deux photos qui se chevauchent."
                     : "Ajoutez encore au moins une photo.") + avertissementImport, !avertissementImport.isEmpty());
             return;
         }
 
         vue.orientation.setVisible(true);
-        List<Photo> selection = List.copyOf(photos);
         MainView.Type type = vue.type.getValue();
         if (type != MainView.Type.AUTO) vue.enSphere.set(type == MainView.Type.SPHERE);
         Assemblage.Demande demande = demande();
@@ -609,7 +638,7 @@ class MainController {
                 vue.centrer.setSelected(false);
                 vue.tourner.setSelected(false);
             }
-            afficher(selection, tache.getValue());
+            afficher(demande.photos(), tache.getValue());
         });
         tache.setOnFailed(e -> {
             actualiserPoints(Set.of());
@@ -642,7 +671,7 @@ class MainController {
                 : enSphere ? "Photo sphérique 360° reconnue. " : "Panorama simple reconnu. ";
         String message = reconnu + apercu.message() + (ecartees.isEmpty() ? ""
                 : " Photos non raccordées, absentes du panorama : " + ecartees + "."
-                + (enSphere ? " Utilisez « Points de contrôle… », dans le menu Options, pour les placer." : ""));
+                + " Utilisez « Points de contrôle… », dans le menu Options, pour les placer.");
         vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
         actualiserBoutons();
         if (!reglageAJour()) attenteReglages.playFromStart();      // réglage modifié pendant le calcul
@@ -818,7 +847,7 @@ class MainController {
                 if (sphere == null) rendreOrientable();
                 else reglagesModifies();
             });
-        fenetreMasques.actualiser(photos);
+        fenetreMasques.actualiser(utiles());
         fenetreMasques.show();
         fenetreMasques.toFront();
     }
@@ -827,33 +856,38 @@ class MainController {
 
     private void ouvrirPoints() {
         if (fenetrePoints == null)
-            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, liaison, () -> cadrage.rotation(), () -> {
+            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, pointsEcartes, positions, liaison, () -> cadrage.rotation(), () -> {
                 fenetrePoints.afficherMessage("Calcul en cours…", false);
                 fenetrePoints.appliquer.setDisable(true);
                 actualiserApercu();
             });
         Set<String> placees = sphere == null ? Set.of() : sphere.calage().utilisees().stream()
                 .map(i -> sphere.photos().get(i).id()).collect(Collectors.toSet());
-        fenetrePoints.actualiser(photos, placees, ecarts());
+        fenetrePoints.actualiser(utiles(), placees, ecarts(), photo360());
         fenetrePoints.show();
         fenetrePoints.toFront();
+        if (sphere == null && vue.apercu.getImage() != null) {      // le Stitcher d'OpenCV ne dit rien de ses points
+            fenetrePoints.afficherMessage("Recherche des points en cours…", false);
+            rendreOrientable();
+        }
     }
 
     private void actualiserPoints(Set<String> placees) {
-        if (fenetrePoints == null || photos.size() < 2) return;
+        List<Photo> utiles = utiles();
+        if (fenetrePoints == null || utiles.size() < 2) return;
         fenetrePoints.appliquer.setDisable(false);
-        fenetrePoints.actualiser(photos, placees, ecarts());
-        List<String> restantes = photos.stream().filter(p -> !placees.contains(p.id()))
+        fenetrePoints.actualiser(utiles, placees, ecarts(), photo360());
+        List<String> restantes = utiles.stream().filter(p -> !placees.contains(p.id()))
                 .map(p -> p.nom()).toList();
-        fenetrePoints.afficherMessage(placees.isEmpty() ? "Le calcul a échoué : voir le message de la fenêtre principale."
+        fenetrePoints.afficherResultat(placees.isEmpty() ? "Le calcul a échoué : voir le message de la fenêtre principale."
                 : restantes.isEmpty() ? "Toutes les photos sont placées."
                 : "Encore " + restantes.size() + " à placer : " + String.join(", ", restantes) + ".", !restantes.isEmpty());
     }
 
     private final FenetrePoints.Liaison liaison = new FenetrePoints.Liaison() {
         @Override
-        public List<FenetrePoints.Automatique> points(String a, String b) {
-            return communs(a, b);
+        public List<FenetrePoints.Automatique> automatiques() {
+            return communs();
         }
 
         @Override
@@ -864,16 +898,16 @@ class MainController {
         }
     };
 
-    /** Points trouvés par le programme entre deux photos, dans le dernier calcul. */
-    private List<FenetrePoints.Automatique> communs(String a, String b) {
+    /** Points trouvés par le programme dans le dernier calcul, sauf ceux supprimés depuis. */
+    private List<FenetrePoints.Automatique> communs() {
         if (sphere == null) return List.of();
         List<String> ids = sphere.photos().stream().map(Photo::id).toList();
-        int i = ids.indexOf(a), j = ids.indexOf(b);
-        return sphere.base().alignement().communs().stream()
-                .filter(c -> c.i() == i && c.j() == j || c.i() == j && c.j() == i).map(c -> {
-                    double[] p = {c.couple()[0], c.couple()[1]}, q = {c.couple()[2], c.couple()[3]};
-                    return c.i() == i ? new FenetrePoints.Automatique(p, q, c.ecart()) : new FenetrePoints.Automatique(q, p, c.ecart());
-                }).toList();
+        Map<Set<String>, List<PointControle>> ecartes = pointsEcartes.stream()
+                .collect(Collectors.groupingBy(p -> Set.of(p.photoA(), p.photoB())));
+        return sphere.base().alignement().communs().stream().map(c -> new FenetrePoints.Automatique(new PointControle(
+                        ids.get(c.i()), c.couple()[0], c.couple()[1], ids.get(c.j()), c.couple()[2], c.couple()[3]), c.ecart()))
+                .filter(p -> ecartes.getOrDefault(Set.of(p.point().photoA(), p.point().photoB()), List.of()).stream()
+                        .noneMatch(p.point()::memeDetail)).toList();
     }
 
     /** Écart de chaque point manuel d'après le dernier calcul. */
@@ -946,7 +980,7 @@ class MainController {
         Enregistrement d = dernierChoix;
         if (image != imageDecoupee)                          // les anciennes limites couperaient une autre image au hasard
             d = d.avec(Enregistrement.Limites.ENTIERES);
-        boolean fine = sphere != null && photos.stream().anyMatch(Photo::fine);
+        boolean fine = sphere != null && utiles().stream().anyMatch(Photo::fine);
         fenetreEnregistrement = new FenetreEnregistrement(vue.getScene().getWindow(), image, taillePleine, fine,
                 photo360() && sphere.projection().directe(), d, choix -> {
             dernierChoix = choix;
@@ -1043,6 +1077,33 @@ class MainController {
         Assemblage.Demande demande = demande();
         Apercu affiche = apercu;
         ecrire(suivi -> assemblage.publier(affiche, demande, page, suivi));
+    }
+
+    // ---- Faces de cube ----
+
+    private void exporterCube() {
+        FileChooser dialogue = new FileChooser();
+        dialogue.setTitle("Nom commun aux six faces");
+        dialogue.setInitialDirectory(dossierInitial());
+        dialogue.setInitialFileName((nomProjet.get().isEmpty() ? "cube" : nomProjet.get()) + ".jpg");
+        for (Enregistrement.Format f : Enregistrement.Format.values())
+            dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(f.nom, f.extensions.stream().map(x -> "*." + x).toList()));
+        File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
+        if (fichier != null) exporterCube(avecExtension(fichier.toPath(), Enregistrement.Format.values()[
+                Math.max(0, dialogue.getExtensionFilters().indexOf(dialogue.getSelectedExtensionFilter()))]));
+    }
+
+    void exporterCube(Path nom) {
+        for (Assemblage.Face f : Assemblage.Face.values())            // Windows n'a rien pu demander : ces noms ne sont pas celui saisi
+            if (Files.exists(f.fichier(nom))) {
+                vue.afficherStatut("Le fichier " + f.fichier(nom).getFileName() + " existe déjà : choisissez un autre nom.", true);
+                return;
+            }
+        Sphere calee = sphere;
+        boolean carte = vue.carteGraphique.isSelected();
+        Enregistrement d = dernierChoix, choix = new Enregistrement(Enregistrement.Format.de(nom), d.qualite(), d.compression(), true,
+                Enregistrement.Taille.REELLE, 0, Enregistrement.Limites.ENTIERES);
+        ecrire(suivi -> assemblage.exporterCube(calee, carte, choix, nom, suivi));
     }
 
     // ---- Retouche du sol ----
@@ -1192,9 +1253,9 @@ class MainController {
         vue.enregistrerProjetSous.setDisable(vue.enregistrerProjet.isDisable());
         vue.reglageProjection.setDisable(exportEnCours || vue.apercu.getImage() == null);
         vue.projection.setDisable(exportEnCours || vue.apercu.getImage() == null);
-        vue.points.setDisable(exportEnCours || photos.size() < 2);
+        vue.points.setDisable(exportEnCours || utiles().size() < 2);
         if (fenetrePoints != null && exportEnCours) fenetrePoints.close();
-        vue.masques.setDisable(exportEnCours || photos.size() < 2);
+        vue.masques.setDisable(exportEnCours || utiles().size() < 2);
         if (fenetreMasques != null && exportEnCours) fenetreMasques.close();
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
         vue.objectifs.setDisable(exportEnCours || photos.stream().noneMatch(p -> p.partie() == Photo.Partie.ENTIERE));
@@ -1205,6 +1266,7 @@ class MainController {
                 || !reglageAJour());
         vue.voir.setDisable(vue.enregistrer.isDisable());
         vue.publier.setDisable(vue.enregistrer.isDisable());
+        vue.cube.setDisable(vue.enregistrer.isDisable() || !photo360());
         vue.extraireSol.setDisable(vue.enregistrer.isDisable() || !photo360());
         vue.remettreSol.setDisable(vue.enregistrer.isDisable() || !photo360());
         vue.retirerSol.setDisable(exportEnCours || !photo360() || retouche == null || !retouche.posee());

@@ -31,3 +31,9 @@
 .outil-vert:selected { -fx-base: #15803d; -fx-text-fill: white; }
 .vignette { -fx-font-size: 12px; -fx-padding: 4; }
 .vignette:selected { -fx-base: #1d4ed8; -fx-text-fill: white; }
+.utilisee { -fx-padding: 4; }
+.partage { -fx-background-color: transparent; -fx-padding: 0; }
+.table-cell.qualite-mauvaise { -fx-text-fill: #b42318; -fx-font-weight: bold; }
+.table-cell.qualite-moyenne { -fx-text-fill: #92400e; }
+.table-cell.qualite-bonne { -fx-text-fill: #15803d; }
+.table-view:focused .table-row-cell:selected .table-cell { -fx-text-fill: white; }

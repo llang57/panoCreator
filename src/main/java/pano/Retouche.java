@@ -28,7 +28,7 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
     private static final double BORD = 0.04;            // part du côté où la retouche se fond dans le panorama
     private static final int TRANCHE = 256;
     /** Appareil tourné vers le bas, l'avant du panorama en haut de l'image. */
-    private static final double[] VERS_LE_SOL = {1, 0, 0, 0, 0, 1, 0, -1, 0};
+    static final double[] VERS_LE_SOL = {1, 0, 0, 0, 0, 1, 0, -1, 0};
 
     /** Sol de l'image telle qu'elle est orientée. */
     static Retouche sous(Cadrage cadrage) {
@@ -64,9 +64,13 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
 
     /** Extrait le sol d'un rendu équirectangulaire orienté selon {@code cadrage}. */
     Mat extraire(RenduSpherique.Resultat rendu, Cadrage cadrage, int cote) {
-        double[] r = Rotation.produit(cadrage.rotation(), rotation);
-        int l0 = rendu.image().cols(), h0 = rendu.image().rows();
-        Mat sortie = new Mat(cote, cote, rendu.image().type());
+        return vue(rendu.image(), Rotation.produit(cadrage.rotation(), rotation), cote);
+    }
+
+    /** Vue carrée de 90° tirée d'une sphère équirectangulaire ; {@code r} mène de la vue à la sphère. */
+    static Mat vue(Mat sphere, double[] r, int cote) {
+        int l0 = sphere.cols(), h0 = sphere.rows();
+        Mat sortie = new Mat(cote, cote, sphere.type());
         for (int debut = 0; debut < cote; debut += TRANCHE) {
             int premiere = debut, lignes = Math.min(TRANCHE, cote - debut);
             try (PointerScope memoire = new PointerScope()) {
@@ -84,7 +88,7 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
                     bx.put(j * cote, vx);
                     by.put(j * cote, vy);
                 });
-                remap(rendu.image(), sortie.rowRange(new Range(debut, debut + lignes)), mx, my, INTER_CUBIC, BORDER_WRAP, Scalar.BLACK);
+                remap(sphere, sortie.rowRange(new Range(debut, debut + lignes)), mx, my, INTER_CUBIC, BORDER_WRAP, Scalar.BLACK);
             }
         }
         return sortie;

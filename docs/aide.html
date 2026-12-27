@@ -42,12 +42,14 @@
     <li><a href="#projection">Projection</a></li>
     <li><a href="#lumiere">Lumières difficiles</a></li>
     <li><a href="#points">Photos non raccordées</a></li>
+    <li><a href="#liste">Vérifier les points</a></li>
     <li><a href="#masques">Effacer un passant</a></li>
     <li><a href="#sol">Retoucher le sol</a></li>
     <li><a href="#projet">Reprendre plus tard</a></li>
     <li><a href="#enregistrer">Enregistrer</a></li>
     <li><a href="#visionneuse">Regarder un panorama</a></li>
     <li><a href="#web">Publier en page web</a></li>
+    <li><a href="#cube">Faces de cube</a></li>
     <li><a href="#lots">Plusieurs panoramas</a></li>
     <li><a href="#fichiers">Photos acceptées</a></li>
     <li><a href="#objectif">Objectif des photos</a></li>
@@ -68,6 +70,7 @@
 <img src="captures/panorama-simple.jpg" width="1650" height="1080" alt="La fenêtre de PanoCreator avec cinq photos et le panorama obtenu">
 <p>Pour examiner un détail de l'aperçu, tournez la molette de la souris au-dessus, ou utilisez les boutons <b class="bouton">−</b> et <b class="bouton">+</b>. Faites glisser l'image pour vous déplacer. <b class="bouton">Image entière</b> revient à la vue d'ensemble. Le zoom ne change pas l'image enregistrée, qui sera plus nette que l'aperçu.</p>
 <p>Si le programme se trompe de type d'image, choisissez vous-même <b class="bouton">Panorama simple</b> ou <b class="bouton">Photo sphérique 360°</b> en haut à droite, à la place de <b class="bouton">Automatique</b>.</p>
+<p>Pour voir le panorama sans une photo, décochez la case de sa vignette. Cochez-la de nouveau pour la reprendre : rien n'est perdu.</p>
 <p>Pour enlever une photo, cliquez sur la croix de sa vignette. Pour en ajouter, ou tout retirer avant de commencer un autre panorama, ouvrez le menu <b class="bouton">Fichier</b>. Vos photos d'origine ne sont jamais modifiées.</p>
 <p>Vous vous êtes trompé ? <b class="bouton">Annuler</b>, dans le menu <b class="bouton">Édition</b>, revient en arrière, et <b class="bouton">Rétablir</b> refait ce que vous venez d'annuler. Au clavier : Ctrl+Z et Ctrl+Y.</p>
 <p>Dans le menu <b class="bouton">Options</b>, <b class="bouton">Retirer les bords noirs</b> découpe l'image pour qu'elle soit bien rectangulaire. Décochez-la pour garder toute la surface photographiée.</p>
@@ -152,7 +155,7 @@
 
 <h2 id="points">Photos non raccordées</h2>
 <p>Un message vous prévient quand une photo n'a pas pu être placée. C'est fréquent avec un ciel, un plafond ou un mur uni.</p>
-<p>Pour une photo sphérique, vous pouvez la placer vous-même :</p>
+<p>Vous pouvez la raccorder vous-même :</p>
 <ol>
   <li>Dans le menu <b class="bouton">Options</b>, cliquez sur <b class="bouton">Points de contrôle…</b>.</li>
   <li>Choisissez à gauche la photo à placer, et à droite une photo voisine déjà placée.</li>
@@ -160,20 +163,34 @@
   <li>Recommencez avec trois ou quatre détails éloignés les uns des autres ; deux est le minimum.</li>
   <li>Cliquez sur <b class="bouton">Appliquer</b>.</li>
 </ol>
-<img src="captures/points-de-controle.jpg" width="1770" height="1230" alt="Un détail choisi à gauche et retrouvé à droite, agrandi par les deux loupes">
+<img src="captures/points-de-controle.jpg" width="1770" height="1290" alt="Un détail choisi à gauche et retrouvé à droite, agrandi par les deux loupes">
 <p>Pour une photo pas encore placée, vous devez cliquer des deux côtés pour le premier point. Le programme propose les suivants à partir de ceux que vous avez posés, et de mieux en mieux.</p>
-<p>La loupe suit la souris pour vous aider à viser. Décochez <b class="bouton">Loupe sous la souris</b> si elle vous gêne. La molette de la souris agrandit la photo, et vous la déplacez en la faisant glisser. Si un point est marqué « à vérifier », il est sans doute mal placé : supprimez-le et recommencez.</p>
+<p>La loupe suit la souris pour vous aider à viser. Décochez <b class="bouton">Loupe sous la souris</b> si elle vous gêne. La molette de la souris agrandit la photo, et vous la déplacez en la faisant glisser.</p>
 <h3>Les points de couleur</h3>
 <p>Ce sont les détails que le programme a reconnus tout seul sur les deux photos. Un même détail a la même couleur des deux côtés. Passez la souris sur un point pour repérer son jumeau et voir leur écart.</p>
 <p>Ajoutez de préférence vos propres points là où il n'y en a pas. S'il n'y en a aucun, le programme n'a rien trouvé de commun entre ces deux photos. Pour y voir plus clair, décochez <b class="bouton">Montrer les points trouvés par le programme</b>.</p>
 <h3>La photo ne montre aucun détail</h3>
-<p>Indiquez dans quelle direction elle a été prise, puis cliquez sur <b class="bouton">Placer la photo de gauche</b> et sur <b class="bouton">Appliquer</b>.</p>
+<p>Pour une photo sphérique seulement. Indiquez dans quelle direction elle a été prise, puis cliquez sur <b class="bouton">Placer la photo de gauche</b> et sur <b class="bouton">Appliquer</b>.</p>
 <ul>
   <li><b>Azimut</b> : 0 au centre du panorama, un nombre positif vers la droite, négatif vers la gauche.</li>
   <li><b>Élévation</b> : 0 à l'horizon, 90 vers le ciel, -90 vers le sol.</li>
   <li><b>Roulis</b> : inclinaison de l'appareil, 0 s'il était droit.</li>
 </ul>
 <p class="note">Pour retrouver vos points une autre fois, <a href="#projet">enregistrez le projet</a>.</p>
+
+<h2 id="liste">Vérifier les points</h2>
+<p>Un point relie le même détail sur deux photos. Un mauvais point peut décaler un raccord. En bas de la fenêtre <b class="bouton">Points de contrôle…</b>, un tableau montre tous les points et leur qualité.</p>
+<img src="captures/liste-points.jpg" width="1770" height="1290" alt="La liste des points, avec leur qualité et leur écart, triée du pire au meilleur">
+<ul>
+  <li>Choisissez <b class="bouton">Ces deux photos</b> ou <b class="bouton">Toutes les photos</b>.</li>
+  <li>Cliquez sur le titre d'une colonne pour trier. Au départ, les plus mauvais points sont en haut.</li>
+  <li>Cliquez sur une ligne : les deux loupes montrent le détail sur chaque photo. Si elles ne montrent pas la même chose, le point est faux.</li>
+</ul>
+<h3>Supprimer les mauvais points</h3>
+<p>Le plus rapide : cliquez sur <b class="bouton">Supprimer les mauvais</b>. Le programme les retire de la liste et refait le panorama. S'il en reste quelques-uns, vous pouvez recommencer une fois. Il garde les points indispensables pour que deux photos tiennent ensemble.</p>
+<p>Pour choisir vous-même, sélectionnez une ou plusieurs lignes avec la touche Ctrl ou Maj. Cliquez ensuite sur <b class="bouton">Supprimer la sélection</b>, puis sur <b class="bouton">Appliquer</b>.</p>
+<p>Vous regrettez ? Cliquez sur <b class="bouton">Rétablir les points supprimés</b>, puis sur <b class="bouton">Appliquer</b>.</p>
+<p class="note">Quelques points moyens ne gênent pas. S'il y a beaucoup de mauvais points partout, l'appareil s'est sans doute déplacé entre les photos : les supprimer n'y changera pas grand-chose.</p>
 
 <h2 id="masques">Effacer un passant</h2>
 <p>Quelqu'un est passé devant l'appareil, ou votre trépied se voit ? Peignez-le en rouge : le panorama montrera cet endroit d'après une autre photo.</p>
@@ -238,6 +255,16 @@
 <h2 id="web">Publier en page web</h2>
 <p>Dans le menu <b class="bouton">Fichier</b>, <b class="bouton">Publier en page web…</b> crée un fichier qui s'ouvre d'un double-clic dans un navigateur, même sans PanoCreator. On y regarde autour de soi avec la souris ou le doigt.</p>
 <p>L'image est à l'intérieur du fichier : c'est le seul à envoyer ou à placer sur votre site. Rien n'est mis en ligne sans vous.</p>
+
+<h2 id="cube">Faces de cube</h2>
+<p>Certains logiciels de visite virtuelle demandent une photo sphérique découpée en six images carrées, comme les faces d'un cube. Dans le menu <b class="bouton">Fichier</b>, cliquez sur <b class="bouton">Exporter en faces de cube…</b> et donnez un nom. Vous obtenez six fichiers, qui portent ce nom suivi de :</p>
+<table>
+  <tr><th>Fin du nom</th><th>Direction</th></tr>
+  <tr><td>_f et _b</td><td>devant et derrière</td></tr>
+  <tr><td>_r et _l</td><td>à droite et à gauche</td></tr>
+  <tr><td>_u et _d</td><td>en haut et en bas</td></tr>
+</table>
+<p>Si votre logiciel n'en parle pas, vous n'en avez pas besoin : enregistrez simplement la photo sphérique.</p>
 
 <h2 id="lots">Plusieurs panoramas à la fois</h2>
 <p>Rangez les photos de chaque panorama dans son propre dossier, puis laissez le programme travailler seul.</p>

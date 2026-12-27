@@ -14,10 +14,12 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
@@ -27,11 +29,14 @@ import java.util.zip.Inflater;
  * et tout ce que l'utilisateur a choisi. Le calage n'y est pas, il se recalcule.
  *
  * @param points    comme {@code positions} et {@code masques}, désigne les photos par {@link Photo#id}
+ * @param ecartes   points trouvés par le programme et supprimés par l'utilisateur
+ * @param exclues   photos présentes mais non utilisées
  * @param objectifs réponses de l'utilisateur, par {@link Photo#optique}
  * @param retouche  du sol, null s'il n'y en a pas ; {@link #lire} n'en charge pas l'image
  * @param reperes   orientation des photos au moment où {@code cadrage} a été choisi
  */
-record Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, Map<String, Position> positions,
+record Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
+              Set<String> exclues, Map<String, Position> positions,
               Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
               boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
               Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche) {
@@ -67,23 +72,23 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
 
     /** Vrai si les photos se raccordent de la même façon : le calage de l'un sert pour l'autre. */
     boolean memeCalage(Projet p) {
-        return photos.equals(p.photos) && type == p.type && points.equals(p.points) && positions.equals(p.positions)
+        return photos.equals(p.photos) && type == p.type && points.equals(p.points) && ecartes.equals(p.ecartes) && exclues.equals(p.exclues) && positions.equals(p.positions)
                 && objectifs.equals(p.objectifs) && orientable == p.orientable && recadrer == p.recadrer;
     }
 
     private Projet avecOrientable(boolean autre) {
-        return new Projet(photos, type, points, positions, masques, objectifs, cadrage, reperes, autre, projectionPanorama,
+        return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, autre, projectionPanorama,
                 projectionSphere, reglages, tons, recadrer, enregistrement, retouche);
     }
 
     Projet avec(Retouche autre) {
-        return new Projet(photos, type, points, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
+        return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
                 projectionSphere, reglages, tons, recadrer, enregistrement, autre);
     }
 
     /** Assemblage automatique, sans aucun choix de l'utilisateur. */
     static Projet vierge(List<Photo> photos, Enregistrement enregistrement) {
-        return new Projet(photos.stream().map(p -> new Reference(p.fichier(), p.partie())).toList(), MainView.Type.AUTO, List.of(), Map.of(),
+        return new Projet(photos.stream().map(p -> new Reference(p.fichier(), p.partie())).toList(), MainView.Type.AUTO, List.of(), List.of(), Set.of(), Map.of(),
                 Map.of(), Map.of(), Cadrage.NEUTRE, Map.of(), false, ProjectionSortie.SPHERIQUE, ProjectionSortie.EQUIRECTANGULAIRE,
                 Map.of(), Tons.NEUTRE, true, enregistrement, null);
     }
@@ -104,13 +109,11 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
             rangs.put(r.id(), i);
             situer(p, "photo." + i, r.fichier, dossier);
             p.setProperty("photo." + i + ".partie", r.partie.name());
+            if (exclues.contains(r.id())) p.setProperty("photo." + i + ".exclue", "true");
         }
         p.setProperty("type", type.name());
-        for (int i = 0; i < points.size(); i++) {
-            PointControle c = points.get(i);
-            if (rangs.containsKey(c.photoA()) && rangs.containsKey(c.photoB()))
-                p.setProperty("point." + i, rangs.get(c.photoA()) + " " + nombres(c.ua(), c.va()) + " " + rangs.get(c.photoB()) + " " + nombres(c.ub(), c.vb()));
-        }
+        ecrire(p, "point.", points, rangs);
+        ecrire(p, "ecarte.", ecartes, rangs);
         positions.forEach((id, v) -> {
             if (rangs.containsKey(id)) p.setProperty("position." + rangs.get(id), nombres(v.azimut(), v.elevation(), v.roulis()));
         });
@@ -152,6 +155,22 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         return p;
     }
 
+    private static void ecrire(Properties p, String cle, List<PointControle> points, Map<String, Integer> rangs) {
+        int numero = 0;
+        for (PointControle c : points)
+            if (rangs.containsKey(c.photoA()) && rangs.containsKey(c.photoB()))
+                p.setProperty(cle + numero++, rangs.get(c.photoA()) + " " + nombres(c.ua(), c.va()) + " " + rangs.get(c.photoB()) + " " + nombres(c.ub(), c.vb()));
+    }
+
+    private static List<PointControle> points(Properties p, String cle, List<Reference> photos) {
+        List<PointControle> points = new ArrayList<>();
+        for (int i = 0; p.containsKey(cle + i); i++) {
+            double[] v = nombres(p, cle + i, 6);
+            points.add(new PointControle(photos.get((int) v[0]).id(), v[1], v[2], photos.get((int) v[3]).id(), v[4], v[5]));
+        }
+        return points;
+    }
+
     private static void situer(Properties p, String cle, Path fichier, Path dossier) {
         Path absolu = fichier.toAbsolutePath().normalize();
         p.setProperty(cle + ".fichier", absolu.toString());
@@ -177,16 +196,14 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         for (int i = 0; p.containsKey("photo." + i + ".fichier"); i++)
             photos.add(new Reference(retrouver(p.getProperty("photo." + i + ".fichier"), p.getProperty("photo." + i + ".relatif"), dossier),
                     Photo.Partie.valueOf(texte(p, "photo." + i + ".partie"))));
-        List<PointControle> points = new ArrayList<>();
-        for (int i = 0; p.containsKey("point." + i); i++) {
-            double[] v = nombres(p, "point." + i, 6);
-            points.add(new PointControle(photos.get((int) v[0]).id(), v[1], v[2], photos.get((int) v[3]).id(), v[4], v[5]));
-        }
+        List<PointControle> points = points(p, "point.", photos), ecartes = points(p, "ecarte.", photos);
+        Set<String> exclues = new HashSet<>();
         Map<String, Position> positions = new HashMap<>();
         Map<String, Masque> masques = new HashMap<>();
         Map<String, double[]> reperes = new HashMap<>();
         for (int i = 0; i < photos.size(); i++) {
             String id = photos.get(i).id();
+            if (p.containsKey("photo." + i + ".exclue")) exclues.add(id);
             if (p.containsKey("position." + i)) {
                 double[] v = nombres(p, "position." + i, 3);
                 positions.put(id, new Position(v[0], v[1], v[2]));
@@ -213,7 +230,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
                 reglages.put(s, Math.clamp(nombres(p, "reglage." + s.name(), 1)[0], s.min, s.max));
         double[] t = nombres(p, "tons", 3), c = nombres(p, "enregistrement.limites", 4);
         if (c[0] < 0 || c[1] < 0 || c[2] > 1 || c[3] > 1 || c[0] >= c[2] || c[1] >= c[3]) throw new IllegalArgumentException("Limites");
-        return new Projet(photos, MainView.Type.valueOf(texte(p, "type")), points, positions, masques, objectifs, cadrage, reperes,
+        return new Projet(photos, MainView.Type.valueOf(texte(p, "type")), points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes,
                 vrai(p, "orientable"), projection(p, "projection.panorama", ProjectionSortie.POUR_PANORAMA),
                 projection(p, "projection.sphere", ProjectionSortie.POUR_SPHERE), reglages, new Tons(t[0], t[1], t[2]), vrai(p, "recadrer"),
                 new Enregistrement(Enregistrement.Format.valueOf(texte(p, "enregistrement.format")),
