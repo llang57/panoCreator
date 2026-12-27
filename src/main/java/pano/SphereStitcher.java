@@ -63,7 +63,14 @@ class SphereStitcher {
     Calage caler(List<Mat> reduites, int[] groupes, List<AlignementSpherique.Manuel> manuels,
                  Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        var alignement = aligner(reduites, groupes, manuels, carteGraphique, suivi);
+        return caler(reduites, groupes, List.of(), manuels, positions, carteGraphique, suivi);
+    }
+
+    /** @param indices objectif présumé de chaque groupe ; liste vide si on ne sait rien */
+    Calage caler(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
+                 Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
+            throws StitchException {
+        var alignement = aligner(reduites, groupes, indices, manuels, carteGraphique, suivi);
         double[][] rotations = alignement.rotations();
         positions.forEach((i, position) -> {
             if (rotations[i] == null) rotations[i] = position.rotation();
@@ -72,7 +79,7 @@ class SphereStitcher {
     }
 
     /** Première partie du calage : orientation des photos et objectif. */
-    AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes,
+    AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices,
                                          List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi)
             throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
@@ -80,7 +87,7 @@ class SphereStitcher {
         var aligneur = new AlignementSpherique(carteGraphique);
         if (memoire == null || !memoire.photos.equals(reduites))
             memoire = new Memoire(List.copyOf(reduites), aligneur.detecter(reduites, groupes, suivi));
-        return aligneur.aligner(memoire.detection, manuels, suivi);
+        return aligneur.aligner(memoire.detection, indices, manuels, suivi);
     }
 
     /**

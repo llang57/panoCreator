@@ -78,7 +78,8 @@ class ImageService {
     private Photo preparer(Path fichier, Photo.Partie partie, Mat image, int[] taille) {
         Mat reduite = reduire8(image, COTE_APERCU);
         try (Mat vignette = reduire(reduite, COTE_VIGNETTE)) {
-            return new Photo(fichier, partie, reglage(fichier), reduite, versImage(vignette),
+            return new Photo(fichier, partie, reglage(fichier),
+                    partie == Photo.Partie.ENTIERE ? indice(fichier, taille) : IndiceObjectif.INCONNU, reduite, versImage(vignette),
                     image.depth() != CV_8U, taille[0], taille[1]);
         }
     }
@@ -109,6 +110,14 @@ class ImageService {
             return texte.toString();
         } catch (ImageProcessingException | IOException | RuntimeException e) {
             return "";                        // sans métadonnées, seules les dimensions distinguent les optiques
+        }
+    }
+
+    private static IndiceObjectif indice(Path fichier, int[] taille) {
+        try {
+            return IndiceObjectif.lire(ImageMetadataReader.readMetadata(fichier.toFile()), taille[0], taille[1]);
+        } catch (ImageProcessingException | IOException | RuntimeException e) {
+            return IndiceObjectif.INCONNU;
         }
     }
 

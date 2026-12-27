@@ -79,6 +79,8 @@ class AlignementSpherique {
     private static final double SEUIL_LARGE = 0.006;   // distorsion encore inconnue
     private static final double SEUIL_FIN = 0.0025;
     private static final int COUPLES_MIN = 12;
+    /** Avantage donné à l'objectif annoncé par l'EXIF : départage les cas douteux sans masquer une erreur nette. */
+    private static final double BONUS_INDICE = 1.15;
 
     private final boolean carteGraphique;
 
@@ -110,13 +112,16 @@ class AlignementSpherique {
         return apparier(photos, groupes, gabarits, suivi);
     }
 
-    Resultat aligner(Detection detection, List<Manuel> manuels, Suivi suivi) throws StitchException {
+    /** @param connus objectif présumé de chaque groupe ; liste vide si on ne sait rien */
+    Resultat aligner(Detection detection, List<IndiceObjectif> connus, List<Manuel> manuels, Suivi suivi) throws StitchException {
         List<Paire> paires = detection.paires;
         int[] groupes = detection.groupes;
         if (paires.isEmpty()) throw sansChevauchement();
 
+        IndiceObjectif[] indices = IntStream.range(0, detection.gabarits.length)
+                .mapToObj(g -> g < connus.size() ? connus.get(g) : IndiceObjectif.INCONNU).toArray(IndiceObjectif[]::new);
         suivi.etape("Estimation de l'objectif…", 0.5);
-        Objectif[] objectifs = chercherObjectifs(paires, groupes, detection.gabarits);
+        Objectif[] objectifs = chercherObjectifs(paires, groupes, detection.gabarits, indices);
 
         suivi.etape("Placement des photos…", 0.6);
         List<Lien> liens = valider(paires, objectifs, groupes, SEUIL_LARGE);
@@ -273,7 +278,7 @@ class AlignementSpherique {
      * puis les autres de proche en proche. Sans recouvrement interne (caméra à deux objectifs),
      * tous les groupes sont supposés avoir la même optique, à un ajustement près.
      */
-    private static Objectif[] chercherObjectifs(List<Paire> paires, int[] groupes, Objectif[] gabarits) {
+    private static Objectif[] chercherObjectifs(List<Paire> paires, int[] groupes, Objectif[] gabarits, IndiceObjectif[] indices) {
         // Deux photos prises dans la même direction se superposent quel que soit l'objectif.
         List<Paire> parlantes = paires.stream().filter(p -> deplacement(p) > IMMOBILE).toList();
         if (!parlantes.isEmpty()) paires = parlantes;
@@ -281,19 +286,32 @@ class AlignementSpherique {
         List<Paire> retenues = paires;
         int premier = groupeSuivant(paires, groupes, trouves);
         if (premier < 0) {
-            Objectif commun = balayer(paires, groupes, gabarits, trouves, -1);
+            Objectif commun = balayer(paires, groupes, gabarits, indices, trouves, -1);
             for (int g = 0; g < trouves.length; g++) trouves[g] = gabarits[g].essayer(commun.type(), commun.focale());
-            return trouves;
+            if (!Arrays.stream(indices).allMatch(IndiceObjectif::focaleConnue)) return trouves;
+            // Une photo par objectif, mais toutes les focales sont connues : souvent mieux qu'une optique commune.
+            Objectif[] presumes = new Objectif[gabarits.length];
+            for (int g = 0; g < presumes.length; g++) presumes[g] = presumer(gabarits[g], indices[g]);
+            List<Paire> utiles = paires.subList(0, Math.min(40, paires.size()));
+            boolean impose = Arrays.stream(indices).anyMatch(IndiceObjectif::impose);
+            return impose || BONUS_INDICE * score(utiles, groupes, presumes) >= score(utiles, groupes, trouves) ? presumes : trouves;
         }
         for (int g = premier; g >= 0; g = groupeSuivant(paires, groupes, trouves)) {
             int groupe = g;
             List<Paire> utiles = retenues.stream().filter(p -> exploitable(p, groupe, groupes, trouves)).toList();
-            Objectif o = balayer(utiles, groupes, gabarits, trouves, g);
+            Objectif o = balayer(utiles, groupes, gabarits, indices, trouves, g);
             trouves[g] = gabarits[g].essayer(o.type(), o.focale());
         }
         for (int g = 0; g < trouves.length; g++)          // photos isolées : même optique, faute de mieux
-            if (trouves[g] == null) trouves[g] = gabarits[g].essayer(trouves[premier].type(), trouves[premier].focale());
+            if (trouves[g] == null) trouves[g] = indices[g].focaleConnue() ? presumer(gabarits[g], indices[g])
+                    : gabarits[g].essayer(trouves[premier].type(), trouves[premier].focale());
         return trouves;
+    }
+
+    private static Objectif presumer(Objectif gabarit, IndiceObjectif indice) {
+        Objectif.Type type = indice.type() != null ? indice.type()
+                : gabarit.circulaire() ? Objectif.Type.EQUISOLIDE : Objectif.Type.RECTILIGNE;
+        return gabarit.essayer(type, indice.focale());
     }
 
     /** Déplacement médian des points communs entre les deux photos. */
@@ -358,7 +376,7 @@ class AlignementSpherique {
             for (int i : candidates) if (a.groupes[i] == a.groupes[photo]) groupes[i] = nouveau;
             List<Paire> utiles = paires.stream().filter(p -> p.i == photo && !candidates.contains(p.j)
                     || p.j == photo && !candidates.contains(p.i)).toList();
-            Objectif trouve = balayer(utiles, groupes, modeles, objectifs, nouveau);
+            Objectif trouve = balayer(utiles, groupes, modeles, new IndiceObjectif[nouveau + 1], objectifs, nouveau);
             objectifs[nouveau] = modeles[nouveau].essayer(trouve.type(), trouve.focale());
             Ajustement essai = placer(valider(paires, objectifs, groupes, SEUIL_LARGE), manuels, objectifs, groupes, suivi);
             if (essai.nombre() >= a.nombre()
@@ -398,31 +416,46 @@ class AlignementSpherique {
 
     /**
      * Essaie chaque type d'objectif et toute une gamme de focales pour un groupe (ou tous si -1), et garde
-     * l'hypothèse qui explique le plus de points communs. À égalité, l'objectif classique l'emporte.
+     * l'hypothèse qui explique le plus de points communs. À égalité, l'objectif classique l'emporte, et surtout
+     * celui qu'annonce l'EXIF. Seules sont essayées les hypothèses conformes à ce qu'a indiqué l'utilisateur.
      */
-    private static Objectif balayer(List<Paire> paires, int[] groupes, Objectif[] gabarits, Objectif[] trouves, int groupe) {
+    private static Objectif balayer(List<Paire> paires, int[] groupes, Objectif[] gabarits, IndiceObjectif[] indices,
+                                    Objectif[] trouves, int groupe) {
+        IndiceObjectif indice = groupe >= 0 ? indices[groupe]
+                : Arrays.stream(indices).distinct().count() == 1 ? indices[0] : IndiceObjectif.INCONNU;
+        if (indice == null) indice = IndiceObjectif.INCONNU;
         List<Paire> meilleures = paires.subList(0, Math.min(40, paires.size()));
         List<Objectif> essais = new ArrayList<>();
         ajouterFocales(essais, Objectif.Type.RECTILIGNE, 0.23, 4.8);               // 130° à 12°
         ajouterFocales(essais, Objectif.Type.EQUISOLIDE, 0.12, 0.6);
         ajouterFocales(essais, Objectif.Type.EQUIDISTANT, 0.12, 0.6);
+        if (indice.focaleConnue())                                                // peut sortir de la gamme ci-dessus
+            for (Objectif.Type t : Objectif.Type.values()) essais.add(new Objectif(t, indice.focale(), 0, 0, Objectif.SANS_CERCLE));
         for (int g = 0; g < gabarits.length; g++) {
             Objectif gabarit = gabarits[g];
             if (gabarit.circulaire() && (groupe < 0 || g == groupe))
                 essais.removeIf(o -> o.type() == Objectif.Type.RECTILIGNE
                         || !gabarit.essayer(o.type(), o.focale()).plausible());
         }
+        if (indice.impose() && essais.stream().anyMatch(indice::accepte)) essais.retainAll(essais.stream().filter(indice::accepte).toList());
+        boolean oriente = indice.focaleConnue() || indice.type() != null;
+        IndiceObjectif attendu = indice;
         double[] scores = essais.parallelStream().mapToDouble(o -> {
             Objectif[] hypothese = new Objectif[gabarits.length];
             for (int g = 0; g < hypothese.length; g++)
                 hypothese[g] = groupe < 0 || g == groupe ? gabarits[g].essayer(o.type(), o.focale()) : trouves[g];
-            return meilleures.stream().mapToInt(p -> ransac(p.couples, hypothese[groupes[p.i]],
-                    hypothese[groupes[p.j]], SEUIL_LARGE / 2, 150).valides).sum()
-                    * (o.type() == Objectif.Type.RECTILIGNE ? 1.03 : 1);
+            return score(meilleures, groupes, hypothese) * (o.type() == Objectif.Type.RECTILIGNE ? 1.03 : 1)
+                    * (oriente && attendu.accepte(o) ? BONUS_INDICE : 1);
         }).toArray();
         int m = 0;
         for (int k = 1; k < scores.length; k++) if (scores[k] > scores[m]) m = k;
         return essais.get(m);
+    }
+
+    /** Nombre de points communs que l'hypothèse explique. */
+    private static int score(List<Paire> paires, int[] groupes, Objectif[] hypothese) {
+        return paires.stream().mapToInt(p -> ransac(p.couples, hypothese[groupes[p.i]],
+                hypothese[groupes[p.j]], SEUIL_LARGE / 2, 150).valides).sum();
     }
 
     private static void ajouterFocales(List<Objectif> essais, Objectif.Type type, double min, double max) {

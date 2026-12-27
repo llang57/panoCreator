@@ -50,6 +50,25 @@ class FenetreTest {
                 return null;
             });
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
+
+            // Ces photos n'ont pas d'EXIF : la question est posée sans empêcher l'aperçu.
+            surFenetre(() -> {
+                FenetreObjectifs question = controleur.fenetreObjectifs;
+                assertTrue(question.isShowing());
+                var ligne = question.lignes.getFirst();
+                ligne.reponse.setValue(FenetreObjectifs.Reponse.CLASSIQUE);
+                ligne.focale.setText("trente");
+                question.valider.fire();
+                assertTrue(question.isShowing(), "une focale illisible est signalée");
+                ligne.focale.setText("28,5 mm");
+                ligne.capteur.setValue(FenetreObjectifs.Capteur.APSC);
+                assertEquals(42.75, ligne.lire().equivalente(), 1e-6);
+                question.valider.fire();
+                assertFalse(question.isShowing());
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
             surFenetre(() -> {
                 controleur.exporter(sortie);
                 return null;

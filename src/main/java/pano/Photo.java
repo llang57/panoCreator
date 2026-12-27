@@ -10,10 +10,11 @@ import java.nio.file.Path;
  *
  * @param partie  partie du fichier utilisée ; une caméra 360° met deux photos dans un même fichier
  * @param reglage appareil, objectif et focale d'après les métadonnées ; vide si elles manquent
+ * @param indice  objectif d'après les métadonnées
  * @param fine    vrai si le fichier a plus de 8 bits par couleur
  * @param largeur dimensions de l'original, une fois remis à l'endroit
  */
-record Photo(Path fichier, Partie partie, String reglage, Mat reduite, Image vignette, boolean fine, int largeur, int hauteur) {
+record Photo(Path fichier, Partie partie, String reglage, IndiceObjectif indice, Mat reduite, Image vignette, boolean fine, int largeur, int hauteur) {
 
     enum Partie {
         ENTIERE(""), GAUCHE(" (objectif gauche)"), DROITE(" (objectif droit)");

@@ -21,6 +21,7 @@ import java.util.function.Consumer;
 class MainView extends BorderPane {
 
     final MenuItem parcourir = new MenuItem("Ajouter des photos…");
+    final MenuItem objectifs = new MenuItem("Objectif des photos…");
     final MenuItem voir = new MenuItem("Visualiser le résultat");
     final MenuItem ouvrirPanorama = new MenuItem("Visualiser un panorama enregistré…");
     final MenuItem vider = new MenuItem("Tout retirer");
@@ -85,7 +86,7 @@ class MainView extends BorderPane {
         MenuBar menus = new MenuBar(
                 new Menu("Fichier", null, parcourir, enregistrerMenu, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), vider),
-                new Menu("Options", null, points, recadrer, carteGraphique),
+                new Menu("Options", null, objectifs, points, recadrer, carteGraphique),
                 new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);

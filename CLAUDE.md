@@ -43,6 +43,9 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - Le calage de base n'est jamais modifié par l'orientation choisie (`Cadrage`) : `SphereStitcher.orienter` en crée une
   copie tournée. Les placements manuels (`Position`) sont enregistrés dans le repère de base.
 
+- `IndiceObjectif` : un indice tiré de l'EXIF ne donne qu'un avantage à la recherche, une réponse de l'utilisateur la
+  restreint. Il va par groupe, dans l'ordre de `MainController.groupes`.
+
 ## Pièges
 
 - **OpenCV et threads** : le réglage OpenCL est propre à chaque thread. Appeler `CarteGraphique.activer` dans celui qui

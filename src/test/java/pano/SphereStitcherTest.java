@@ -449,6 +449,37 @@ class SphereStitcherTest {
         assertNotEquals(optiques.get(0), optiques.get(1));
     }
 
+    /** L'EXIF oriente la recherche sans l'emporter sur les photos ; l'utilisateur, lui, décide. */
+    @Test
+    void tientCompteDeLObjectifAnnonce() throws Exception {
+        photographier(CLASSIQUE);
+        List<Mat> vues = photos.subList(0, 16);
+        for (var indice : List.of(new IndiceObjectif(null, CLASSIQUE.focale(), false),
+                new IndiceObjectif(Objectif.Type.EQUISOLIDE, 1.7 * CLASSIQUE.focale(), false))) {
+            var a = new SphereStitcher().aligner(vues, new int[16], List.of(indice), List.of(), false, MUET);
+            assertEquals(Objectif.Type.RECTILIGNE, a.objectif(0).type(), indice.toString());
+            assertEquals(CLASSIQUE.angleDeVue(), a.objectif(0).angleDeVue(), 1.5, indice.toString());
+        }
+        var impose = IndiceObjectif.choisi(Objectif.Type.EQUISOLIDE, 0);
+        assertNotEquals(Objectif.Type.RECTILIGNE, new SphereStitcher()
+                .aligner(vues, new int[16], List.of(impose), List.of(), false, MUET).objectif(0).type());
+    }
+
+    /** Une seule photo par objectif : rien ne permet de mesurer chacun, sauf ce qu'on en sait d'avance. */
+    @Test
+    void utiliseLesFocalesConnuesDePhotosIsolees() throws Exception {
+        photographier(FISHEYE);
+        Mat large = photos.getFirst();
+        photos.clear();
+        photographier(CLASSIQUE);
+        var a = new SphereStitcher().aligner(List.of(large, photos.getFirst()), new int[]{0, 1},
+                List.of(IndiceObjectif.choisi(Objectif.Type.EQUISOLIDE, 36 * FISHEYE.focale()),
+                        IndiceObjectif.choisi(Objectif.Type.RECTILIGNE, 36 * CLASSIQUE.focale())), List.of(), false, MUET);
+        assertEquals(2, a.utilisees().size());
+        assertEquals(FISHEYE.angleDeVue(), a.objectif(0).angleDeVue(), 6);       // deux photos fixent mal la focale
+        assertEquals(CLASSIQUE.angleDeVue(), a.objectif(1).angleDeVue(), 2);
+    }
+
     /** Mêmes photos en 8 et en 16 bits : même sphère, mais avec les nuances intermédiaires. */
     @Test
     void conserveLes16Bits() throws Exception {

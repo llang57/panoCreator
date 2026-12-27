@@ -108,6 +108,17 @@ quelques vues au téléobjectif pour un détail. Les photos sont regroupées d'a
 focale). Si elles manquent, le logiciel tente de reconnaître seul les photos prises autrement ; c'est
 moins sûr, surtout pour des zooms proches ou des vues peu détaillées. Vérifiez alors l'aperçu.
 
+### Objectif et focale
+
+Le champ de chaque photo est d'abord estimé d'après son EXIF : focale équivalente 24×36, sinon focale et taille du
+capteur ; un fisheye est reconnu à son nom. Cette estimation oriente la recherche, mais les photos ont le dernier mot :
+un EXIF devenu faux, par exemple après un recadrage, est ignoré.
+
+Si l'EXIF n'indique pas la focale, une fenêtre demande une fois par objectif s'il est classique ou fisheye, sa focale et
+le capteur. Répondre est facultatif et l'aperçu se calcule sans attendre. La réponse, modifiable par
+« Objectif des photos… » dans le menu Options, est suivie à la lettre ; elle est oubliée à la fermeture du logiciel. Elle
+est surtout utile quand une seule photo a été prise avec un objectif donné.
+
 ### Caméras 360° à deux objectifs
 
 Déposez directement le fichier « double fisheye » (deux disques côte à côte, y compris `.insp`) :
@@ -210,6 +221,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `SphereStitcher` | Enchaînement des étapes d'une sphère |
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
+| `IndiceObjectif`, `FenetreObjectifs` | Type et focale présumés d'après l'EXIF ou la réponse de l'utilisateur |
 | `FenetreVisionneuse`, `VuePanorama`, `Panorama` | Visionneuse : fenêtre, navigation, projection |
 | `Champ` | Champ visuel et place d'une image dans la sphère complète |
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |

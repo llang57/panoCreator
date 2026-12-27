@@ -18,6 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -76,6 +78,9 @@ class MainController {
     private Map<String, double[]> reperes = Map.of();     // photos du dernier calage, pour garder l'orientation au suivant
     private boolean orientable;                           // panorama simple confié au moteur sphérique, seul orientable
     private FenetrePoints fenetrePoints;
+    private final Map<String, IndiceObjectif> objectifsChoisis = new HashMap<>();
+    private final Set<String> objectifsDemandes = new HashSet<>();
+    FenetreObjectifs fenetreObjectifs;
     FenetreVisionneuse visionneuse;
     private Task<?> apercuEnCours;
     private final PauseTransition attenteReglages = new PauseTransition(Duration.millis(250));
@@ -108,6 +113,7 @@ class MainController {
         vue.setOnDragDropped(this::deposer);
         vue.type.setOnAction(e -> actualiserApercu());
         vue.points.setOnAction(e -> ouvrirPoints());
+        vue.objectifs.setOnAction(e -> ouvrirObjectifs(photos.stream().filter(p -> p.partie() == Photo.Partie.ENTIERE).toList(), false));
         for (Slider s : List.of(vue.clairs, vue.moyens, vue.fonces)) {
             s.valueProperty().addListener((o, avant, apres) -> reglagesModifies());
             s.valueChangingProperty().addListener((o, avant, apres) -> reglagesModifies());
@@ -219,6 +225,7 @@ class MainController {
             for (Photo photo : tache.getValue().photos())
                 if (photos.stream().noneMatch(p -> p.id().equals(photo.id()))) photos.add(photo);
             photosModifiees(tache.getValue().refusees());
+            demanderObjectifs();
             if (tache.getValue().doublons() > 0) {
                 avertissementImport += " " + tache.getValue().doublons() + " JPEG ou HEIC ignoré(s) : le RAW de même nom est utilisé.";
                 if (photos.size() < 2) vue.afficherStatut("Ajoutez encore au moins une photo." + avertissementImport, false);
@@ -283,6 +290,7 @@ class MainController {
 
         vue.orientation.setVisible(true);
         List<Photo> selection = List.copyOf(photos);
+        List<IndiceObjectif> indices = indices(selection);
         boolean recadrer = vue.recadrer.isSelected();
         MainView.Type type = vue.type.getValue();
         if (type != MainView.Type.AUTO) vue.enSphere.set(type == MainView.Type.SPHERE);
@@ -298,9 +306,9 @@ class MainController {
             protected Apercu call() throws Exception {
                 CarteGraphique.activer(carte);
                 boolean enSphere = type == MainView.Type.SPHERE || type == MainView.Type.AUTO
-                        && (!choisis.isEmpty() || !placements.isEmpty() || estSphere(selection, carte, suivi()));
-                if (enSphere) return apercuSpherique(selection, choisis, placements, voulu, anciens, tons, carte, suivi());
-                Apercu special = apercuSimpleSpherique(selection, recadrer, oriente, voulu, anciens, tons, carte, suivi());
+                        && (!choisis.isEmpty() || !placements.isEmpty() || estSphere(selection, indices, carte, suivi()));
+                if (enSphere) return apercuSpherique(selection, indices, choisis, placements, voulu, anciens, tons, carte, suivi());
+                Apercu special = apercuSimpleSpherique(selection, indices, recadrer, oriente, voulu, anciens, tons, carte, suivi());
                 if (special != null) return special;
                 updateMessage("Préparation de l'aperçu…");
                 updateProgress(-1, 1);
@@ -422,28 +430,34 @@ class MainController {
     // ---- Calcul de l'aperçu ----
 
     /** Reconnaît une photo sphérique à l'étendue que couvrent les photos raccordées. */
-    private boolean estSphere(List<Photo> selection, boolean carte, Suivi suivi) {
+    private boolean estSphere(List<Photo> selection, List<IndiceObjectif> indices, boolean carte, Suivi suivi) {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         try {
-            var alignement = spherique.aligner(reduites, groupes(selection), List.of(), carte, (m, f) -> suivi.etape(m, 0.5 * f));
+            var alignement = spherique.aligner(reduites, groupes(selection), indices, List.of(), carte, (m, f) -> suivi.etape(m, 0.5 * f));
             return SphereStitcher.couvreSphere(alignement, reduites);
         } catch (StitchException e) {
             return false;                             // le Stitcher donnera sa propre explication
         }
     }
 
-    private Apercu apercuSpherique(List<Photo> selection, List<PointControle> choisis,
+    private Apercu apercuSpherique(List<Photo> selection, List<IndiceObjectif> indices, List<PointControle> choisis,
                                    Map<String, Position> placements, Cadrage cadrage,
                                    Map<String, double[]> anciens, Tons tons, boolean carte, Suivi suivi)
             throws StitchException, IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
-        Map<String, Integer> indices = new HashMap<>();
-        for (int i = 0; i < selection.size(); i++) indices.put(selection.get(i).id(), i);
+        Map<String, Integer> rangs = new HashMap<>();
+        for (int i = 0; i < selection.size(); i++) rangs.put(selection.get(i).id(), i);
         List<AlignementSpherique.Manuel> manuels = choisis.stream().map(p -> new AlignementSpherique.Manuel(
-                indices.get(p.photoA()), indices.get(p.photoB()), new double[]{p.ua(), p.va(), p.ub(), p.vb()})).toList();
+                rangs.get(p.photoA()), rangs.get(p.photoB()), new double[]{p.ua(), p.va(), p.ub(), p.vb()})).toList();
         Map<Integer, Position> parIndice = new HashMap<>();
-        placements.forEach((fichier, position) -> parIndice.put(indices.get(fichier), position));
-        var calage = spherique.caler(reduites, groupes(selection), manuels, parIndice, carte, (m, f) -> suivi.etape(m, 0.8 * f));
+        placements.forEach((fichier, position) -> parIndice.put(rangs.get(fichier), position));
+        SphereStitcher.Calage calage;
+        try {
+            calage = spherique.caler(reduites, groupes(selection), indices, manuels, parIndice, carte, (m, f) -> suivi.etape(m, 0.8 * f));
+        } catch (StitchException e) {
+            if (indices.stream().noneMatch(IndiceObjectif::impose)) throw e;
+            throw new StitchException(e.getMessage() + " Vérifiez aussi l'objectif indiqué dans le menu Options.");
+        }
         calage = SphereStitcher.doser(calage, reduites, tons);
         return rendre(new Sphere(selection, calage, reancrer(cadrage, anciens, selection, calage, placements.keySet()),
                 choisis, false, false), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
@@ -466,13 +480,13 @@ class MainController {
     }
 
     /** Panorama simple que le Stitcher d'OpenCV ne sait pas traiter, ou à orienter ; null s'il convient. */
-    private Apercu apercuSimpleSpherique(List<Photo> selection, boolean recadrer, boolean oriente, Cadrage cadrage,
+    private Apercu apercuSimpleSpherique(List<Photo> selection, List<IndiceObjectif> indices, boolean recadrer, boolean oriente, Cadrage cadrage,
                                          Map<String, double[]> anciens, Tons tons, boolean carte, Suivi suivi)
             throws IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
         try {
-            var alignement = spherique.aligner(reduites, groupes(selection), List.of(), carte, (m, f) -> suivi.etape(m, 0.8 * f));
+            var alignement = spherique.aligner(reduites, groupes(selection), indices, List.of(), carte, (m, f) -> suivi.etape(m, 0.8 * f));
             var piles = FusionExpositions.detecter(reduites, alignement);
             int vues = alignement.utilisees().size() - piles.stream().mapToInt(p -> p.autres().length).sum();
             boolean toutes = alignement.utilisees().size() == selection.size();
@@ -507,6 +521,48 @@ class MainController {
     private static int[] groupes(List<Photo> photos) {
         List<String> signatures = photos.stream().map(Photo::optique).distinct().toList();
         return photos.stream().mapToInt(p -> signatures.indexOf(p.optique())).toArray();
+    }
+
+    /** Objectif présumé de chaque groupe, dans l'ordre de {@link #groupes} : la réponse de l'utilisateur, sinon l'EXIF. */
+    private List<IndiceObjectif> indices(List<Photo> photos) {
+        Map<String, IndiceObjectif> parOptique = new LinkedHashMap<>();
+        for (Photo p : photos) parOptique.merge(p.optique(), p.indice(), (a, b) -> a.focaleConnue() ? a : b);
+        parOptique.replaceAll((optique, lu) -> objectifsChoisis.getOrDefault(optique, lu));
+        return List.copyOf(parOptique.values());
+    }
+
+    // ---- Objectif des photos ----
+
+    /** Pose la question une seule fois par objectif, sans bloquer le calcul automatique. */
+    private void demanderObjectifs() {
+        List<Photo> muettes = photos.stream().filter(p -> p.partie() == Photo.Partie.ENTIERE && !p.indice().focaleConnue()
+                && !objectifsDemandes.contains(p.optique())).toList();
+        if (muettes.isEmpty() || photos.size() < 2) return;
+        if (fenetreObjectifs != null && fenetreObjectifs.isShowing()) fenetreObjectifs.hide();
+        ouvrirObjectifs(muettes, true);
+        muettes.forEach(p -> objectifsDemandes.add(p.optique()));
+    }
+
+    private void ouvrirObjectifs(List<Photo> concernees, boolean question) {
+        Map<String, List<Photo>> parOptique = concernees.stream()
+                .collect(Collectors.groupingBy(Photo::optique, LinkedHashMap::new, Collectors.toList()));
+        List<FenetreObjectifs.Groupe> groupes = parOptique.entrySet().stream().map(e -> {
+            List<Photo> g = e.getValue();
+            String nom = g.size() == 1 ? g.getFirst().nom()
+                    : g.size() + " photos, de " + g.getFirst().nom() + " à " + g.getLast().nom();
+            return new FenetreObjectifs.Groupe(e.getKey(), nom, g.getFirst().indice(), objectifsChoisis.get(e.getKey()));
+        }).toList();
+        fenetreObjectifs = new FenetreObjectifs(vue.getScene().getWindow(), groupes, question, this::choisirObjectifs);
+        fenetreObjectifs.show();
+    }
+
+    private void choisirObjectifs(Map<String, IndiceObjectif> reponses) {
+        Map<String, IndiceObjectif> avant = Map.copyOf(objectifsChoisis);
+        reponses.forEach((optique, choix) -> {
+            if (choix == null) objectifsChoisis.remove(optique);
+            else objectifsChoisis.put(optique, choix);
+        });
+        if (!avant.equals(objectifsChoisis) && !exportEnCours) actualiserApercu();
     }
 
     /** Vrai si l'aperçu est une photo 360°, à enregistrer avec ses métadonnées. */
@@ -777,6 +833,8 @@ class MainController {
         vue.points.setDisable(exportEnCours || photos.size() < 2);
         if (fenetrePoints != null && exportEnCours) fenetrePoints.close();
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
+        vue.objectifs.setDisable(exportEnCours || photos.stream().noneMatch(p -> p.partie() == Photo.Partie.ENTIERE));
+        if (fenetreObjectifs != null && (exportEnCours || photos.isEmpty())) fenetreObjectifs.hide();
         vue.recadrer.setDisable(exportEnCours);
         vue.getTop().setDisable(exportEnCours);
         vue.enregistrer.setDisable(exportEnCours || importsEnCours > 0 || vue.apercu.getImage() == null
