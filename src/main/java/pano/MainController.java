@@ -32,6 +32,7 @@ import java.util.stream.IntStream;
 class MainController {
 
     private static final int LARGEUR_APERCU = 4096;
+    private static final int LARGEUR_VISIONNEUSE = 8192;
 
     private record Import(List<Photo> photos, List<String> refusees, int doublons) {
     }
@@ -75,6 +76,7 @@ class MainController {
     private Map<String, double[]> reperes = Map.of();     // photos du dernier calage, pour garder l'orientation au suivant
     private boolean orientable;                           // panorama simple confié au moteur sphérique, seul orientable
     private FenetrePoints fenetrePoints;
+    FenetreVisionneuse visionneuse;
     private Task<?> apercuEnCours;
     private final PauseTransition attenteReglages = new PauseTransition(Duration.millis(250));
     private int importsEnCours;
@@ -100,6 +102,8 @@ class MainController {
         });
         vue.recadrer.setOnAction(e -> actualiserApercu());
         vue.enregistrer.setOnAction(e -> choisirDestination());
+        vue.voir.setOnAction(e -> visualiserResultat());
+        vue.ouvrirPanorama.setOnAction(e -> choisirPanorama());
         vue.setOnDragOver(this::survoler);
         vue.setOnDragDropped(this::deposer);
         vue.type.setOnAction(e -> actualiserApercu());
@@ -559,6 +563,66 @@ class MainController {
         return ecarts;
     }
 
+    // ---- Visionneuse ----
+
+    /** Refait le panorama à partir des photos réduites, plus finement que l'aperçu et sans attendre l'export. */
+    private void visualiserResultat() {
+        Sphere calee = sphere;
+        List<Photo> selection = List.copyOf(photos);
+        boolean recadrer = vue.recadrer.isSelected();
+        visualiser("Visualisation du résultat", new Task<>() {
+            @Override
+            protected FenetreVisionneuse.Contenu call() throws Exception {
+                if (calee == null) try (PointerScope memoire = new PointerScope()) {
+                    var resultat = assembleur.assembler(selection.stream().map(Photo::reduite).toList(), recadrer);
+                    return contenu(resultat.image(), resultat.champ());
+                }
+                try (var rendu = spherique.apercu(calee.calage, LARGEUR_VISIONNEUSE, (m, f) -> { })) {
+                    Champ champ = Champ.complet(rendu.image().cols(), rendu.image().rows());
+                    if (!calee.simple) return contenu(rendu.image(), champ);
+                    try (Rect c = SphereStitcher.cadre(rendu, calee.recadrer, calee.cadrage); Mat image = new Mat(rendu.image(), c)) {
+                        return contenu(image, champ.decouper(c));
+                    }
+                }
+            }
+        });
+    }
+
+    private void choisirPanorama() {
+        FileChooser dialogue = new FileChooser();
+        dialogue.setTitle("Choisissez un panorama");
+        dialogue.setInitialDirectory(dossierInitial());
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter("Images", "*.jpg", "*.jpeg", "*.png", "*.tif", "*.tiff", "*.webp"));
+        File choix = dialogue.showOpenDialog(vue.getScene().getWindow());
+        if (choix != null) visualiser(choix.toPath());
+    }
+
+    void visualiser(Path fichier) {
+        visualiser(fichier.getFileName().toString(), new Task<>() {
+            @Override
+            protected FenetreVisionneuse.Contenu call() throws Exception {
+                try (Mat image = images.charger(fichier)) {
+                    return contenu(image, ImageService.lireChamp(fichier));
+                }
+            }
+        });
+    }
+
+    private void visualiser(String titre, Task<FenetreVisionneuse.Contenu> tache) {
+        if (visionneuse == null)
+            visionneuse = new FenetreVisionneuse(vue.getScene().getWindow(), this::visualiser);
+        visionneuse.attendre(titre, tache);
+        fond.execute(tache);
+    }
+
+    private FenetreVisionneuse.Contenu contenu(Mat image, Champ champ) {
+        if (champ != null) return new FenetreVisionneuse.Contenu(images.panorama(image, champ), "");
+        int l = image.cols(), h = image.rows();
+        if (l == 2 * h) return new FenetreVisionneuse.Contenu(images.panorama(image, Champ.complet(l, h)), "");
+        return new FenetreVisionneuse.Contenu(images.panorama(image, Champ.suppose(l, h)),
+                "Ce fichier n'indique pas son champ visuel : les formes peuvent paraître déformées.");
+    }
+
     // ---- Export ----
 
     private void choisirDestination() {
@@ -717,6 +781,7 @@ class MainController {
         vue.getTop().setDisable(exportEnCours);
         vue.enregistrer.setDisable(exportEnCours || importsEnCours > 0 || vue.apercu.getImage() == null
                 || !reglageAJour());
+        vue.voir.setDisable(vue.enregistrer.isDisable());
         vue.melangeur.setDisable(exportEnCours);
         vue.orientation.setDisable(exportEnCours || vue.apercu.getImage() == null);
         vue.orientationNeutre.setDisable(cadrage == Cadrage.NEUTRE && !orientable);

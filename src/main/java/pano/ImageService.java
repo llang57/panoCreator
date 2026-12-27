@@ -6,6 +6,7 @@ import com.drew.metadata.Directory;
 import com.drew.metadata.Metadata;
 import com.drew.metadata.exif.ExifIFD0Directory;
 import com.drew.metadata.exif.ExifSubIFDDirectory;
+import com.drew.metadata.xmp.XmpDirectory;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
@@ -19,6 +20,7 @@ import org.bytedeco.opencv.opencv_core.Size;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +29,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.bytedeco.opencv.global.opencv_core.*;
@@ -44,6 +47,8 @@ class ImageService {
             ExifSubIFDDirectory.TAG_DIGITAL_ZOOM_RATIO};
     private static final int COTE_APERCU = 1600;
     private static final int COTE_VIGNETTE = 180;
+    /** Suffit à un écran 4K sauf en fort zoom, pour environ 180 Mo. */
+    private static final int COTE_VISIONNEUSE = 8192;
 
     static String extension(Path fichier) {
         String nom = fichier.getFileName().toString();
@@ -247,6 +252,38 @@ class ImageService {
             tampon.get(octets);
             return octets;
         }
+    }
+
+    /** Prépare une image pour la visionneuse. Le champ peut être celui d'une image plus grande. */
+    Panorama panorama(Mat image, Champ champ) {
+        List<Panorama.Niveau> niveaux = new ArrayList<>();
+        int cote = Math.min(COTE_VISIONNEUSE, Math.max(image.cols(), image.rows()));
+        for (int k = 0; k < 4 && (k == 0 || cote > 512); k++, cote /= 2)
+            try (Mat reduite = reduire8(image, cote); Mat bgra = new Mat()) {
+                cvtColor(reduite, bgra, COLOR_BGR2BGRA);
+                int[] pixels = new int[bgra.cols() * bgra.rows()];
+                bgra.<ByteBuffer>createBuffer().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(pixels);
+                niveaux.add(new Panorama.Niveau(bgra.cols(), bgra.rows(), pixels));
+            }
+        return new Panorama(niveaux, champ);
+    }
+
+    /** Champ visuel inscrit dans le fichier (métadonnées GPano), ou null. */
+    static Champ lireChamp(Path fichier) {
+        try {
+            for (XmpDirectory d : ImageMetadataReader.readMetadata(fichier.toFile()).getDirectoriesOfType(XmpDirectory.class)) {
+                Map<String, String> p = d.getXmpProperties();
+                if (!p.containsKey("GPano:FullPanoWidthPixels")
+                        || !p.getOrDefault("GPano:ProjectionType", "equirectangular").equals("equirectangular")) continue;
+                int[] v = Stream.of("FullPanoWidthPixels", "CroppedAreaLeftPixels", "CroppedAreaTopPixels",
+                                "CroppedAreaImageWidthPixels", "CroppedAreaImageHeightPixels")
+                        .mapToInt(n -> (int) Double.parseDouble(p.get("GPano:" + n))).toArray();
+                if (v[0] > 0 && v[1] >= 0 && v[2] >= 0 && v[3] > 0 && v[4] > 0) return new Champ(v[0], v[1], v[2], v[3], v[4]);
+            }
+        } catch (Exception e) {         // métadonnées absentes, incomplètes ou illisibles
+            return null;
+        }
+        return null;
     }
 
     /** Copie réduite dont le plus grand côté ne dépasse pas {@code cote}. */

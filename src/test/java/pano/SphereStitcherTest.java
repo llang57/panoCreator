@@ -143,6 +143,7 @@ class SphereStitcherTest {
         new ImageService().enregistrerJpeg(opencv.image(), opencv.champ(), fichier);
         assertTrue(Files.readString(fichier, StandardCharsets.ISO_8859_1)
                 .contains("GPano:CroppedAreaLeftPixels=\"" + opencv.champ().gauche() + "\""));
+        assertEquals(opencv.champ(), ImageService.lireChamp(fichier));
         String description = com.drew.imaging.ImageMetadataReader.readMetadata(fichier.toFile())
                 .getFirstDirectoryOfType(com.drew.metadata.exif.ExifIFD0Directory.class)
                 .getString(com.drew.metadata.exif.ExifIFD0Directory.TAG_IMAGE_DESCRIPTION);

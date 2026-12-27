@@ -3,6 +3,7 @@ package pano;
 import javafx.application.Platform;
 import javafx.concurrent.Worker;
 import javafx.scene.Scene;
+import javafx.stage.Stage;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class FenetreTest {
         Platform.startup(() -> { });
         MainView vue = surFenetre(MainView::new);
         MainController controleur = surFenetre(() -> {
-            new Scene(vue, 1100, 720);
+            new Stage().setScene(new Scene(vue, 1100, 720));
             return new MainController(vue, images, new PanoramaStitcher());
         });
         try {
@@ -57,9 +58,21 @@ class FenetreTest {
             assertTrue(Files.exists(sortie), surFenetre(vue.statut::getText));
             assertTrue(images.charger(sortie).cols() > 1000);
 
+            surFenetre(() -> {
+                controleur.visualiser(sortie);
+                return null;
+            });
+            attendre(() -> controleur.visionneuse.vue.isVisible(), vue);
+            assertTrue(surFenetre(() -> {
+                var ecran = controleur.visionneuse.vue.snapshot(null, null);
+                int rgb = ecran.getPixelReader().getArgb((int) ecran.getWidth() / 2, (int) ecran.getHeight() / 2);
+                controleur.visionneuse.hide();
+                return (rgb & 0xFFFFFF) != 0;
+            }), "le centre du panorama est affiché");
+
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(5, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(6, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {

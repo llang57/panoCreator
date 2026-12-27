@@ -21,6 +21,8 @@ import java.util.function.Consumer;
 class MainView extends BorderPane {
 
     final MenuItem parcourir = new MenuItem("Ajouter des photos…");
+    final MenuItem voir = new MenuItem("Visualiser le résultat");
+    final MenuItem ouvrirPanorama = new MenuItem("Visualiser un panorama enregistré…");
     final MenuItem vider = new MenuItem("Tout retirer");
     final Button enregistrer = new Button("Enregistrer le panorama…");
     final MenuItem aide = new MenuItem("Mode d'emploi");
@@ -78,9 +80,11 @@ class MainView extends BorderPane {
         enregistrerMenu.setOnAction(e -> enregistrer.fire());
         parcourir.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
         enregistrerMenu.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
+        voir.setAccelerator(new KeyCodeCombination(KeyCode.F5));
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
-                new Menu("Fichier", null, parcourir, enregistrerMenu, new SeparatorMenuItem(), vider),
+                new Menu("Fichier", null, parcourir, enregistrerMenu, new SeparatorMenuItem(),
+                        voir, ouvrirPanorama, new SeparatorMenuItem(), vider),
                 new Menu("Options", null, points, recadrer, carteGraphique),
                 new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);

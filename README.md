@@ -59,6 +59,15 @@ un tiers de zone commune entre deux photos.
 En mode « Panorama simple », les photos prises au fisheye sont reconnues et redressées
 automatiquement.
 
+## Regarder un panorama
+
+« Visualiser le résultat » (F5), dans le menu Fichier, montre le panorama en cours de l'intérieur, sans attendre
+l'enregistrement. « Visualiser un panorama enregistré… » ouvre un fichier : sa place dans la sphère est lue dans ses
+métadonnées GPano. À défaut, une image deux fois plus large que haute est prise pour une sphère complète, et une autre
+est supposée couvrir 50° de haut.
+
+![Une salle vue de l'intérieur dans la visionneuse](docs/captures/visionneuse.jpg)
+
 ## Choisir le centre et l'orientation
 
 Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement reprend l'image affichée.
@@ -201,6 +210,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `SphereStitcher` | Enchaînement des étapes d'une sphère |
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
+| `FenetreVisionneuse`, `VuePanorama`, `Panorama` | Visionneuse : fenêtre, navigation, projection |
 | `Champ` | Champ visuel et place d'une image dans la sphère complète |
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
 | `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
