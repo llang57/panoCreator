@@ -2,6 +2,7 @@ package pano;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -11,10 +12,10 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.*;
-import javafx.scene.shape.Line;
 import javafx.scene.text.TextAlignment;
 import javafx.util.StringConverter;
 
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** Fenêtre principale : photos en haut, aperçu au centre, actions en bas. Aucune logique ici. */
@@ -40,7 +41,10 @@ class MainView extends BorderPane {
     final CheckMenuItem carteGraphique = new CheckMenuItem("Utiliser la carte graphique");
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
-    final ImageView apercu = new ImageView();
+    /** Reçoit la position d'un clic dans l'aperçu, de 0 à 1. */
+    BiConsumer<Double, Double> pointer = (u, v) -> { };
+    final VueApercu apercu = new VueApercu((u, v) -> pointer.accept(u, v));
+    final Button zoomMoins = fleche("−", "Réduire"), zoomPlus = fleche("+", "Agrandir"), imageEntiere = new Button("Image entière");
     final Slider clairs = curseur("Tons clairs"), moyens = curseur("Tons moyens"), fonces = curseur("Tons foncés");
     final Button tonsNeutres = new Button("Réinitialiser");
     final HBox melangeur = new HBox(10);
@@ -137,25 +141,22 @@ class MainView extends BorderPane {
             if (!parcourir.isDisable()) parcourir.fire();
         });
         invite.visibleProperty().bind(apercu.imageProperty().isNull());
-        apercu.setPreserveRatio(true);
-        apercu.setSmooth(true);
-        // Repères du centre et de l'horizon, pendant le choix.
-        Line vertical = new Line(), horizontal = new Line();
-        for (Line trait : new Line[]{vertical, horizontal}) {
-            trait.getStyleClass().add("axe");
-            trait.setMouseTransparent(true);
-            trait.visibleProperty().bind(centrer.selectedProperty().and(apercu.imageProperty().isNotNull()));
-        }
-        apercu.layoutBoundsProperty().addListener((o, avant, b) -> {
-            vertical.setEndY(b.getHeight());
-            horizontal.setEndX(b.getWidth());
-        });
-        apercu.cursorProperty().bind(centrer.selectedProperty().map(c -> c ? Cursor.CROSSHAIR : Cursor.DEFAULT));
-        StackPane centre = new StackPane(invite, apercu, vertical, horizontal);
+        apercu.visee.bind(centrer.selectedProperty());
+        zoomMoins.setOnAction(e -> apercu.zoomer(0.8));
+        zoomPlus.setOnAction(e -> apercu.zoomer(1.25));
+        imageEntiere.setOnAction(e -> apercu.montrerEntiere());
+        zoomMoins.disableProperty().bind(apercu.entiereProperty());
+        imageEntiere.disableProperty().bind(apercu.entiereProperty());
+        imageEntiere.setMinWidth(Region.USE_PREF_SIZE);
+        HBox zoom = new HBox(4, zoomMoins, zoomPlus, imageEntiere);
+        zoom.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        zoom.setPadding(new Insets(8));
+        zoom.setPickOnBounds(false);
+        zoom.visibleProperty().bind(apercu.imageProperty().isNotNull());
+        StackPane.setAlignment(zoom, Pos.BOTTOM_RIGHT);
+        StackPane centre = new StackPane(invite, apercu, zoom);
         centre.getStyleClass().add("apercu");
         centre.setMinSize(0, 0);
-        apercu.fitWidthProperty().bind(centre.widthProperty().subtract(24));
-        apercu.fitHeightProperty().bind(centre.heightProperty().subtract(24));
         setCenter(centre);
 
         statut.setWrapText(true);

@@ -35,17 +35,19 @@ import java.util.stream.IntStream;
 class MainController {
 
     private static final int LARGEUR_APERCU = 4096;
+    private static final int COTE_AFFICHE = 2400;
     private static final int LARGEUR_VISIONNEUSE = 8192;
 
     private record Import(List<Photo> photos, List<String> refusees, int doublons) {
     }
 
     /**
+     * @param fine    la même image en plus grand, pour le zoom ; null si {@code image} a déjà tous les détails
      * @param cadre   partie affichée du panorama entier : gauche, haut, largeur, hauteur, de 0 à 1
      * @param pleine  taille approximative de l'image enregistrée, en pixels
      * @param etendue largeur de la vue qui contiendrait toutes les photos, en degrés
      */
-    private record Apercu(Image image, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message) {
+    private record Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message) {
     }
 
     private final MainView vue;
@@ -153,13 +155,12 @@ class MainController {
         vue.centrer.setOnAction(e -> {
             if (vue.centrer.isSelected() && sphere == null) rendreOrientable();
         });
-        vue.apercu.setOnMouseClicked(e -> {
+        vue.pointer = (u, v) -> {
             if (!vue.centrer.isSelected() || sphere == null || vue.orientation.isDisabled()) return;
-            var zone = vue.apercu.getLayoutBounds();
-            double[] point = sphere.projection.versRendu(cadreApercu[0] + cadreApercu[2] * e.getX() / zone.getWidth(),
-                    cadreApercu[1] + cadreApercu[3] * e.getY() / zone.getHeight());
+            double[] point = sphere.projection.versRendu(cadreApercu[0] + cadreApercu[2] * u, cadreApercu[1] + cadreApercu[3] * v);
             cadrer(sphere.cadrage.centrer(point[0], point[1], vue.horizonDroit.isSelected()));
-        });
+            vue.apercu.montrerEntiere();                  // le point choisi est désormais au milieu
+        };
         vue.pencherGauche.setOnAction(e -> cadrer(cadrage.pencher(-vue.pas.getValue())));
         vue.pencherDroite.setOnAction(e -> cadrer(cadrage.pencher(vue.pas.getValue())));
         vue.monter.setOnAction(e -> cadrer(cadrage.basculer(vue.pas.getValue())));
@@ -307,7 +308,7 @@ class MainController {
         if (apercuEnCours != null) apercuEnCours.cancel(false);
         apercuEnCours = null;
         sphere = null;
-        vue.apercu.setImage(null);
+        vue.apercu.montrer(null, null);
         actualiserBoutons();
 
         if (photos.size() < 2) {
@@ -351,7 +352,7 @@ class MainController {
                     Photo p = selection.getFirst();               // le Stitcher travaille à l'échelle des photos reçues
                     double echelle = (double) p.largeur() / p.reduite().cols();
                     int[] pleine = {(int) (echelle * resultat.image().cols()), (int) (echelle * resultat.image().rows())};
-                    return new Apercu(image, resultat.utilisees(), null, null, pleine, 360, "Le panorama est prêt à être enregistré."
+                    return new Apercu(image, detaillee(resultat.image()), resultat.utilisees(), null, null, pleine, 360, "Le panorama est prêt à être enregistré."
                             + (oriente ? " Son orientation et sa projection ne sont pas réglables : le calage précis de ces photos a échoué." : ""));
                 }
             }
@@ -388,7 +389,7 @@ class MainController {
         vue.melangeur.setVisible(sphere != null && !sphere.calage.piles().isEmpty());
         Set<String> placees = apercu.utilisees().stream().map(i -> selection.get(i).id()).collect(Collectors.toSet());
         actualiserPoints(placees);
-        vue.apercu.setImage(apercu.image());
+        vue.apercu.montrer(apercu.image(), apercu.fine());
         String ecartees = nomsEcartes(selection, apercu.utilisees());
         String reconnu = vue.type.getValue() != MainView.Type.AUTO ? ""
                 : enSphere ? "Photo sphérique 360° reconnue. " : "Panorama simple reconnu. ";
@@ -564,7 +565,7 @@ class MainController {
         try (var projete = sphere.projection.appliquer(rendu);
              Rect c = sphere.cadre(projete); Mat image = new Mat(projete.image(), c).clone()) {
             double l = projete.image().cols(), h = projete.image().rows();
-            return new Apercu(affichable(image), calage.utilisees(), sphere,
+            return new Apercu(affichable(image), detaillee(image), calage.utilisees(), sphere,
                     new double[]{c.x() / l, c.y() / h, c.width() / l, c.height() / h},
                     new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, etendue,
                     message(sphere, projete.couverture(), perte) + " " + optiques(calage));
@@ -607,7 +608,14 @@ class MainController {
 
     /** Proche de la taille d'affichage : JavaFX réduit mal les grandes images, qui paraîtraient trop dures. */
     private Image affichable(Mat image) {
-        try (Mat reduite = images.reduire(image, 2400)) {
+        try (Mat reduite = images.reduire(image, COTE_AFFICHE)) {
+            return images.versImage(reduite);
+        }
+    }
+
+    private Image detaillee(Mat image) {
+        if (Math.max(image.cols(), image.rows()) <= COTE_AFFICHE) return null;
+        try (Mat reduite = images.reduire(image, LARGEUR_APERCU)) {       // le Stitcher peut dépasser la taille d'une texture
             return images.versImage(reduite);
         }
     }
@@ -687,7 +695,7 @@ class MainController {
 
     private void ouvrirPoints() {
         if (fenetrePoints == null)
-            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, this::communs, () -> cadrage.rotation(), () -> {
+            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, liaison, () -> cadrage.rotation(), () -> {
                 fenetrePoints.afficherMessage("Calcul en cours…", false);
                 fenetrePoints.appliquer.setDisable(true);
                 actualiserApercu();
@@ -709,6 +717,20 @@ class MainController {
                 : restantes.isEmpty() ? "Toutes les photos sont placées."
                 : "Encore " + restantes.size() + " à placer : " + String.join(", ", restantes) + ".", !restantes.isEmpty());
     }
+
+    private final FenetrePoints.Liaison liaison = new FenetrePoints.Liaison() {
+        @Override
+        public List<FenetrePoints.Automatique> points(String a, String b) {
+            return communs(a, b);
+        }
+
+        @Override
+        public Report.Lien calage(Photo a, Photo b) {
+            if (sphere == null) return null;
+            int i = sphere.photos.indexOf(a), j = sphere.photos.indexOf(b);
+            return i < 0 || j < 0 ? null : Report.parCalage(sphere.base.alignement(), i, j, a.reduite(), b.reduite());
+        }
+    };
 
     /** Points trouvés par le programme entre deux photos, dans le dernier calcul. */
     private List<FenetrePoints.Automatique> communs(String a, String b) {

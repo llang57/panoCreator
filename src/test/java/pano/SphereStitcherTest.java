@@ -88,6 +88,16 @@ class SphereStitcherTest {
             assertTrue(communs.stream().anyMatch(c -> c.i() == photo || c.j() == photo), "photo " + i);
         }
         assertTrue(communs.stream().filter(c -> c.ecart() < AlignementSpherique.ERREUR_SUSPECTE).count() > 0.98 * communs.size());
+        // Un clic sur une photo est reporté au bon endroit de l'autre.
+        int justes = 0, essais = 0;
+        for (int k = 0; k < communs.size(); k += Math.max(1, communs.size() / 200)) {
+            var c = communs.get(k);
+            Mat a = photos.get(c.i()), b = photos.get(c.j());
+            var e = Report.estimer(Report.parCalage(calage.alignement(), c.i(), c.j(), a, b), a, b, c.couple()[0], c.couple()[1]);
+            essais++;
+            if (e != null && Math.hypot(e.u() - c.couple()[2], e.v() - c.couple()[3]) < 0.003) justes++;
+        }
+        assertTrue(justes >= 0.95 * essais, justes + " reports justes sur " + essais);
         Objectif trouve = calage.alignement().objectif(0);
         assertEquals(objectif.type(), trouve.type());
         assertEquals(objectif.angleDeVue(), trouve.angleDeVue(), 0.5);

@@ -22,15 +22,18 @@ class FenetrePoints extends Stage {
     record Automatique(double[] a, double[] b, double ecart) {
     }
 
-    /** Points communs à deux photos, désignées par leur identifiant. */
-    interface Automatiques {
-        List<Automatique> entre(String a, String b);
+    /** Ce que le dernier calcul sait de deux photos. */
+    interface Liaison {
+        List<Automatique> points(String a, String b);
+
+        /** Null si l'une des deux n'est pas placée. */
+        Report.Lien calage(Photo a, Photo b);
     }
 
     static final int AFFICHES_MAX = 40;            // au-delà, on ne distingue plus rien
 
     private final ImageService images;
-    private final Automatiques automatiques;
+    private final Liaison liaison;
     private final List<PointControle> points;
     private final Map<String, Position> positions;       // dans le repère du calage, avant orientation de l'image
     private final Supplier<double[]> orientation;
@@ -38,7 +41,8 @@ class FenetrePoints extends Stage {
     private List<Photo> photos = List.of();
     private Set<String> placees = Set.of();
     private Map<PointControle, Double> erreurs = Map.of();
-    private double[] attenteA, attenteB;       // point cliqué d'un seul côté
+    private double[] attenteA, attenteB;       // point en préparation
+    private boolean proposeA, proposeB;        // vrai si ce côté est une estimation, et non un clic
     private boolean remplissage;
 
     final ComboBox<Photo> choixA = new ComboBox<>(), choixB = new ComboBox<>();
@@ -46,6 +50,8 @@ class FenetrePoints extends Stage {
     final Spinner<Double> azimut = angle(-180, 180), elevation = angle(-90, 90), roulis = angle(-180, 180);
     final Button placer = new Button("Placer la photo de gauche"), oublier = new Button("Annuler ce placement");
     final Button appliquer = new Button("Appliquer");
+    final Button ajouter = new Button("Ajouter ce point"), abandonner = new Button("Abandonner");
+    final CheckBox loupe = new CheckBox("Loupe sous la souris");
     final Label message = new Label();
     final CheckBox montrer = new CheckBox("Montrer les points trouvés par le programme");
     final Label trouves = new Label();
@@ -55,17 +61,17 @@ class FenetrePoints extends Stage {
 
     /** @param points,positions modifiés directement ; {@code orientation} donne la rotation du calage vers l'image affichée ; {@code recalculer} est appelé par « Appliquer » */
     FenetrePoints(Window parent, ImageService images, List<PointControle> points,
-                  Map<String, Position> positions, Automatiques automatiques, Supplier<double[]> orientation, Runnable recalculer) {
+                  Map<String, Position> positions, Liaison liaison, Supplier<double[]> orientation, Runnable recalculer) {
         this.images = images;
         this.points = points;
         this.positions = positions;
-        this.automatiques = automatiques;
+        this.liaison = liaison;
         this.orientation = orientation;
         initOwner(parent);
         setTitle("Points de contrôle");
 
-        Label aide = new Label("Choisissez deux photos qui se chevauchent, puis cliquez sur le même détail à gauche et à droite. "
-                + "Il faut au moins 2 points par photo, 3 ou 4 bien écartés de préférence. Molette : zoom. Glisser : déplacer.");
+        Label aide = new Label("Choisissez deux photos qui se chevauchent, puis cliquez sur un détail d'un côté. Le programme propose le même détail "
+                + "de l'autre côté : ajoutez le point s'il est juste, sinon cliquez au bon endroit. Il faut au moins 2 points par photo, 3 ou 4 bien écartés de préférence. Molette : zoom. Glisser : déplacer.");
         aide.setWrapText(true);
         aide.setMinHeight(Region.USE_PREF_SIZE);
         HBox vues = new HBox(12, cote(choixA, vueA), cote(choixB, vueB));
@@ -95,7 +101,21 @@ class FenetrePoints extends Stage {
         montrer.setSelected(true);
         montrer.setMinWidth(Region.USE_PREF_SIZE);
         montrer.setOnAction(e -> afficherPoints());
-        HBox ligneTrouves = new HBox(14, montrer, trouves);
+        loupe.setSelected(true);
+        loupe.setMinWidth(Region.USE_PREF_SIZE);
+        loupe.setOnAction(e -> reglerLoupe());
+        reglerLoupe();
+        ajouter.setDefaultButton(true);
+        ajouter.setOnAction(e -> ajouterPoint());
+        abandonner.setOnAction(e -> {
+            attenteA = attenteB = null;
+            afficherMessage("", false);
+            afficherPoints();
+        });
+        for (Button b : new Button[]{ajouter, abandonner}) b.setMinWidth(Region.USE_PREF_SIZE);
+        trouves.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(trouves, Priority.ALWAYS);
+        HBox ligneTrouves = new HBox(14, loupe, montrer, trouves, abandonner, ajouter);
         ligneTrouves.setAlignment(Pos.CENTER_LEFT);
         vueA.survol = vueB.survol = this::survoler;
 
@@ -208,14 +228,53 @@ class FenetrePoints extends Stage {
             afficherMessage("Choisissez deux photos différentes.", true);
             return;
         }
+        boolean autreClique = gauche ? attenteB != null && !proposeB : attenteA != null && !proposeA;
         if (gauche) attenteA = new double[]{u, v};
         else attenteB = new double[]{u, v};
-        if (attenteA != null && attenteB != null) {
-            points.add(new PointControle(a.id(), attenteA[0], attenteA[1], b.id(), attenteB[0], attenteB[1]));
-            attenteA = attenteB = null;
-            afficherMessage("Point ajouté. Cliquez sur « Appliquer » quand vous avez terminé.", false);
-        } else afficherMessage("Cliquez maintenant sur le même détail " + (gauche ? "à droite." : "à gauche."), false);
+        if (autreClique) {
+            ajouterPoint();
+            return;
+        }
+        proposer(gauche, a, b);
         afficherPoints();
+    }
+
+    /** Place de l'autre côté le point estimé, à confirmer ou à corriger d'un clic. */
+    private void proposer(boolean gauche, Photo a, Photo b) {
+        Photo source = gauche ? a : b, cible = gauche ? b : a;
+        double[] clic = gauche ? attenteA : attenteB;
+        String cote = gauche ? "à droite" : "à gauche";
+        Report.Lien lien = liaison.calage(source, cible);
+        boolean calee = lien != null;
+        if (!calee) lien = Report.parPoints(points.stream().filter(p -> p.concerne(source.id(), cible.id())).map(p -> {
+            double[] s = p.sur(source.id()), c = p.sur(cible.id());
+            return new double[]{s[0], s[1], c[0], c[1]};
+        }).toList());
+        Report.Estimation e = lien == null ? null : Report.estimer(lien, source.reduite(), cible.reduite(), clic[0], clic[1]);
+        double[] estime = e == null ? null : new double[]{e.u(), e.v()};
+        if (gauche) attenteB = estime;
+        else attenteA = estime;
+        proposeA = !gauche;
+        proposeB = gauche;
+        if (e != null) {
+            (gauche ? vueB : vueA).rendreVisible(e.u(), e.v());
+            afficherMessage(e.reconnu() ? "Détail retrouvé " + cote + ". S'il est juste, cliquez sur « Ajouter ce point » ; sinon, cliquez au bon endroit."
+                    : "Position approximative " + cote + " : vérifiez-la, et cliquez au bon endroit si besoin.", false);
+        } else afficherMessage(calee ? "Ce détail ne semble pas visible " + cote + ". S'il l'est, cliquez dessus ; sinon, choisissez-en un autre."
+                : "Cliquez maintenant sur le même détail " + cote + ".", false);
+    }
+
+    private void ajouterPoint() {
+        if (attenteA == null || attenteB == null) return;
+        points.add(new PointControle(choixA.getValue().id(), attenteA[0], attenteA[1], choixB.getValue().id(), attenteB[0], attenteB[1]));
+        attenteA = attenteB = null;
+        afficherMessage("Point ajouté. Cliquez sur « Appliquer » quand vous avez terminé.", false);
+        afficherPoints();
+    }
+
+    private void reglerLoupe() {
+        vueA.activerLoupe(loupe.isSelected());
+        vueB.activerLoupe(loupe.isSelected());
     }
 
     private void afficherPoints() {
@@ -250,13 +309,18 @@ class FenetrePoints extends Stage {
         if (n == 0) liste.getChildren().add(new Label("Aucun point ajouté à la main entre ces deux photos."));
         if (attenteA != null) vueA.ajouterRepere(attenteA[0], attenteA[1], "?", true);
         if (attenteB != null) vueB.ajouterRepere(attenteB[0], attenteB[1], "?", true);
+        // Les deux loupes côte à côte permettent de comparer avant d'ajouter.
+        vueA.epingler(attenteA);
+        vueB.epingler(attenteB);
+        ajouter.setVisible(attenteA != null && attenteB != null);
+        abandonner.setVisible(attenteA != null || attenteB != null);
         oublier.setDisable(!positions.containsKey(a.id()));
         placer.setDisable(placees.contains(a.id()) && !positions.containsKey(a.id()));
     }
 
     /** Chaque point a la même couleur des deux côtés. */
     private void afficherAutomatiques(Photo a, Photo b) {
-        List<Automatique> tous = a == b ? List.of() : automatiques.entre(a.id(), b.id());
+        List<Automatique> tous = a == b ? List.of() : liaison.points(a.id(), b.id());
         affiches = montrer.isSelected() ? repartir(tous, AFFICHES_MAX) : List.of();
         for (int i = 0; i < affiches.size(); i++) {
             Color couleur = Color.hsb(i * 137.508 % 360, 0.85, 1);      // angle d'or : deux points de suite contrastent

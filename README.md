@@ -53,6 +53,9 @@ Le mode d'emploi illustré s'ouvre dans le programme avec le menu « Aide » ou 
 
 ![Panorama simple assemblé à partir de cinq photos](docs/captures/panorama-simple.jpg)
 
+La molette agrandit l'aperçu sous la souris, jusqu'à voir ses pixels ; faites glisser pour vous déplacer. Le zoom ne change
+pas l'image enregistrée.
+
 Conseils de prise de vue : pivotez sur place, gardez de préférence le même zoom et environ
 un tiers de zone commune entre deux photos.
 
@@ -196,12 +199,16 @@ Une photo sans détail net (plafond, ciel, mur uni) peut ne pas être raccordée
 Ouvrez alors « Points de contrôle… » dans le menu Options :
 
 - **Il reste quelque chose à viser** : choisissez la photo à gauche, une voisine déjà placée à
-  droite, puis cliquez sur le même détail des deux côtés. Deux points suffisent, trois ou quatre
+  droite, puis cliquez sur un détail d'un côté. Le programme propose le même de l'autre côté, à confirmer par
+  « Ajouter ce point » ou à corriger d'un clic. Une loupe suit la souris. Deux points suffisent, trois ou quatre
   bien écartés sont préférables. Molette pour zoomer, glisser pour se déplacer.
 - **La photo est totalement unie** : indiquez son azimut (0° au centre du panorama), son élévation
   (90° au zénith, -90° au sol) et son roulis, puis « Placer la photo de gauche ».
 
-![Quatre points communs désignés sur deux photos](docs/captures/points-de-controle.jpg)
+![Un détail choisi à gauche et retrouvé à droite](docs/captures/points-de-controle.jpg)
+
+La position proposée vient du calage si les deux photos sont placées, sinon des points déjà posés entre elles (au moins un) ;
+elle est affinée en comparant les pixels. Le message distingue un détail retrouvé d'une position approximative.
 
 Les pastilles de couleur sont les points trouvés par le programme et retenus pour le calage, 40 au plus par paire, répartis
 sur la zone commune. Survolez-en une pour voir sa jumelle et leur écart. Placez vos points là où il n'y en a pas.
@@ -277,7 +284,9 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Champ` | Champ visuel et place d'une image dans la sphère complète |
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
 | `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
-| `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |
+| `FenetrePoints`, `PointControle`, `Position` | Raccord manuel des photos non placées |
+| `Report` | Position, sur une photo, d'un détail désigné sur une autre |
+| `VueZoom`, `VueApercu` | Image zoomable, avec repères et loupe ; aperçu de la fenêtre principale |
 | `Cadrage` | Centre et orientation choisis pour l'image de sortie |
 | `Exposition` | Gains par photo et vignettage |
 | `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
