@@ -99,7 +99,7 @@ class SphereStitcherTest {
 
         Path fichier = dossier.resolve("sphère.jpg");
         ImageService images = new ImageService();
-        images.enregistrerJpeg(rendu.image(), Champ.complet(1024, 512), fichier);
+        images.enregistrer(rendu.image(), Champ.complet(1024, 512), Enregistrement.parDefaut(Enregistrement.Format.JPEG), fichier);
         assertTrue(Files.readString(fichier, StandardCharsets.ISO_8859_1)
                 .contains("GPano:ProjectionType=\"equirectangular\""));
         assertEquals(1024, images.charger(fichier).cols());
@@ -140,7 +140,7 @@ class SphereStitcherTest {
         assertEquals(champ.vertical(), opencv.champ().vertical(), 4);
 
         Path fichier = dossier.resolve("partiel.jpg");
-        new ImageService().enregistrerJpeg(opencv.image(), opencv.champ(), fichier);
+        new ImageService().enregistrer(opencv.image(), opencv.champ(), Enregistrement.parDefaut(Enregistrement.Format.JPEG), fichier);
         assertTrue(Files.readString(fichier, StandardCharsets.ISO_8859_1)
                 .contains("GPano:CroppedAreaLeftPixels=\"" + opencv.champ().gauche() + "\""));
         assertEquals(opencv.champ(), ImageService.lireChamp(fichier));

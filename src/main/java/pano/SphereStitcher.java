@@ -216,6 +216,11 @@ class SphereStitcher {
         return rendu.dessiner(calage.source(source, utiles), utiles, calage.alignement, calage.exposition, calage.coutures, largeur, fin, suivi);
     }
 
+    /** Largeur de la sphère entière à l'export, pour des photos de ces tailles. */
+    static int largeurExport(Calage calage, int[][] tailles) {
+        return RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMaxExport());
+    }
+
     /** Plus grande largeur raisonnable : la fusion demande environ 25 octets par pixel de panorama. */
     static int largeurMaxExport() {
         long memoire = ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean())

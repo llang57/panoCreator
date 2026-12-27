@@ -17,3 +17,6 @@
 .legende .label { -fx-text-fill: white; }
 .attente { -fx-text-fill: white; -fx-font-size: 20px; -fx-padding: 24; }
 .visionneuse { -fx-background-color: black; }
+.ombre { -fx-fill: rgba(17, 24, 39, 0.62); }
+.limites { -fx-fill: transparent; -fx-stroke: #22d3ee; -fx-stroke-width: 2; }
+.poignee { -fx-fill: white; -fx-stroke: #0e7490; -fx-stroke-width: 1; }

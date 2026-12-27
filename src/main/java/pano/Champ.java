@@ -27,6 +27,15 @@ record Champ(int total, int gauche, int haut, int largeur, int hauteur) {
         return new Champ(total, gauche + cadre.x(), haut + cadre.y(), cadre.width(), cadre.height());
     }
 
+    /** Place de la même image une fois mise à une autre taille. */
+    Champ reduire(int l, int h) {
+        if (l == largeur && h == hauteur) return this;
+        if (largeur == total && hauteur == total / 2) return complet(l, h);
+        double echelle = (double) l / largeur;
+        int t = Math.max(l, 2 * Math.max(h, (int) Math.round(total * echelle / 2)));
+        return new Champ(t, Math.clamp(Math.round(gauche * echelle), 0, t - l), Math.clamp(Math.round(haut * echelle), 0, t / 2 - h), l, h);
+    }
+
     double horizontal() {
         return Math.min(360, 360.0 * largeur / total);
     }

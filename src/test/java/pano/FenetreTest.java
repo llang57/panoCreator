@@ -96,6 +96,47 @@ class FenetreTest {
             assertTrue(Files.exists(plane), surFenetre(vue.statut::getText));
             assertNull(ImageService.lireChamp(plane));
 
+            // Le curseur suit la projection, et l'image obtenue suit le curseur.
+            surFenetre(() -> {
+                assertFalse(vue.reglageProjection.isVisible(), "vue trop étroite pour en régler la largeur");
+                vue.projection.setValue(ProjectionSortie.PANINI);
+                assertTrue(vue.reglageProjection.isVisible());
+                assertEquals(100, vue.reglage.getValue());
+                vue.reglage.setValue(150);
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            assertEquals(150, surFenetre(vue.reglage::getValue), 1e-9);
+
+            // Fenêtre d'enregistrement : limites, format et taille se retrouvent dans le fichier.
+            Path decoupee = dossier.resolve("decoupee.png");
+            Enregistrement choix = surFenetre(() -> {
+                vue.enregistrer.fire();
+                FenetreEnregistrement f = controleur.fenetreEnregistrement;
+                f.gauche.getValueFactory().setValue(25.0);
+                f.droite.getValueFactory().setValue(25.0);
+                f.haut.getValueFactory().setValue(90.0);
+                f.bas.getValueFactory().setValue(50.0);
+                assertEquals(0, f.bas.getValue(), "les bords ne se croisent pas");
+                f.haut.getValueFactory().setValue(0.0);
+                f.format.setValue(Enregistrement.Format.PNG);
+                f.taille.setValue(Enregistrement.Taille.LIBRE);
+                f.largeur.setText("beaucoup");
+                assertNull(f.lire());
+                f.largeur.setText("200 px");
+                f.hide();
+                return f.lire();
+            });
+            assertEquals(new Enregistrement.Limites(0.25, 0, 0.75, 1), choix.limites());
+            surFenetre(() -> {
+                controleur.exporter(decoupee, choix);
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            assertTrue(Files.exists(decoupee), surFenetre(vue.statut::getText));
+            assertEquals(200, images.charger(decoupee).cols());
+
             surFenetre(() -> {
                 controleur.visualiser(sortie);
                 return null;
@@ -110,7 +151,7 @@ class FenetreTest {
 
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(8, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(9, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {

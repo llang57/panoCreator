@@ -26,14 +26,18 @@ class ProjectionSortieTest {
 
     private static double[] versSphere(ProjectionSortie p, double x, double y) {
         double[] d = new double[2];
-        p.versSphere(x, y, d);
+        new MiseAPlat(p).versSphere(x, y, d);
         return new double[]{Math.toDegrees(d[0]), Math.toDegrees(d[1])};
     }
 
     /** Le clic qui choisit le centre doit désigner ce que l'image montre à cet endroit. */
     @ParameterizedTest
     @EnumSource
-    void imageEtClicConcordent(ProjectionSortie p) {
+    void imageEtClicConcordent(ProjectionSortie type) {
+        for (double reglage : new double[]{type.min, (type.min + type.max) / 2, type.depart, type.max}) imageEtClicConcordent(new MiseAPlat(type, reglage));
+    }
+
+    private static void imageEtClicConcordent(MiseAPlat p) {
         try (var r = p.appliquer(reperes()); UShortIndexer lu = r.image().createIndexer()) {
             int l = r.image().cols(), h = r.image().rows();
             for (double u : new double[]{0.3, 0.45, 0.62, 0.8})
@@ -66,6 +70,38 @@ class ProjectionSortieTest {
         assertArrayEquals(new double[]{90, 0}, versSphere(ProjectionSortie.TUNNEL, 2, 0), 1e-9);
     }
 
+    /** Un point montré doit revenir à sa direction, quel que soit l'effet choisi. */
+    @Test
+    void lEffetPaniniResteReversible() {
+        for (double effet : new double[]{0, 30, 100, 150, 200}) {
+            var p = new MiseAPlat(ProjectionSortie.PANINI, effet);
+            double[] bord = new double[2], avant = {-10, 0};
+            p.versSphere(p.demiLargeur(), 0, bord);
+            assertEquals(65 + 45 * Math.min(1, effet / 100), Math.toDegrees(bord[0]), 1e-6, "effet " + effet);
+            for (double x = -p.demiLargeur(); x <= p.demiLargeur(); x += 0.05) {
+                double[] d = new double[2];
+                p.versSphere(x, 0.3, d);
+                assertTrue(d[0] > avant[0], "pas de repli, effet " + effet);
+                assertTrue(p.montre(d[0], d[1]));
+                avant = d;
+            }
+        }
+        double[] plane = new double[2], panini = new double[2];
+        new MiseAPlat(ProjectionSortie.PLANE).versSphere(1.1, -0.4, plane);
+        new MiseAPlat(ProjectionSortie.PANINI, 0).versSphere(1.1, -0.4, panini);
+        assertArrayEquals(plane, panini, 1e-9);
+    }
+
+    /** Le réglage est la part de la largeur qu'occupe la planète, dont le bord est l'horizon. */
+    @Test
+    void leCurseurRegleLaTailleDeLaPlanete() {
+        for (double part : new double[]{15, 41, 90}) {
+            var p = new MiseAPlat(ProjectionSortie.PLANETE, part);
+            assertEquals(0.5, p.versRendu(0.5, 0.5 - part / 200)[1], 1e-9);
+        }
+        assertEquals(90, new MiseAPlat(ProjectionSortie.PLANETE, 500).reglage());
+    }
+
     @Test
     void signaleCeQuiSortDeLImage() {
         try (Mat masque = new Mat(H, L, CV_8U, Scalar.BLACK)) {
@@ -73,10 +109,12 @@ class ProjectionSortieTest {
                 for (int y = H / 2 - H / 9; y < H / 2 + H / 9; y++)
                     for (int x = L / 2 - L * 100 / 360; x < L / 2 + L * 100 / 360; x++) m.put(y, x, 255);
             }
-            assertEquals(0, ProjectionSortie.CYLINDRIQUE.perte(masque), 1e-9);
-            assertEquals(0, ProjectionSortie.PANINI.perte(masque), 1e-9);
-            assertEquals(0.35, ProjectionSortie.PLANE.perte(masque), 0.02);      // 130° gardés sur 200°
-            for (var p : ProjectionSortie.POUR_SPHERE) assertEquals(0, p.perte(masque));
+            assertEquals(0, new MiseAPlat(ProjectionSortie.CYLINDRIQUE).perte(masque), 1e-9);
+            assertEquals(0, new MiseAPlat(ProjectionSortie.PANINI).perte(masque), 1e-9);
+            assertEquals(0.35, new MiseAPlat(ProjectionSortie.PLANE).perte(masque), 0.02);      // 130° gardés sur 200°
+            assertEquals(0.5, new MiseAPlat(ProjectionSortie.CYLINDRIQUE, 100).perte(masque), 0.02);
+            assertEquals(200, MiseAPlat.etendue(masque), 1);
+            for (var p : ProjectionSortie.POUR_SPHERE) assertEquals(0, new MiseAPlat(p).perte(masque));
         }
     }
 
@@ -84,7 +122,7 @@ class ProjectionSortieTest {
     @Test
     void neMontrePasLeRaccord() {
         Mat gris = new Mat(H, L, CV_8UC3, Scalar.all(120)), masque = new Mat(H, L, CV_8U, Scalar.all(255));
-        try (var r = ProjectionSortie.PLANETE.appliquer(new RenduSpherique.Resultat(gris, masque, 1))) {
+        try (var r = new MiseAPlat(ProjectionSortie.PLANETE).appliquer(new RenduSpherique.Resultat(gris, masque, 1))) {
             double[] min = new double[1], max = new double[1];
             minMaxLoc(r.image().reshape(1), min, max, null, null, null);
             assertEquals(120, min[0]);

@@ -196,25 +196,39 @@ class ImageService {
 
     /** Le TIFF et le PNG gardent les 16 bits ; le JPEG n'en a que 8. */
     void enregistrer(Mat image, Path fichier) throws IOException {
-        String format = extension(fichier);
-        if (format.startsWith("tif") || format.equals("png")) {
-            try (BytePointer tampon = new BytePointer(); IntPointer options = new IntPointer(0L)) {
-                if (!imencode("." + format, image, tampon, options)) throw new IOException("L'image n'a pas pu être encodée.");
+        enregistrer(image, null, Enregistrement.parDefaut(Enregistrement.Format.de(fichier)), fichier);
+    }
+
+    /**
+     * Seuls le format, la qualité et la compression sont lus dans {@code choix} : l'image est déjà découpée et réduite.
+     *
+     * @param champ inscrit dans un JPEG, null s'il est inconnu ou sans objet
+     */
+    void enregistrer(Mat image, Champ champ, Enregistrement choix, Path fichier) throws IOException {
+        if (choix.format() == Enregistrement.Format.JPEG) {
+            if (champ == null) Files.write(fichier, encoderJpeg(image, choix.qualite()));
+            else enregistrerJpeg(image, champ, choix.qualite(), fichier);
+        } else {
+            boolean png = choix.format() == Enregistrement.Format.PNG;
+            try (BytePointer tampon = new BytePointer();
+                 IntPointer options = new IntPointer(png ? IMWRITE_PNG_COMPRESSION : IMWRITE_TIFF_COMPRESSION,
+                         png ? choix.compression().png : choix.compression().tiff)) {
+                if (!imencode(png ? ".png" : ".tif", image, tampon, options)) throw new IOException("L'image n'a pas pu être encodée.");
                 try (FileChannel sortie = FileChannel.open(fichier, StandardOpenOption.CREATE,
                         StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
                     ByteBuffer octets = tampon.asByteBuffer();
                     while (octets.hasRemaining()) sortie.write(octets);
                 }
             }
-        } else Files.write(fichier, encoderJpeg(image));
+        }
     }
 
     /**
      * JPEG portant son champ visuel : en XMP « Photo Sphere » de Google, pour les visionneuses 360°,
      * et en clair dans la description EXIF, faute de balise EXIF prévue pour cela.
      */
-    void enregistrerJpeg(Mat image, Champ champ, Path fichier) throws IOException {
-        byte[] jpeg = encoderJpeg(image);
+    private void enregistrerJpeg(Mat image, Champ champ, int qualite, Path fichier) throws IOException {
+        byte[] jpeg = encoderJpeg(image, qualite);
         byte[] xmp = ("http://ns.adobe.com/xap/1.0/\0" + """
                 <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
                 <rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/"
@@ -249,12 +263,12 @@ class ImageService {
                 .putInt(0).put(ascii).array();
     }
 
-    private byte[] encoderJpeg(Mat image) throws IOException {
+    private byte[] encoderJpeg(Mat image, int qualite) throws IOException {
         if (Math.max(image.cols(), image.rows()) > 65_500)
             throw new IOException("Panorama trop grand pour le format JPEG : choisissez PNG ou TIFF.");
 
         try (Mat image8 = en8Bits(image); BytePointer tampon = new BytePointer();
-             IntPointer options = new IntPointer(IMWRITE_JPEG_QUALITY, 95)) {
+             IntPointer options = new IntPointer(IMWRITE_JPEG_QUALITY, qualite)) {
             if (!imencode(".jpg", image8, tampon, options))
                 throw new IOException("L'image n'a pas pu être encodée.");
             byte[] octets = new byte[Math.toIntExact(tampon.limit())];
@@ -302,6 +316,25 @@ class ImageService {
         Mat reduite = new Mat();
         resize(image, reduite, new Size(Math.max(1, (int) Math.round(image.cols() * echelle)),
                 Math.max(1, (int) Math.round(image.rows() * echelle))), 0, 0, INTER_AREA);
+        return reduite;
+    }
+
+    /** Inverse de {@link #versImage}. */
+    Mat depuisImage(Image image) {
+        int l = (int) image.getWidth(), h = (int) image.getHeight();
+        byte[] pixels = new byte[4 * l * h];
+        image.getPixelReader().getPixels(0, 0, l, h, PixelFormat.getByteBgraPreInstance(), pixels, 0, 4 * l);
+        Mat bgr = new Mat();
+        try (Mat bgra = new Mat(h, l, CV_8UC4)) {
+            bgra.<ByteBuffer>createBuffer().put(pixels);
+            cvtColor(bgra, bgr, COLOR_BGRA2BGR);
+        }
+        return bgr;
+    }
+
+    Mat redimensionner(Mat image, int largeur, int hauteur) {
+        Mat reduite = new Mat();
+        resize(image, reduite, new Size(largeur, hauteur), 0, 0, INTER_AREA);
         return reduite;
     }
 

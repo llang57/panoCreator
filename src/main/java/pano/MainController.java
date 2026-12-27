@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -39,8 +40,12 @@ class MainController {
     private record Import(List<Photo> photos, List<String> refusees, int doublons) {
     }
 
-    /** @param cadre partie affichée du panorama entier : gauche, haut, largeur, hauteur, de 0 à 1 */
-    private record Apercu(Image image, Set<Integer> utilisees, Sphere sphere, double[] cadre, String message) {
+    /**
+     * @param cadre   partie affichée du panorama entier : gauche, haut, largeur, hauteur, de 0 à 1
+     * @param pleine  taille approximative de l'image enregistrée, en pixels
+     * @param etendue largeur de la vue qui contiendrait toutes les photos, en degrés
+     */
+    private record Apercu(Image image, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message) {
     }
 
     private final MainView vue;
@@ -60,9 +65,9 @@ class MainController {
      * @param simple panorama partiel à découper, et non photo 360°
      */
     private record Sphere(List<Photo> photos, SphereStitcher.Calage base, SphereStitcher.Calage calage, Cadrage cadrage,
-                          ProjectionSortie projection, List<PointControle> points, boolean simple, boolean recadrer) {
+                          MiseAPlat projection, List<PointControle> points, boolean simple, boolean recadrer) {
 
-        Sphere(List<Photo> photos, SphereStitcher.Calage base, Cadrage cadrage, ProjectionSortie projection,
+        Sphere(List<Photo> photos, SphereStitcher.Calage base, Cadrage cadrage, MiseAPlat projection,
                List<PointControle> points, boolean simple, boolean recadrer) {
             this(photos, base, cadrage == Cadrage.NEUTRE ? base : SphereStitcher.orienter(base, cadrage.rotation()),
                     cadrage, projection, points, simple, recadrer);
@@ -83,6 +88,13 @@ class MainController {
     private double[] cadreApercu;
     /** Choix gardé séparément pour chaque type d'image : ils n'ont pas les mêmes projections. */
     private ProjectionSortie projectionPanorama = ProjectionSortie.SPHERIQUE, projectionSphere = ProjectionSortie.EQUIRECTANGULAIRE;
+    private final Map<ProjectionSortie, Double> reglages = new EnumMap<>(ProjectionSortie.class);   // ceux de départ n'y sont pas
+    private boolean curseurAdapte;                        // le curseur change sans que l'utilisateur y touche
+    private int[] taillePleine;
+    private double etendue = 360;
+    private Enregistrement dernierChoix = Enregistrement.parDefaut(Enregistrement.Format.JPEG);
+    private Image imageDecoupee;                          // celle à laquelle s'appliquent les limites du dernier choix
+    FenetreEnregistrement fenetreEnregistrement;
     private Map<String, double[]> reperes = Map.of();     // photos du dernier calage, pour garder l'orientation au suivant
     private boolean orientable;                           // panorama simple confié au moteur sphérique, seul orientable
     private FenetrePoints fenetrePoints;
@@ -109,6 +121,7 @@ class MainController {
             orientable = false;
             projectionPanorama = ProjectionSortie.SPHERIQUE;
             projectionSphere = ProjectionSortie.EQUIRECTANGULAIRE;
+            reglages.clear();
             vue.centrer.setSelected(false);
             vue.reinitialiserTons();
             if (fenetrePoints != null) fenetrePoints.close();
@@ -116,13 +129,18 @@ class MainController {
             photosModifiees();
         });
         vue.recadrer.setOnAction(e -> actualiserApercu());
-        vue.enregistrer.setOnAction(e -> choisirDestination());
+        vue.enregistrer.setOnAction(e -> preparerEnregistrement());
         vue.voir.setOnAction(e -> visualiserResultat());
         vue.ouvrirPanorama.setOnAction(e -> choisirPanorama());
         vue.setOnDragOver(this::survoler);
         vue.setOnDragDropped(this::deposer);
         vue.type.setOnAction(e -> actualiserApercu());
         vue.projection.setOnAction(e -> projectionChoisie());
+        vue.reglage.valueProperty().addListener((o, avant, apres) -> projectionReglee(apres.doubleValue()));
+        vue.reglage.valueChangingProperty().addListener((o, avant, apres) -> reglagesModifies());
+        vue.reglage.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2) reglageDeDepart();
+        });
         vue.enSphere.addListener((o, avant, apres) -> proposerProjections());
         proposerProjections();
         vue.points.setOnAction(e -> ouvrirPoints());
@@ -313,7 +331,7 @@ class MainController {
         Map<String, Position> placements = Map.copyOf(positions);
         Cadrage voulu = cadrage;
         Map<String, double[]> anciens = Map.copyOf(reperes);
-        ProjectionSortie pourPanorama = projectionPanorama, pourSphere = projectionSphere;
+        MiseAPlat pourPanorama = regler(projectionPanorama), pourSphere = regler(projectionSphere);
         boolean oriente = orientable || voulu != Cadrage.NEUTRE || !pourPanorama.directe();
         Tons tons = vue.tons();
         Task<Apercu> tache = new Calcul<>() {
@@ -330,7 +348,10 @@ class MainController {
                 try (PointerScope memoire = new PointerScope()) {
                     var resultat = assembleur.assembler(selection.stream().map(Photo::reduite).toList(), recadrer);
                     Image image = affichable(resultat.image());
-                    return new Apercu(image, resultat.utilisees(), null, null, "Le panorama est prêt à être enregistré."
+                    Photo p = selection.getFirst();               // le Stitcher travaille à l'échelle des photos reçues
+                    double echelle = (double) p.largeur() / p.reduite().cols();
+                    int[] pleine = {(int) (echelle * resultat.image().cols()), (int) (echelle * resultat.image().rows())};
+                    return new Apercu(image, resultat.utilisees(), null, null, pleine, 360, "Le panorama est prêt à être enregistré."
                             + (oriente ? " Son orientation et sa projection ne sont pas réglables : le calage précis de ces photos a échoué." : ""));
                 }
             }
@@ -360,6 +381,9 @@ class MainController {
         boolean enSphere = photo360();
         vue.enSphere.set(enSphere);
         cadreApercu = apercu.cadre();
+        taillePleine = apercu.pleine();
+        etendue = apercu.etendue();
+        proposerProjections();
         reperes = sphere == null ? Map.of() : rotations(sphere.photos, sphere.base);
         vue.melangeur.setVisible(sphere != null && !sphere.calage.piles().isEmpty());
         Set<String> placees = apercu.utilisees().stream().map(i -> selection.get(i).id()).collect(Collectors.toSet());
@@ -406,6 +430,28 @@ class MainController {
             vue.projection.setValue(choisie);
             vue.projection.setOnAction(action);
         } else vue.projection.setValue(choisie);
+        MiseAPlat mise = regler(choisie);
+        double max = choisie.enLargeur() ? Math.min(Math.ceil(etendue), choisie.max) : choisie.max;
+        if (vue.reglage.isValueChanging()) return;            // ne pas retirer le curseur des mains
+        curseurAdapte = true;
+        vue.presenterReglage(mise, max);
+        curseurAdapte = false;
+    }
+
+    private MiseAPlat regler(ProjectionSortie type) {
+        return new MiseAPlat(type, reglages.getOrDefault(type, type.depart));
+    }
+
+    private void projectionReglee(double valeur) {
+        if (curseurAdapte || projection().directe()) return;
+        reglages.put(projection(), valeur);
+        reglagesModifies();
+    }
+
+    private void reglageDeDepart() {
+        if (reglages.remove(projection()) == null) return;
+        proposerProjections();
+        reglagesModifies();
     }
 
     private void projectionChoisie() {
@@ -413,6 +459,7 @@ class MainController {
         if (choisie == null || choisie == projection()) return;
         if (vue.enSphere.get()) projectionSphere = choisie;
         else projectionPanorama = choisie;
+        proposerProjections();
         if (photos.size() < 2) return;
         if (sphere == null) rendreOrientable();
         else reglagesModifies();
@@ -440,7 +487,7 @@ class MainController {
 
     /** Faux tant que l'aperçu ne correspond pas aux curseurs, à l'orientation et à la projection. */
     private boolean reglageAJour() {
-        return sphere == null || sphere.cadrage == cadrage && sphere.projection == projection()
+        return sphere == null || sphere.cadrage == cadrage && sphere.projection.equals(regler(projection()))
                 && (sphere.base.piles().isEmpty() || sphere.base.tons().equals(vue.tons()));
     }
 
@@ -452,12 +499,12 @@ class MainController {
     /** Refait la fusion et le rendu, sans recaler les photos. */
     private void appliquerReglages() {
         if (reglageAJour() || exportEnCours || vue.clairs.isValueChanging() || vue.moyens.isValueChanging()
-                || vue.fonces.isValueChanging()) return;
+                || vue.fonces.isValueChanging() || vue.reglage.isValueChanging()) return;
         if (apercuEnCours != null) apercuEnCours.cancel(false);
         Sphere actuelle = sphere;
         Tons tons = vue.tons();
         Cadrage voulu = cadrage;
-        ProjectionSortie projection = projection();
+        MiseAPlat projection = regler(projection());
         Task<Apercu> tache = new Calcul<>() {
             @Override
             protected Apercu call() throws Exception {
@@ -487,7 +534,7 @@ class MainController {
     }
 
     private Apercu apercuSpherique(List<Photo> selection, List<IndiceObjectif> indices, List<PointControle> choisis,
-                                   Map<String, Position> placements, Cadrage cadrage, ProjectionSortie projection,
+                                   Map<String, Position> placements, Cadrage cadrage, MiseAPlat projection,
                                    Map<String, double[]> anciens, Tons tons, boolean carte, Suivi suivi)
             throws StitchException, IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
@@ -512,12 +559,14 @@ class MainController {
     private Apercu rendre(Sphere sphere, Suivi suivi) throws IOException {
         var calage = sphere.calage;
         var rendu = spherique.apercu(calage, LARGEUR_APERCU, suivi);
-        double perte = sphere.projection.perte(rendu.masque());
+        double perte = sphere.projection.perte(rendu.masque()), etendue = MiseAPlat.etendue(rendu.masque());
+        int[] entiere = sphere.projection.taille(SphereStitcher.largeurExport(calage, tailles(sphere.photos)));
         try (var projete = sphere.projection.appliquer(rendu);
              Rect c = sphere.cadre(projete); Mat image = new Mat(projete.image(), c).clone()) {
             double l = projete.image().cols(), h = projete.image().rows();
             return new Apercu(affichable(image), calage.utilisees(), sphere,
                     new double[]{c.x() / l, c.y() / h, c.width() / l, c.height() / h},
+                    new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, etendue,
                     message(sphere, projete.couverture(), perte) + " " + optiques(calage));
         }
     }
@@ -525,7 +574,7 @@ class MainController {
     private static String message(Sphere sphere, double couverture, double perte) {
         if (sphere.simple)
             return "Le panorama est prêt à être enregistré." + (perte < 0.02 ? "" : " La projection « " + sphere.projection
-                    + " » ne peut pas tout montrer : il manque environ " + Math.round(100 * perte) + " % de la vue.");
+                    + " » ne montre pas tout : il manque environ " + Math.round(100 * perte) + " % de la vue.");
         String vide = "les zones noires n'ont pas été photographiées ou pas raccordées.";
         return (couverture > 0.9999 ? "Sphère complète, prête à être enregistrée."
                 : "Sphère couverte à " + Math.floor(couverture * 1000) / 10 + " % : " + vide)
@@ -534,7 +583,7 @@ class MainController {
 
     /** Panorama simple que le Stitcher d'OpenCV ne sait pas traiter, ou à orienter ; null s'il convient. */
     private Apercu apercuSimpleSpherique(List<Photo> selection, List<IndiceObjectif> indices, boolean recadrer, boolean oriente, Cadrage cadrage,
-                                         ProjectionSortie projection, Map<String, double[]> anciens, Tons tons, boolean carte, Suivi suivi)
+                                         MiseAPlat projection, Map<String, double[]> anciens, Tons tons, boolean carte, Suivi suivi)
             throws IOException {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
@@ -734,36 +783,56 @@ class MainController {
 
     // ---- Export ----
 
-    private void choisirDestination() {
+    /** Demande le format, la taille et les limites de l'image, puis le nom du fichier. */
+    private void preparerEnregistrement() {
+        Image image = vue.apercu.getImage();
+        Enregistrement d = dernierChoix;
+        if (image != imageDecoupee)                          // les anciennes limites couperaient une autre image au hasard
+            d = d.avec(Enregistrement.Limites.ENTIERES);
+        boolean fine = sphere != null && photos.stream().anyMatch(Photo::fine);
+        fenetreEnregistrement = new FenetreEnregistrement(vue.getScene().getWindow(), image, taillePleine, fine,
+                photo360() && sphere.projection.directe(), d, choix -> {
+            dernierChoix = choix;
+            imageDecoupee = image;
+            choisirDestination(choix);
+        });
+        fenetreEnregistrement.show();
+    }
+
+    private void choisirDestination(Enregistrement choix) {
         FileChooser dialogue = new FileChooser();
         dialogue.setTitle("Enregistrer le panorama");
         dialogue.setInitialDirectory(dossierInitial());
-        dialogue.setInitialFileName(!photo360() ? "panorama.jpg" : sphere.projection.planete() ? "planete.jpg" : "sphere.jpg");
-        boolean fine = sphere != null && photos.stream().anyMatch(Photo::fine);
-        String profondeur = fine ? "16 bits, " : "";
-        FileChooser.ExtensionFilter jpeg = new FileChooser.ExtensionFilter("Image JPEG", "*.jpg", "*.jpeg"),
-                tiff = new FileChooser.ExtensionFilter("Image TIFF (" + profondeur + "pour la retouche)", "*.tif", "*.tiff"),
-                png = new FileChooser.ExtensionFilter("Image PNG (" + profondeur + "sans perte)", "*.png");
-        // Les visionneuses 360° ne reconnaissent les sphères qu'en JPEG.
-        dialogue.getExtensionFilters().addAll(jpeg, tiff, png);
-        File choix = dialogue.showSaveDialog(vue.getScene().getWindow());
-        if (choix == null) return;
+        dialogue.setInitialFileName((!photo360() ? "panorama." : sphere.projection.planete() ? "planete." : "sphere.")
+                + choix.format().extensions.getFirst());
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(choix.format().nom,
+                choix.format().extensions.stream().map(x -> "*." + x).toList()));
+        File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
+        if (fichier == null) return;
 
-        Path destination = choix.toPath();
-        if (!List.of("jpg", "jpeg", "tif", "tiff", "png").contains(ImageService.extension(destination))) {
-            FileChooser.ExtensionFilter choisi = dialogue.getSelectedExtensionFilter();
-            destination = destination.resolveSibling(destination.getFileName() + (choisi == png ? ".png" : choisi == tiff ? ".tif" : ".jpg"));
-            // Windows n'a demandé confirmation que pour le nom sans extension.
-            if (Files.exists(destination)) {
-                vue.afficherStatut("Le fichier " + destination.getFileName()
-                        + " existe déjà : choisissez un autre nom.", true);
-                return;
-            }
+        Path voulue = fichier.toPath(), destination = avecExtension(voulue, choix.format());
+        // Windows n'a demandé confirmation que pour le nom saisi.
+        if (!destination.equals(voulue) && Files.exists(destination)) {
+            vue.afficherStatut("Le fichier " + destination.getFileName() + " existe déjà : choisissez un autre nom.", true);
+            return;
         }
-        exporter(destination);
+        exporter(destination, choix);
+    }
+
+    /** Le type choisi l'emporte sur l'extension saisie. */
+    static Path avecExtension(Path fichier, Enregistrement.Format format) {
+        String extension = ImageService.extension(fichier), nom = fichier.getFileName().toString();
+        if (format.extensions.contains(extension)) return fichier;
+        boolean autreFormat = java.util.Arrays.stream(Enregistrement.Format.values()).anyMatch(f -> f.extensions.contains(extension));
+        if (autreFormat) nom = nom.substring(0, nom.lastIndexOf('.'));
+        return fichier.resolveSibling(nom + "." + format.extensions.getFirst());
     }
 
     void exporter(Path destination) {
+        exporter(destination, Enregistrement.parDefaut(Enregistrement.Format.de(destination)));
+    }
+
+    void exporter(Path destination, Enregistrement choix) {
         if (photos.stream().anyMatch(p -> p.fichier().toAbsolutePath().equals(destination.toAbsolutePath()))) {
             vue.afficherStatut("Ce fichier est une de vos photos d'origine : choisissez un autre nom.", true);
             return;
@@ -772,12 +841,13 @@ class MainController {
         boolean recadrer = vue.recadrer.isSelected();
         boolean carte = vue.carteGraphique.isSelected();
         Sphere calee = sphere;
+        Image affichee = vue.apercu.getImage();
         Task<String> tache = new Calcul<>() {
             @Override
             protected String call() throws Exception {
                 CarteGraphique.activer(carte);
                 if (calee != null)
-                    return exporterSphere(calee, destination, suivi());
+                    return exporterSphere(calee, choix, destination, suivi());
                 try (PointerScope memoire = new PointerScope()) {
                     List<Mat> pleines = new ArrayList<>();
                     for (Photo photo : selection) {
@@ -791,13 +861,11 @@ class MainController {
                     updateProgress(-1, 1);
                     var resultat = assembleur.assembler(pleines, recadrer);
                     updateMessage("Enregistrement…");
-                    Champ champ = resultat.champ();
-                    if (champ != null && estJpeg(destination)) images.enregistrerJpeg(resultat.image(), champ, destination);
-                    else images.enregistrer(resultat.image(), destination);
-
+                    Enregistrement.Limites limites = Reperage.reporter(choix.limites(), images.depuisImage(affichee), resultat.image());
+                    Fichier ecrit = ecrire(resultat.image(), new Rect(0, 0, resultat.image().cols(), resultat.image().rows()),
+                            resultat.champ(), choix.avec(limites), destination);
                     String ecartees = nomsEcartes(selection, resultat.utilisees());
-                    return "Panorama enregistré : " + destination + " (" + resultat.image().cols() + " × "
-                            + resultat.image().rows() + " pixels" + (champ == null ? "" : ", champ visuel " + champ) + ")."
+                    return "Panorama enregistré : " + destination + " (" + ecrit + ")."
                             + (ecartees.isEmpty() ? "" : " Photos non raccordées : " + ecartees + ".");
                 }
             }
@@ -818,44 +886,52 @@ class MainController {
         lancer(tache);
     }
 
-    private static boolean estJpeg(Path fichier) {
-        return List.of("jpg", "jpeg").contains(ImageService.extension(fichier));
+    /** Taille et champ visuel d'une image enregistrée ; champ null s'il est inconnu ou sans objet. */
+    private record Fichier(int largeur, int hauteur, Champ champ) {
+        @Override
+        public String toString() {
+            return largeur + " × " + hauteur + " pixels" + (champ == null ? "" : ", champ visuel " + champ);
+        }
     }
 
-    private String exporterSphere(Sphere calee, Path destination, Suivi suivi) throws IOException {
-        int[][] tailles = calee.photos.stream().map(p -> new int[]{p.largeur(), p.hauteur()}).toArray(int[][]::new);
+    /** Applique les limites et la taille choisies à la partie {@code utile} de l'image, puis l'écrit. */
+    private Fichier ecrire(Mat image, Rect utile, Champ champ, Enregistrement choix, Path destination) throws IOException {
+        try (Rect dedans = choix.limites().dans(utile.width(), utile.height());
+             Rect garde = new Rect(utile.x() + dedans.x(), utile.y() + dedans.y(), dedans.width(), dedans.height());
+             Mat partie = new Mat(image, garde)) {
+            int[] t = choix.reduire(garde.width(), garde.height());
+            Champ place = champ == null ? null : champ.decouper(garde).reduire(t[0], t[1]);
+            if (t[0] == garde.width() && t[1] == garde.height()) images.enregistrer(partie, place, choix, destination);
+            else try (Mat reduite = images.redimensionner(partie, t[0], t[1])) {
+                images.enregistrer(reduite, place, choix, destination);
+            }
+            return new Fichier(t[0], t[1], place);
+        }
+    }
+
+    private static int[][] tailles(List<Photo> photos) {
+        return photos.stream().map(p -> new int[]{p.largeur(), p.hauteur()}).toArray(int[][]::new);
+    }
+
+    private String exporterSphere(Sphere calee, Enregistrement choix, Path destination, Suivi suivi) throws IOException {
         RenduSpherique.Source source = i -> images.charger(calee.photos.get(i));
-        boolean jpeg = estJpeg(destination);
-        boolean fin = !jpeg && calee.photos.stream().anyMatch(Photo::fine);
+        boolean jpeg = choix.format() == Enregistrement.Format.JPEG;
+        boolean fin = !jpeg && choix.seizeBits() && calee.photos.stream().anyMatch(Photo::fine);
         String profondeur = fin ? ", 16 bits par couleur)." : ").";
         var projection = calee.projection;
-        var brut = spherique.dessiner(source, tailles, calee.calage, SphereStitcher.largeurMaxExport(), fin, suivi);
+        var brut = spherique.dessiner(source, tailles(calee.photos), calee.calage, SphereStitcher.largeurMaxExport(), fin, suivi);
         if (!projection.directe()) suivi.etape("Mise à plat…", 0.93);
-        try (var rendu = projection.appliquer(brut)) {
+        try (var rendu = projection.appliquer(brut); Rect utile = calee.cadre(rendu)) {
             suivi.etape("Enregistrement…", 0.95);
-            if (!projection.directe()) {
-                // Sans métadonnées 360° : les visionneuses déformeraient cette image.
-                try (Rect c = calee.cadre(rendu); Mat image = new Mat(rendu.image(), c).clone()) {
-                    images.enregistrer(image, destination);
-                    return "Image enregistrée : " + destination + " (projection « " + projection + " », "
-                            + image.cols() + " × " + image.rows() + " pixels" + profondeur
-                            + (calee.simple ? "" : " Pour une visionneuse 360°, choisissez la projection « "
-                            + ProjectionSortie.EQUIRECTANGULAIRE + " ».");
-                }
-            }
-            if (calee.simple) {
-                try (Rect c = calee.cadre(rendu); Mat image = new Mat(rendu.image(), c).clone()) {
-                    Champ champ = Champ.complet(rendu.image().cols(), rendu.image().rows()).decouper(c);
-                    if (jpeg) images.enregistrerJpeg(image, champ, destination);
-                    else images.enregistrer(image, destination);
-                    return "Panorama enregistré : " + destination + " (" + image.cols() + " × " + image.rows()
-                            + " pixels, champ visuel " + champ + profondeur;
-                }
-            }
-            Mat image = rendu.image();
-            if (jpeg) images.enregistrerJpeg(image, Champ.complet(image.cols(), image.rows()), destination);
-            else images.enregistrer(image, destination);
-            return "Photo sphérique enregistrée : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels" + profondeur
+            // Hors projection directe, pas de métadonnées 360° : les visionneuses déformeraient l'image.
+            Champ champ = projection.directe() ? Champ.complet(rendu.image().cols(), rendu.image().rows()) : null;
+            Fichier ecrit = ecrire(rendu.image(), utile, champ, choix, destination);
+            if (!projection.directe())
+                return "Image enregistrée : " + destination + " (projection « " + projection + " », " + ecrit + profondeur
+                        + (calee.simple ? "" : " Pour une visionneuse 360°, choisissez la projection « "
+                        + ProjectionSortie.EQUIRECTANGULAIRE + " ».");
+            if (calee.simple) return "Panorama enregistré : " + destination + " (" + ecrit + profondeur;
+            return "Photo sphérique enregistrée : " + destination + " (" + ecrit + profondeur
                     + (jpeg ? "" : " Pour une visionneuse 360°, enregistrez aussi en JPEG.");
         }
     }
@@ -895,6 +971,7 @@ class MainController {
     private void actualiserBoutons() {
         vue.parcourir.setDisable(exportEnCours);
         vue.type.setDisable(exportEnCours);
+        vue.reglageProjection.setDisable(exportEnCours || vue.apercu.getImage() == null);
         vue.projection.setDisable(exportEnCours || vue.apercu.getImage() == null);
         vue.points.setDisable(exportEnCours || photos.size() < 2);
         if (fenetrePoints != null && exportEnCours) fenetrePoints.close();

@@ -49,7 +49,7 @@ Le mode d'emploi illustré s'ouvre dans le programme avec le menu « Aide » ou 
 
 1. Déposez vos photos dans la fenêtre, dans n'importe quel ordre, ou cliquez au milieu pour les choisir.
 2. Le type d'image (panorama ou photo 360°) est reconnu, et l'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
-3. Cliquez sur « Enregistrer le panorama… » : l'assemblage est refait en pleine résolution.
+3. Cliquez sur « Enregistrer le panorama… », réglez au besoin le fichier : l'assemblage est refait en pleine résolution.
 
 ![Panorama simple assemblé à partir de cinq photos](docs/captures/panorama-simple.jpg)
 
@@ -106,9 +106,32 @@ La liste « Projection », en haut à droite, règle la façon de mettre la vue 
 
 ![Une photo sphérique en petite planète](docs/captures/petite-planete.jpg)
 
+Un curseur règle les projections qui s'y prêtent ; un double-clic le remet à sa valeur de départ.
+
+| Projection | Curseur |
+|---|---|
+| Cylindrique, plane | Largeur de la vue : de 40° à 360° ou 150°, sans dépasser ce que montrent les photos |
+| Panini | Effet, de 0 (projection plane) à 200 % ; 100 % est la forme classique |
+| Petite planète, planète inversée | Part de l'image qu'occupe la planète ou le ciel, de 15 à 90 % |
+
 Si la projection ne peut pas tout montrer, le programme indique la part coupée. Seules les projections « Sphérique » et
 « Image 360° » portent les métadonnées GPano : une visionneuse déformerait les autres.
 « Visualiser le résultat » montre toujours la vue de l'intérieur, quelle que soit la projection choisie.
+
+## Enregistrer
+
+« Enregistrer le panorama… » ouvre une fenêtre qui règle le fichier, puis demande son nom :
+
+- **Limites** : tirez les bords du cadre sur l'image, ou indiquez la part à couper de chaque côté, en %.
+- **Type** : JPEG, TIFF ou PNG.
+- **Compression** : qualité du JPEG, de 50 à 100 ; pour le TIFF (aucune, LZW, Deflate) et le PNG, sans perte.
+- **16 bits par couleur**, en TIFF et en PNG, si une photo a plus de 8 bits.
+- **Taille** : réelle, 8192, 3840 ou 1920 pixels pour le plus grand côté, ou largeur au choix. Jamais d'agrandissement.
+
+![La fenêtre d'enregistrement](docs/captures/enregistrement.jpg)
+
+Les choix sont gardés jusqu'à la fermeture du logiciel, sauf les limites, propres à chaque image. Une photo 360° découpée
+ou réduite garde des métadonnées GPano exactes.
 
 ## Photos sphériques 360°
 
@@ -201,7 +224,7 @@ sur le processeur ; le résultat est équivalent.
 | RAW : CR2, CR3, CRW, NEF, NRW, ARW, SR2, SRF, DNG, RAF, ORF, RW2, RWL, PEF, SRW, 3FR, ERF, KDC, MRW, IIQ | 16 bits |
 
 L'enregistrement se fait en JPEG, TIFF ou PNG. Si au moins une photo a plus de 8 bits, le TIFF et le
-PNG sont écrits en 16 bits, à choisir pour retoucher ensuite. Seul le JPEG porte les métadonnées 360°.
+PNG sont écrits par défaut en 16 bits, à choisir pour retoucher ensuite. Seul le JPEG porte les métadonnées 360°.
 
 Le JPEG indique aussi son champ visuel, même pour un panorama partiel : en clair dans la description EXIF
 (« Champ visuel : 203.2 x 48.9 degres »), et en XMP « GPano » (projection équirectangulaire, taille de la sphère
@@ -257,7 +280,9 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
 | `FusionExpositions`, `Tons` | Regroupement et fusion des expositions d'une même vue, dosage des tons |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
-| `ProjectionSortie` | Projections proposées et conversion du rendu équirectangulaire |
+| `ProjectionSortie`, `MiseAPlat` | Projections proposées et leur réglage ; conversion du rendu équirectangulaire |
+| `Enregistrement`, `FenetreEnregistrement`, `VueCadre` | Limites, format, compression et taille du fichier |
+| `Reperage` | Report des limites de l'aperçu sur l'image finale du `Stitcher` |
 | `CarteGraphique` | Détection et activation d'OpenCL |
 | `BibliothequesNatives` | Chargement d'OpenCV, LibRaw et FFmpeg selon le système ; contrôle par `PanoCreator --verifier` |
 | `LecteurRaw` | Développement des RAW (LibRaw) |

@@ -58,7 +58,7 @@
 <ol>
   <li>Faites glisser vos photos dans la fenêtre, ou cliquez au milieu pour les choisir. Leur ordre n'a pas d'importance.</li>
   <li>Patientez : le programme reconnaît s'il s'agit d'un panorama ou d'une photo à 360°, et l'aperçu apparaît tout seul.</li>
-  <li>Cliquez sur <b class="bouton">Enregistrer le panorama…</b> et choisissez un nom.</li>
+  <li>Cliquez sur <b class="bouton">Enregistrer le panorama…</b>, puis sur <b class="bouton">Choisir le nom et enregistrer…</b>.</li>
 </ol>
 <img src="captures/panorama-simple.jpg" width="1650" height="1080" alt="La fenêtre de PanoCreator avec cinq photos et le panorama obtenu">
 <p>Si le programme se trompe de type d'image, choisissez vous-même <b class="bouton">Panorama simple</b> ou <b class="bouton">Photo sphérique 360°</b> en haut à droite, à la place de <b class="bouton">Automatique</b>.</p>
@@ -87,7 +87,7 @@
 <p>Déposez directement son fichier d'origine, celui qui montre deux images rondes côte à côte. Si votre caméra a déjà assemblé l'image, vous n'avez pas besoin de PanoCreator.</p>
 
 <h2 id="centre">Centre et horizon</h2>
-<p>Ces réglages se trouvent sous l'aperçu. L'image enregistrée sera cadrée comme celle que vous voyez.</p>
+<p>Ces réglages se trouvent sous l'aperçu. L'image enregistrée sera orientée comme celle que vous voyez.</p>
 <img src="captures/centre.jpg" width="1628" height="1080" alt="Choix du centre de l'image, avec les traits de repère">
 <ul>
   <li><b class="bouton">Choisir le centre</b> : cliquez sur ce bouton, puis dans l'image, sur ce que vous voulez placer au milieu.</li>
@@ -121,6 +121,16 @@
 <img src="captures/petite-planete.jpg" width="1650" height="1080" alt="Une photo sphérique transformée en petite planète">
 <p>Pour faire tourner la planète, cliquez sur <b class="bouton">Choisir le centre</b>, puis dans l'image. Le point choisi passe en haut de la petite planète, ou en bas de la planète inversée.</p>
 
+<h3>Régler l'effet</h3>
+<p>Certaines projections ont un réglage. Un curseur apparaît alors sous la liste, avec un nom qui dépend de la projection.</p>
+<table>
+  <tr><th>Curseur</th><th>Son effet</th></tr>
+  <tr><td>Largeur de la vue</td><td>Pour les projections cylindrique et plane. Vers la gauche, l'image montre moins de choses sur les côtés, et ses bords s'étirent moins. Ce curseur est absent si vos photos couvrent une vue étroite.</td></tr>
+  <tr><td>Effet Panini</td><td>À gauche, l'image ressemble à la projection plane. À droite, elle montre mieux les côtés, mais les lignes du haut et du bas se courbent davantage.</td></tr>
+  <tr><td>Taille de la planète</td><td>À gauche, une petite boule entourée de beaucoup de ciel. À droite, une grosse boule qui remplit l'image. Pour la planète inversée, le curseur s'appelle « Taille du ciel ».</td></tr>
+</table>
+<p>Un double-clic sur le curseur le remet à sa valeur de départ.</p>
+
 <h2 id="lumiere">Lumières difficiles</h2>
 <p>Dans une pièce avec des fenêtres, une seule photo ne peut pas montrer à la fois l'intérieur et l'extérieur. Prenez alors chaque vue plusieurs fois : une sombre, une normale et une claire. Beaucoup d'appareils le font seuls, avec la fonction « bracketing ».</p>
 <p>Déposez toutes ces photos ensemble : PanoCreator les reconnaît et garde le meilleur de chacune. Trois curseurs apparaissent sous l'aperçu.</p>
@@ -153,11 +163,24 @@
 <p class="note">Les points placés à la main sont perdus à la fermeture du programme. Enregistrez votre panorama avant de quitter.</p>
 
 <h2 id="enregistrer">Enregistrer</h2>
+<p>Le bouton <b class="bouton">Enregistrer le panorama…</b> ouvre une fenêtre où vous réglez le fichier à créer. Si rien ne vous semble utile à changer, cliquez directement sur <b class="bouton">Choisir le nom et enregistrer…</b>.</p>
+<img src="captures/enregistrement.jpg" width="1470" height="900" alt="La fenêtre d'enregistrement, avec le cadre à tirer et les réglages du fichier">
+<h3>Choisir les limites de l'image</h3>
+<p>Tirez les bords ou les coins du cadre : seule la partie claire sera enregistrée. Faites glisser l'intérieur du cadre pour le déplacer. Pour être précis, indiquez plutôt la part à couper à gauche, à droite, en haut et en bas. <b class="bouton">Garder toute l'image</b> annule la découpe.</p>
+<h3>Type de fichier</h3>
 <table>
   <tr><th>Format</th><th>Quand le choisir</th></tr>
   <tr><td>JPEG</td><td>Pour partager, imprimer ou publier. C'est aussi le format à choisir pour une photo à 360°, car lui seul est reconnu par les visionneuses.</td></tr>
   <tr><td>TIFF ou PNG</td><td>Pour retoucher ensuite l'image dans un autre logiciel. Les fichiers sont plus lourds.</td></tr>
 </table>
+<h3>Qualité et compression</h3>
+<ul>
+  <li><b>JPEG</b> : une qualité plus basse donne un fichier plus petit, mais moins net. 95 convient dans la plupart des cas, 80 suffit pour un envoi par e-mail.</li>
+  <li><b>TIFF et PNG</b> : la compression ne change pas l'image, seulement le poids du fichier et la durée de l'enregistrement.</li>
+  <li><b>16 bits par couleur</b> : proposé en TIFF et en PNG si vos photos le permettent. Gardez cette option pour retoucher l'image, décochez-la pour un fichier plus léger.</li>
+</ul>
+<h3>Taille de l'image</h3>
+<p>Gardez <b class="bouton">Taille réelle</b> pour imprimer ou retoucher. Choisissez une taille plus petite pour un écran ou un envoi, ou <b class="bouton">Autre largeur…</b> pour indiquer la vôtre. L'image n'est jamais agrandie.</p>
 <p>Un panorama enregistré en JPEG indique son champ visuel, par exemple 203 degrés sur 49. Vous le trouverez dans les propriétés du fichier, et les visionneuses 360° s'en servent pour l'afficher sans le déformer.</p>
 <p>L'enregistrement prend plus de temps que l'aperçu, car l'image est refaite dans sa taille réelle.</p>
 

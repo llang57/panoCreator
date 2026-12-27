@@ -34,6 +34,9 @@ class MainView extends BorderPane {
     final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
     final ChoiceBox<Type> type = new ChoiceBox<>();
     final ChoiceBox<ProjectionSortie> projection = new ChoiceBox<>();
+    final Slider reglage = new Slider();
+    final HBox reglageProjection = new HBox(10);
+    private final Label nomReglage = new Label(), valeurReglage = new Label();
     final CheckMenuItem carteGraphique = new CheckMenuItem("Utiliser la carte graphique");
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
@@ -115,7 +118,15 @@ class MainView extends BorderPane {
         bande.setPrefHeight(150);
         bande.managedProperty().bind(bande.visibleProperty());
         bande.visibleProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(vignettes.getChildren()));
-        setTop(new VBox(12, outils, bande));
+        reglage.setPrefWidth(260);
+        reglage.setTooltip(new Tooltip("Double-cliquez pour revenir à la valeur de départ"));
+        nomReglage.setLabelFor(reglage);
+        valeurReglage.setMinWidth(48);
+        reglageProjection.getChildren().setAll(nomReglage, reglage, valeurReglage);
+        reglageProjection.setAlignment(Pos.CENTER_RIGHT);
+        reglageProjection.setVisible(false);
+        reglageProjection.managedProperty().bind(reglageProjection.visibleProperty());
+        setTop(new VBox(12, outils, reglageProjection, bande));
 
         invite.getStyleClass().add("invite");
         invite.setTextAlignment(TextAlignment.CENTER);
@@ -209,6 +220,21 @@ class MainView extends BorderPane {
         b.setAccessibleText(role);
         b.setTooltip(new Tooltip(role));
         return b;
+    }
+
+    /** Adapte le curseur à la projection ; {@code max} : au-delà, il n'aurait plus d'effet. */
+    void presenterReglage(MiseAPlat mise, double max) {
+        ProjectionSortie type = mise.type();
+        boolean utile = type.reglage != null && max >= type.min + 5;
+        reglageProjection.setVisible(utile);
+        if (!utile) return;
+        reglage.setMin(type.min);
+        reglage.setMax(max);
+        reglage.setBlockIncrement(type.enLargeur() ? 5 : 2);
+        reglage.setValue(mise.reglage());
+        nomReglage.setText(type.reglage + " :");
+        reglage.setAccessibleText(type.reglage);
+        valeurReglage.textProperty().bind(reglage.valueProperty().map(v -> Math.round(v.doubleValue()) + type.unite));
     }
 
     private static Slider curseur(String nom) {

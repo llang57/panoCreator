@@ -46,8 +46,11 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - `IndiceObjectif` : un indice tiré de l'EXIF ne donne qu'un avantage à la recherche, une réponse de l'utilisateur la
   restreint. Il va par groupe, dans l'ordre de `MainController.groupes`.
 
-- `ProjectionSortie` convertit le rendu équirectangulaire après coup ; coutures, fusion et visionneuse l'ignorent. Le cadre
+- `MiseAPlat` (une `ProjectionSortie` et son réglage) convertit le rendu équirectangulaire après coup ; coutures, fusion et visionneuse l'ignorent. Le cadre
   et le clic du centre s'expriment dans l'image projetée (`versRendu` revient au rendu).
+
+- `Enregistrement.Limites` : fractions de l'image affichée. Le `Stitcher` recale en pleine taille et ne redonne pas exactement
+  le cadrage de l'aperçu ; `Reperage` y reporte les limites. Le moteur maison n'en a pas besoin.
 
 ## Pièges
 
