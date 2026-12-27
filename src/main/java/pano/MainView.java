@@ -26,6 +26,11 @@ class MainView extends BorderPane {
     final MenuItem ouvrirProjet = new MenuItem("Ouvrir un projet…");
     final MenuItem enregistrerProjet = new MenuItem("Enregistrer le projet");
     final MenuItem enregistrerProjetSous = new MenuItem("Enregistrer le projet sous…");
+    final MenuItem publier = new MenuItem("Publier en page web…"), lots = new MenuItem("Traitement par lots…");
+    final MenuItem extraireSol = new MenuItem("Extraire le sol…"), remettreSol = new MenuItem("Remettre le sol retouché…"),
+            retirerSol = new MenuItem("Retirer la retouche");
+    private final Menu sol = new Menu("Retouche du sol", null, extraireSol, remettreSol, retirerSol);
+    final MenuItem annuler = new MenuItem("Annuler"), retablir = new MenuItem("Rétablir");
     final MenuItem voir = new MenuItem("Visualiser le résultat");
     final MenuItem ouvrirPanorama = new MenuItem("Visualiser un panorama enregistré…");
     final MenuItem vider = new MenuItem("Tout retirer");
@@ -53,6 +58,7 @@ class MainView extends BorderPane {
     final Button tonsNeutres = new Button("Réinitialiser");
     final HBox melangeur = new HBox(10);
     final ToggleButton centrer = new ToggleButton("Choisir le centre");
+    final ToggleButton tourner = new ToggleButton("Tourner à la souris");
     final CheckBox horizonDroit = new CheckBox("Garder l'horizon droit");
     final Button pencherGauche = fleche("↺", "Pencher l'image vers la gauche"), pencherDroite = fleche("↻", "Pencher l'image vers la droite"),
             monter = fleche("▲", "Faire monter l'image"), descendre = fleche("▼", "Faire descendre l'image");
@@ -85,6 +91,7 @@ class MainView extends BorderPane {
         type.getItems().setAll(Type.values());
         type.setValue(Type.AUTO);
         points.visibleProperty().bind(enSphere);
+        sol.visibleProperty().bind(enSphere);
         type.setAccessibleText("Type d'image à créer");
         carteGraphique.setDisable(true);          // activée si une carte compatible est détectée
 
@@ -95,13 +102,16 @@ class MainView extends BorderPane {
         enregistrerMenu.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
         ouvrirProjet.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         enregistrerProjet.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        annuler.setAccelerator(new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN));
+        retablir.setAccelerator(new KeyCodeCombination(KeyCode.Y, KeyCombination.SHORTCUT_DOWN));
         voir.setAccelerator(new KeyCodeCombination(KeyCode.F5));
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
-                new Menu("Fichier", null, parcourir, enregistrerMenu, new SeparatorMenuItem(),
+                new Menu("Fichier", null, parcourir, enregistrerMenu, publier, new SeparatorMenuItem(),
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, new SeparatorMenuItem(),
-                        voir, ouvrirPanorama, new SeparatorMenuItem(), vider),
-                new Menu("Options", null, masques, points, objectifs, recadrer, carteGraphique),
+                        voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
+                new Menu("Édition", null, annuler, retablir),
+                new Menu("Options", null, masques, points, sol, objectifs, recadrer, carteGraphique),
                 new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);
@@ -149,6 +159,7 @@ class MainView extends BorderPane {
         });
         invite.visibleProperty().bind(apercu.imageProperty().isNull());
         apercu.visee.bind(centrer.selectedProperty());
+        apercu.tournant.bind(tourner.selectedProperty());
         zoomMoins.setOnAction(e -> apercu.zoomer(0.8));
         zoomPlus.setOnAction(e -> apercu.zoomer(1.25));
         imageEntiere.setOnAction(e -> apercu.montrerEntiere());
@@ -196,6 +207,8 @@ class MainView extends BorderPane {
 
     private void preparerOrientation() {
         centrer.setTooltip(new Tooltip("Cliquez ensuite dans l'image sur le point à placer au centre"));
+        tourner.setTooltip(new Tooltip("Faites glisser l'image : en largeur pour changer le centre, en hauteur pour monter ou "
+                + "descendre l'horizon, avec le bouton droit pour pencher."));
         horizonDroit.setSelected(true);
         horizonDroit.setTooltip(new Tooltip("Cochée : le point est centré en largeur seulement. "
                 + "Décochée : aussi en hauteur, mais l'horizon se courbe."));
@@ -215,8 +228,8 @@ class MainView extends BorderPane {
         pas.setAccessibleText("Angle de chaque clic");
         pas.setTooltip(new Tooltip("Angle de chaque clic"));
         Label redresser = new Label("Redresser :");
-        for (Region r : new Region[]{centrer, horizonDroit, redresser, pas, orientationNeutre}) r.setMinWidth(Region.USE_PREF_SIZE);
-        orientation.getChildren().setAll(centrer, horizonDroit, new Separator(Orientation.VERTICAL), redresser,
+        for (Region r : new Region[]{centrer, tourner, horizonDroit, redresser, pas, orientationNeutre}) r.setMinWidth(Region.USE_PREF_SIZE);
+        orientation.getChildren().setAll(centrer, horizonDroit, tourner, new Separator(Orientation.VERTICAL), redresser,
                 pencherGauche, pencherDroite, monter, descendre, pas, orientationNeutre);
         orientation.setAlignment(Pos.CENTER_LEFT);
         orientation.managedProperty().bind(orientation.visibleProperty());

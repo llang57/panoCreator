@@ -105,6 +105,11 @@ class FenetreMasques extends Stage {
         choisir(choisie != null && photos.contains(choisie) ? choisie : photos.getFirst());
     }
 
+    /** Les masques ont été changés d'ailleurs : les traits d'avant ne correspondent plus. */
+    void oublierTraits() {
+        anciens.clear();
+    }
+
     void choisir(Photo photo) {
         boolean meme = photo == choisie;
         choisie = photo;

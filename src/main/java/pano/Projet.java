@@ -28,12 +28,13 @@ import java.util.zip.Inflater;
  *
  * @param points    comme {@code positions} et {@code masques}, désigne les photos par {@link Photo#id}
  * @param objectifs réponses de l'utilisateur, par {@link Photo#optique}
+ * @param retouche  du sol, null s'il n'y en a pas ; {@link #lire} n'en charge pas l'image
  * @param reperes   orientation des photos au moment où {@code cadrage} a été choisi
  */
 record Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, Map<String, Position> positions,
               Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
               boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
-              Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement) {
+              Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche) {
 
     static final String EXTENSION = "pano";
     private static final int VERSION = 1;
@@ -57,10 +58,40 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         }
     }
 
+    /** Vrai si l'utilisateur n'a rien changé, orientation et enregistrement mis à part. */
+    boolean memesChoix(Projet p) {
+        return memeCalage(p.avecOrientable(orientable)) && masques.equals(p.masques) && projectionPanorama == p.projectionPanorama
+                && projectionSphere == p.projectionSphere && reglages.equals(p.reglages) && tons.equals(p.tons)
+                && Retouche.memeImage(retouche, p.retouche);
+    }
+
+    /** Vrai si les photos se raccordent de la même façon : le calage de l'un sert pour l'autre. */
+    boolean memeCalage(Projet p) {
+        return photos.equals(p.photos) && type == p.type && points.equals(p.points) && positions.equals(p.positions)
+                && objectifs.equals(p.objectifs) && orientable == p.orientable && recadrer == p.recadrer;
+    }
+
+    private Projet avecOrientable(boolean autre) {
+        return new Projet(photos, type, points, positions, masques, objectifs, cadrage, reperes, autre, projectionPanorama,
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche);
+    }
+
+    Projet avec(Retouche autre) {
+        return new Projet(photos, type, points, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
+                projectionSphere, reglages, tons, recadrer, enregistrement, autre);
+    }
+
+    /** Assemblage automatique, sans aucun choix de l'utilisateur. */
+    static Projet vierge(List<Photo> photos, Enregistrement enregistrement) {
+        return new Projet(photos.stream().map(p -> new Reference(p.fichier(), p.partie())).toList(), MainView.Type.AUTO, List.of(), Map.of(),
+                Map.of(), Map.of(), Cadrage.NEUTRE, Map.of(), false, ProjectionSortie.SPHERIQUE, ProjectionSortie.EQUIRECTANGULAIRE,
+                Map.of(), Tons.NEUTRE, true, enregistrement, null);
+    }
+
     /** De quoi savoir si le travail a changé. L'orientation n'y est pas : un nouveau calage la réécrit autrement. */
     Properties empreinte() {
         Properties p = proprietes(null);
-        p.keySet().removeIf(k -> k.toString().matches("(cadrage|reperes|enregistrement|orientable).*"));
+        p.keySet().removeIf(k -> k.toString().matches("(cadrage|reperes|enregistrement|orientable|sol.rotation).*"));
         return p;
     }
 
@@ -70,12 +101,8 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         Map<String, Integer> rangs = new HashMap<>();
         for (int i = 0; i < photos.size(); i++) {
             Reference r = photos.get(i);
-            Path absolu = r.fichier.toAbsolutePath().normalize();
             rangs.put(r.id(), i);
-            p.setProperty("photo." + i + ".fichier", absolu.toString());
-            // Le chemin relatif permet de déplacer ensemble le projet et ses photos, même vers un autre système.
-            if (dossier != null && absolu.getRoot().equals(dossier.getRoot()))
-                p.setProperty("photo." + i + ".relatif", dossier.normalize().relativize(absolu).toString().replace('\\', '/'));
+            situer(p, "photo." + i, r.fichier, dossier);
             p.setProperty("photo." + i + ".partie", r.partie.name());
         }
         p.setProperty("type", type.name());
@@ -110,6 +137,10 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         reglages.forEach((k, v) -> p.setProperty("reglage." + k.name(), nombres(v)));
         p.setProperty("tons", nombres(tons.clairs(), tons.moyens(), tons.fonces()));
         p.setProperty("recadrer", String.valueOf(recadrer));
+        if (retouche != null) {
+            p.setProperty("sol.rotation", nombres(retouche.rotation()));
+            if (retouche.posee()) situer(p, "sol", retouche.fichier(), dossier);
+        }
         Enregistrement e = enregistrement;
         p.setProperty("enregistrement.format", e.format().name());
         p.setProperty("enregistrement.qualite", String.valueOf(e.qualite()));
@@ -119,6 +150,14 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         p.setProperty("enregistrement.largeur", String.valueOf(e.largeur()));
         p.setProperty("enregistrement.limites", nombres(e.limites().gauche(), e.limites().haut(), e.limites().droite(), e.limites().bas()));
         return p;
+    }
+
+    private static void situer(Properties p, String cle, Path fichier, Path dossier) {
+        Path absolu = fichier.toAbsolutePath().normalize();
+        p.setProperty(cle + ".fichier", absolu.toString());
+        // Le chemin relatif permet de déplacer ensemble le projet et ses photos, même vers un autre système.
+        if (dossier != null && absolu.getRoot().equals(dossier.getRoot()))
+            p.setProperty(cle + ".relatif", dossier.normalize().relativize(absolu).toString().replace('\\', '/'));
     }
 
     static Projet lire(Path fichier) throws IOException {
@@ -181,7 +220,9 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
                         Math.clamp(entier(p, "enregistrement.qualite"), 1, 100),
                         Enregistrement.Compression.valueOf(texte(p, "enregistrement.compression")), vrai(p, "enregistrement.seizeBits"),
                         Enregistrement.Taille.valueOf(texte(p, "enregistrement.taille")), Math.max(0, entier(p, "enregistrement.largeur")),
-                        new Enregistrement.Limites(c[0], c[1], c[2], c[3])));
+                        new Enregistrement.Limites(c[0], c[1], c[2], c[3])),
+                !p.containsKey("sol.rotation") ? null : new Retouche(!p.containsKey("sol.fichier") ? null
+                        : retrouver(p.getProperty("sol.fichier"), p.getProperty("sol.relatif"), dossier), nombres(p, "sol.rotation", 9), null));
     }
 
     /** À sa place d'après le projet, puis à son ancienne adresse, puis à côté du projet. */

@@ -6,6 +6,9 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.Cursor;
 import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.WritableImage;
 import javafx.scene.shape.Line;
 
 import java.util.function.BiConsumer;
@@ -18,6 +21,20 @@ class VueApercu extends VueZoom {
     private final ReadOnlyObjectWrapper<Image> image = new ReadOnlyObjectWrapper<>();
     private final Line vertical = new Line(), horizontal = new Line();
     private double finesse = 1;
+
+    /** Vrai quand la souris fait tourner le panorama au lieu de déplacer l'image agrandie. */
+    final BooleanProperty tournant = new SimpleBooleanProperty();
+
+    interface Glissement {
+        /** @param a position de départ dans l'image, de 0 à 1 ; {@code b} : position actuelle */
+        void glisser(double[] a, double[] b, Pivot.Geste geste, boolean fini);
+    }
+
+    Glissement glissement = (a, b, geste, fini) -> { };
+    private final ImageView simulation = new ImageView();
+    private double departX, departY;
+    private boolean saisi;
+    private Pivot.Geste geste;                  // connu dès que la souris a assez bougé
 
     /** @param pointer reçoit la position du clic dans l'image, de 0 à 1 */
     VueApercu(BiConsumer<Double, Double> pointer) {
@@ -33,19 +50,69 @@ class VueApercu extends VueZoom {
         getStyleClass().remove("vue-zoom");
         setMinSize(0, 0);
         marge = 12;
+        simulation.setMouseTransparent(true);
+        getChildren().add(simulation);
+        preparerGestes();
         for (Line trait : new Line[]{vertical, horizontal}) {
             trait.getStyleClass().add("axe");
             trait.setMouseTransparent(true);
-            trait.visibleProperty().bind(visee);
+            trait.visibleProperty().bind(visee.or(tournant));
             getChildren().add(trait);
         }
         visibleProperty().bind(image.isNotNull());      // laisse passer les clics vers l'invite
         cursorProperty().bind(javafx.beans.binding.Bindings.createObjectBinding(
-                () -> visee.get() ? Cursor.CROSSHAIR : entiereProperty().get() ? Cursor.DEFAULT : Cursor.OPEN_HAND, visee, entiereProperty()));
+                () -> tournant.get() ? Cursor.MOVE : visee.get() ? Cursor.CROSSHAIR : entiereProperty().get() ? Cursor.DEFAULT : Cursor.OPEN_HAND, visee, tournant, entiereProperty()));
+    }
+
+    private void preparerGestes() {
+        var presser = getOnMousePressed();
+        var deplacer = getOnMouseDragged();
+        var relacher = getOnMouseReleased();
+        setOnMousePressed(e -> {
+            presser.handle(e);
+            saisi = tournant.get() && image.get() != null;
+            departX = e.getX();
+            departY = e.getY();
+            geste = null;
+        });
+        setOnMouseDragged(e -> {
+            if (!saisi) {
+                deplacer.handle(e);
+                return;
+            }
+            double dx = Math.abs(e.getX() - departX), dy = Math.abs(e.getY() - departY);
+            if (geste == null && Math.max(dx, dy) < 6) return;
+            if (geste == null) geste = e.isSecondaryButtonDown() || e.isShiftDown() ? Pivot.Geste.PENCHER
+                    : dx >= dy ? Pivot.Geste.TOURNER : Pivot.Geste.BASCULER;
+            glissement.glisser(position(departX, departY), position(e.getX(), e.getY()), geste, false);
+        });
+        setOnMouseReleased(e -> {
+            relacher.handle(e);
+            if (saisi && geste != null) glissement.glisser(position(departX, departY), position(e.getX(), e.getY()), geste, true);
+            saisi = false;
+        });
+    }
+
+    private double[] position(double sx, double sy) {
+        return new double[]{(sx - x) / (image.get().getWidth() * echelle), (sy - y) / (image.get().getHeight() * echelle)};
+    }
+
+    boolean enMouvement() {
+        return saisi;
+    }
+
+    /** Recouvre l'aperçu d'une image provisoire, jusqu'au prochain aperçu. */
+    void simuler(int[] pixels, int l, int h) {
+        WritableImage image = simulation.getImage() instanceof WritableImage w && w.getWidth() == l && w.getHeight() == h
+                ? w : new WritableImage(l, h);
+        image.getPixelWriter().setPixels(0, 0, l, h, PixelFormat.getIntArgbInstance(), pixels, 0, l);
+        simulation.setImage(image);
+        requestLayout();
     }
 
     void montrer(Image nouvelle, Image detaillee) {
         finesse = nouvelle == null || detaillee == null ? 1 : detaillee.getWidth() / nouvelle.getWidth();
+        simulation.setImage(null);
         remplacer(nouvelle, detaillee);
         image.set(nouvelle);
     }
@@ -69,6 +136,9 @@ class VueApercu extends VueZoom {
         super.layoutChildren();
         if (image.get() == null) return;
         double l = image.get().getWidth() * echelle, h = image.get().getHeight() * echelle;
+        simulation.setFitWidth(l);
+        simulation.setFitHeight(h);
+        simulation.relocate(x, y);
         vertical.setStartX(x + l / 2);
         vertical.setEndX(x + l / 2);
         vertical.setStartY(y);

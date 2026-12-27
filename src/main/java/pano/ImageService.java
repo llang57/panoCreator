@@ -282,13 +282,19 @@ class ImageService {
         List<Panorama.Niveau> niveaux = new ArrayList<>();
         int cote = Math.min(COTE_VISIONNEUSE, Math.max(image.cols(), image.rows()));
         for (int k = 0; k < 4 && (k == 0 || cote > 512); k++, cote /= 2)
-            try (Mat reduite = reduire8(image, cote); Mat bgra = new Mat()) {
-                cvtColor(reduite, bgra, COLOR_BGR2BGRA);
-                int[] pixels = new int[bgra.cols() * bgra.rows()];
-                bgra.<ByteBuffer>createBuffer().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(pixels);
-                niveaux.add(new Panorama.Niveau(bgra.cols(), bgra.rows(), pixels));
+            try (Mat reduite = reduire8(image, cote)) {
+                niveaux.add(niveau(reduite));
             }
         return new Panorama(niveaux, champ);
+    }
+
+    static Panorama.Niveau niveau(Mat image8) {
+        try (Mat bgra = new Mat()) {
+            cvtColor(image8, bgra, COLOR_BGR2BGRA);
+            int[] pixels = new int[bgra.cols() * bgra.rows()];
+            bgra.<ByteBuffer>createBuffer().order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(pixels);
+            return new Panorama.Niveau(bgra.cols(), bgra.rows(), pixels);
+        }
     }
 
     /** Champ visuel inscrit dans le fichier (métadonnées GPano), ou null. */

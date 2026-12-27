@@ -1,0 +1,198 @@
+package pano;
+
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.StringProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Consumer;
+
+/** Assemble plusieurs panoramas à la suite. */
+class FenetreLots extends Stage {
+
+    enum Etat { ATTENTE, EN_COURS, FAIT, ECHEC }
+
+    /** Un panorama à faire. Ne change que sur le thread de JavaFX. */
+    static class Travail {
+        final Path source;
+        final StringProperty detail = new SimpleStringProperty("En attente");
+        Etat etat = Etat.ATTENTE;
+
+        Travail(Path source) {
+            this.source = source;
+        }
+    }
+
+    final ObservableList<Travail> travaux = FXCollections.observableArrayList();
+    private final ReadOnlyBooleanWrapper occupee = new ReadOnlyBooleanWrapper();
+    private final ListView<Travail> liste = new ListView<>(travaux);
+    final Button lancer = new Button("Lancer"), arreter = new Button("Arrêter");
+    private final Button dossier = new Button("Ajouter un dossier…"), projets = new Button("Ajouter des projets…"), retirer = new Button("Retirer");
+    final ComboBox<Enregistrement.Format> format = new ComboBox<>();
+    final Label message = new Label();
+    private File dernier;
+
+    /**
+     * @param traiter reçoit les travaux en attente
+     * @param arret   demande l'arrêt après l'étape en cours
+     */
+    FenetreLots(Window parent, Consumer<List<Travail>> traiter, Runnable arret) {
+        initOwner(parent);
+        setTitle("Traitement par lots");
+        Label aide = new Label("Chaque dossier de photos donne un panorama, reconnu et assemblé automatiquement. Un projet garde ses propres "
+                + "réglages. Le résultat est enregistré à côté du dossier ou du projet, sans remplacer de fichier.");
+        aide.setWrapText(true);
+        aide.setMinHeight(Region.USE_PREF_SIZE);
+        liste.setPlaceholder(new Label("Ajoutez des dossiers ou des projets, ou déposez-les ici."));
+        liste.setAccessibleText("Panoramas à faire");
+        liste.setCellFactory(l -> new Ligne());
+        VBox.setVgrow(liste, Priority.ALWAYS);
+
+        dossier.setOnAction(e -> {
+            DirectoryChooser choix = new DirectoryChooser();
+            choix.setTitle("Choisissez un dossier de photos, ou un dossier qui en contient plusieurs");
+            if (dernier != null && dernier.isDirectory()) choix.setInitialDirectory(dernier);
+            File f = choix.showDialog(this);
+            if (f != null) ajouter(List.of(f.toPath()));
+        });
+        projets.setOnAction(e -> {
+            FileChooser choix = new FileChooser();
+            choix.setTitle("Choisissez des projets");
+            choix.getExtensionFilters().add(new FileChooser.ExtensionFilter("Projet PanoCreator", "*." + Projet.EXTENSION));
+            if (dernier != null && dernier.isDirectory()) choix.setInitialDirectory(dernier);
+            List<File> f = choix.showOpenMultipleDialog(this);
+            if (f != null) ajouter(f.stream().map(File::toPath).toList());
+        });
+        retirer.setOnAction(e -> travaux.remove(liste.getSelectionModel().getSelectedItem()));
+        retirer.disableProperty().bind(occupee.or(liste.getSelectionModel().selectedItemProperty().isNull()));
+        dossier.disableProperty().bind(occupee);
+        projets.disableProperty().bind(occupee);
+        format.getItems().setAll(Enregistrement.Format.values());
+        format.setValue(Enregistrement.Format.JPEG);
+        format.disableProperty().bind(occupee);
+        Label nomFormat = new Label("Type de fichier des dossiers :");
+        nomFormat.setLabelFor(format);
+        Region ressort = new Region();
+        HBox.setHgrow(ressort, Priority.ALWAYS);
+        HBox haut = new HBox(8, dossier, projets, retirer, ressort, nomFormat, format);
+        haut.setAlignment(Pos.CENTER_LEFT);
+
+        lancer.getStyleClass().add("principal");
+        lancer.setOnAction(e -> {
+            // Relancer reprend aussi les échecs : la cause a pu être corrigée.
+            for (Travail t : travaux) if (t.etat != Etat.FAIT) changer(t, Etat.ATTENTE, "En attente");
+            traiter.accept(travaux.stream().filter(t -> t.etat == Etat.ATTENTE).toList());
+        });
+        lancer.disableProperty().bind(occupee.or(javafx.beans.binding.Bindings.isEmpty(travaux)));
+        arreter.disableProperty().bind(occupee.not());
+        arreter.setOnAction(e -> {
+            message.setText("Arrêt dès que possible…");
+            arret.run();
+        });
+        message.setWrapText(true);
+        message.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(message, Priority.ALWAYS);
+        HBox bas = new HBox(10, message, arreter, lancer);
+        bas.setAlignment(Pos.CENTER_LEFT);
+        for (Region r : new Region[]{dossier, projets, retirer, nomFormat, lancer, arreter}) r.setMinWidth(Region.USE_PREF_SIZE);
+
+        VBox racine = new VBox(12, aide, haut, liste, bas);
+        racine.getStyleClass().add("fenetre");
+        racine.setOnDragOver(e -> {
+            if (e.getDragboard().hasFiles() && !occupee.get()) e.acceptTransferModes(TransferMode.COPY);
+            e.consume();
+        });
+        racine.setOnDragDropped(e -> {
+            e.setDropCompleted(true);
+            ajouter(e.getDragboard().getFiles().stream().map(File::toPath).toList());
+            e.consume();
+        });
+        Scene scene = new Scene(racine, 1000, 560);
+        scene.getStylesheets().add(PanoApp.class.getResource("style.css").toExternalForm());
+        setScene(scene);
+        setMinWidth(960);
+        setMinHeight(400);
+    }
+
+    void ajouter(List<Path> sources) {
+        int avant = travaux.size();
+        for (Path s : sources) {
+            dernier = s.toAbsolutePath().getParent() == null ? null : s.toAbsolutePath().getParent().toFile();
+            try {
+                for (Path p : Lots.trouver(s))
+                    if (travaux.stream().noneMatch(t -> t.source.equals(p))) travaux.add(new Travail(p));
+            } catch (IOException e) {
+                message.setText("Ce dossier ne peut pas être lu : " + s);
+                return;
+            }
+        }
+        message.setText(travaux.size() > avant ? "" : "Rien de nouveau à ajouter : il faut au moins deux photos dans un dossier.");
+    }
+
+    ReadOnlyBooleanProperty occupeeProperty() {
+        return occupee.getReadOnlyProperty();
+    }
+
+    void occuper(boolean oui) {
+        occupee.set(oui);
+        if (oui) {
+            message.setText("Vous pouvez laisser l'ordinateur travailler.");
+            return;
+        }
+        long faits = travaux.stream().filter(t -> t.etat == Etat.FAIT).count(), echecs = travaux.stream().filter(t -> t.etat == Etat.ECHEC).count();
+        message.setText("Terminé : " + faits + " réussi(s), " + echecs + " échec(s)"
+                + (faits + echecs < travaux.size() ? ", " + (travaux.size() - faits - echecs) + " non traité(s)." : "."));
+    }
+
+    void changer(Travail t, Etat etat, String detail) {
+        t.etat = etat;
+        t.detail.set(detail);
+        liste.refresh();
+    }
+
+    private static class Ligne extends ListCell<Travail> {
+        private final Label nom = new Label(), detail = new Label();
+        private final VBox contenu = new VBox(2, nom, detail);
+
+        Ligne() {
+            nom.setStyle("-fx-font-weight: bold;");
+            detail.setWrapText(true);
+            contenu.prefWidthProperty().bind(widthProperty().subtract(30));
+            setPrefWidth(0);
+        }
+
+        @Override
+        protected void updateItem(Travail t, boolean vide) {
+            super.updateItem(t, vide);
+            detail.textProperty().unbind();
+            setGraphic(vide || t == null ? null : contenu);
+            if (vide || t == null) return;
+            nom.setText((t.etat == Etat.FAIT ? "✓ " : t.etat == Etat.ECHEC ? "✕ " : t.etat == Etat.EN_COURS ? "▶ " : "") + t.source);
+            detail.textProperty().bind(t.detail);
+            detail.getStyleClass().remove("erreur");
+            if (t.etat == Etat.ECHEC) detail.getStyleClass().add("erreur");
+        }
+    }
+}

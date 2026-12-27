@@ -43,9 +43,12 @@
     <li><a href="#lumiere">Lumières difficiles</a></li>
     <li><a href="#points">Photos non raccordées</a></li>
     <li><a href="#masques">Effacer un passant</a></li>
+    <li><a href="#sol">Retoucher le sol</a></li>
     <li><a href="#projet">Reprendre plus tard</a></li>
     <li><a href="#enregistrer">Enregistrer</a></li>
     <li><a href="#visionneuse">Regarder un panorama</a></li>
+    <li><a href="#web">Publier en page web</a></li>
+    <li><a href="#lots">Plusieurs panoramas</a></li>
     <li><a href="#fichiers">Photos acceptées</a></li>
     <li><a href="#objectif">Objectif des photos</a></li>
     <li><a href="#problemes">En cas de problème</a></li>
@@ -66,6 +69,7 @@
 <p>Pour examiner un détail de l'aperçu, tournez la molette de la souris au-dessus, ou utilisez les boutons <b class="bouton">−</b> et <b class="bouton">+</b>. Faites glisser l'image pour vous déplacer. <b class="bouton">Image entière</b> revient à la vue d'ensemble. Le zoom ne change pas l'image enregistrée, qui sera plus nette que l'aperçu.</p>
 <p>Si le programme se trompe de type d'image, choisissez vous-même <b class="bouton">Panorama simple</b> ou <b class="bouton">Photo sphérique 360°</b> en haut à droite, à la place de <b class="bouton">Automatique</b>.</p>
 <p>Pour enlever une photo, cliquez sur la croix de sa vignette. Pour en ajouter, ou tout retirer avant de commencer un autre panorama, ouvrez le menu <b class="bouton">Fichier</b>. Vos photos d'origine ne sont jamais modifiées.</p>
+<p>Vous vous êtes trompé ? <b class="bouton">Annuler</b>, dans le menu <b class="bouton">Édition</b>, revient en arrière, et <b class="bouton">Rétablir</b> refait ce que vous venez d'annuler. Au clavier : Ctrl+Z et Ctrl+Y.</p>
 <p>Dans le menu <b class="bouton">Options</b>, <b class="bouton">Retirer les bords noirs</b> découpe l'image pour qu'elle soit bien rectangulaire. Décochez-la pour garder toute la surface photographiée.</p>
 
 <h2 id="photos">Réussir ses photos</h2>
@@ -91,12 +95,13 @@
 
 <h2 id="centre">Centre et horizon</h2>
 <p>Ces réglages se trouvent sous l'aperçu. L'image enregistrée sera orientée comme celle que vous voyez.</p>
-<img src="captures/centre.jpg" width="1628" height="1080" alt="Choix du centre de l'image, avec les traits de repère">
+<img src="captures/centre.jpg" width="1650" height="1080" alt="Choix du centre de l'image, avec les traits de repère">
 <ul>
   <li><b class="bouton">Choisir le centre</b> : cliquez sur ce bouton, puis dans l'image, sur ce que vous voulez placer au milieu.</li>
   <li><b class="bouton">↺</b> <b class="bouton">↻</b> penchent l'image, pour redresser un horizon de travers.</li>
   <li><b class="bouton">▲</b> <b class="bouton">▼</b> font monter ou descendre l'image.</li>
   <li>La liste à côté des flèches règle l'effet de chaque clic, de 0,2° pour un ajustement fin à 90° pour une image couchée.</li>
+  <li><b class="bouton">Tourner à la souris</b> : cliquez sur ce bouton, puis faites glisser l'image. Vers les côtés, vous changez son milieu. Vers le haut ou le bas, vous la montez ou la descendez. Avec le bouton droit de la souris, vous la penchez.</li>
   <li><b class="bouton">Orientation automatique</b> annule tous ces réglages.</li>
 </ul>
 <p>Laissez <b class="bouton">Garder l'horizon droit</b> coché dans la plupart des cas. Sans cette option, l'horizon peut se courber.</p>
@@ -137,7 +142,7 @@
 <h2 id="lumiere">Lumières difficiles</h2>
 <p>Dans une pièce avec des fenêtres, une seule photo ne peut pas montrer à la fois l'intérieur et l'extérieur. Prenez alors chaque vue plusieurs fois : une sombre, une normale et une claire. Beaucoup d'appareils le font seuls, avec la fonction « bracketing ».</p>
 <p>Déposez toutes ces photos ensemble : PanoCreator les reconnaît et garde le meilleur de chacune. Trois curseurs apparaissent sous l'aperçu.</p>
-<img src="captures/hdr.jpg" width="1628" height="1080" alt="Les curseurs des tons foncés, moyens et clairs sous l'aperçu">
+<img src="captures/hdr.jpg" width="1650" height="1080" alt="Les curseurs des tons foncés, moyens et clairs sous l'aperçu">
 <ul>
   <li><b>Les fenêtres ou le ciel sont trop blancs</b> : déplacez « Tons clairs » vers la gauche.</li>
   <li><b>Les coins sombres manquent de détails</b> : déplacez « Tons foncés » vers la droite.</li>
@@ -183,6 +188,16 @@
 <p><b class="bouton">Garder</b> fait l'inverse : ce que vous peignez en vert sera toujours montré par cette photo. C'est utile pour une personne coupée par un raccord, que vous voulez entière.</p>
 <p>La molette de la souris agrandit la photo pour peindre plus finement, et le bouton droit la déplace. <b class="bouton">Gomme</b> corrige un débordement, <b class="bouton">Annuler le trait</b> revient en arrière.</p>
 
+<h2 id="sol">Retoucher le sol</h2>
+<p>Sur une photo sphérique, le trépied ou vos pieds se voient souvent au sol. Si aucune photo ne montre le sol sans eux, effacez-les dans votre logiciel de retouche habituel.</p>
+<ol>
+  <li>Dans le menu <b class="bouton">Options</b>, ouvrez <b class="bouton">Retouche du sol</b>, puis cliquez sur <b class="bouton">Extraire le sol…</b>. Vous obtenez une image du sol vu d'en haut, sans déformation.</li>
+  <li>Retouchez cette image dans votre logiciel, puis enregistrez-la. Ne la recadrez pas et ne la tournez pas.</li>
+  <li>Dans le même menu, cliquez sur <b class="bouton">Remettre le sol retouché…</b> et choisissez votre image.</li>
+</ol>
+<p><b class="bouton">Retirer la retouche</b> remet le sol d'origine.</p>
+<p class="note">Gardez l'image retouchée tant que vous travaillez sur ce panorama : le programme la relit au moment d'enregistrer.</p>
+
 <h2 id="projet">Reprendre plus tard</h2>
 <p>Dans le menu <b class="bouton">Fichier</b>, <b class="bouton">Enregistrer le projet</b> garde votre travail : la liste des photos, les points, les masques, le centre, la projection et les réglages. <b class="bouton">Ouvrir un projet…</b> vous fait reprendre où vous en étiez. Vous pouvez aussi déposer le fichier du projet dans la fenêtre.</p>
 <p class="note">Le projet ne contient pas les photos : ne les supprimez pas. Le plus simple est de l'enregistrer dans le même dossier qu'elles. Vous pourrez alors déplacer ou copier ce dossier sans rien perdre.</p>
@@ -219,6 +234,20 @@
 <img src="captures/visionneuse.jpg" width="1100" height="680" alt="Une salle vue de l'intérieur dans la visionneuse">
 <p>Faites glisser la souris pour regarder autour de vous, et tournez la molette pour zoomer. Un double-clic ou la touche F11 affiche la vue en plein écran. Au clavier, utilisez les flèches et les touches + et -.</p>
 <p>Un panorama créé par un autre logiciel n'indique pas toujours son champ visuel. Il s'affiche quand même, mais les formes peuvent paraître déformées.</p>
+
+<h2 id="web">Publier en page web</h2>
+<p>Dans le menu <b class="bouton">Fichier</b>, <b class="bouton">Publier en page web…</b> crée un fichier qui s'ouvre d'un double-clic dans un navigateur, même sans PanoCreator. On y regarde autour de soi avec la souris ou le doigt.</p>
+<p>L'image est à l'intérieur du fichier : c'est le seul à envoyer ou à placer sur votre site. Rien n'est mis en ligne sans vous.</p>
+
+<h2 id="lots">Plusieurs panoramas à la fois</h2>
+<p>Rangez les photos de chaque panorama dans son propre dossier, puis laissez le programme travailler seul.</p>
+<ol>
+  <li>Dans le menu <b class="bouton">Fichier</b>, cliquez sur <b class="bouton">Traitement par lots…</b>.</li>
+  <li>Cliquez sur <b class="bouton">Ajouter un dossier…</b>. Si vous choisissez un dossier qui en contient d'autres, chacun donnera un panorama. Vous pouvez aussi ajouter des projets, qui gardent leurs réglages.</li>
+  <li>Cliquez sur <b class="bouton">Lancer</b>.</li>
+</ol>
+<img src="captures/lots.jpg" width="1500" height="664" alt="La fenêtre des lots : deux panoramas réussis et un échec expliqué">
+<p>Chaque panorama est enregistré à côté de son dossier, avec le même nom. Aucun fichier existant n'est remplacé. Si un panorama échoue, la raison est indiquée et les suivants sont quand même assemblés.</p>
 
 <h2 id="fichiers">Photos acceptées</h2>
 <ul>

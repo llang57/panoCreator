@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="PanoCreator">
+<title>@TITRE@</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font: 16px/1.4 system-ui, sans-serif; color: #fff; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -3px; }
+  canvas.saisi { cursor: grabbing; }
+  #aide { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: 90%; box-sizing: border-box; padding: 8px 14px; border-radius: 8px;
+          background: rgba(17, 24, 39, .75); pointer-events: none; transition: opacity .6s; text-align: center; }
+  #plein { position: fixed; right: 12px; top: 12px; padding: 8px 14px; border: 0; border-radius: 8px; background: rgba(17, 24, 39, .75); color: #fff; font: inherit; cursor: pointer; }
+  #plate { max-width: 100%; max-height: 100%; position: fixed; inset: 0; margin: auto; }
+</style>
+</head>
+<body>
+<canvas tabindex="0" role="img" aria-label="@TITRE@, panorama à explorer"></canvas>
+<button id="plein" type="button">Plein écran</button>
+<div id="aide">Chargement…</div>
+<script>
+(function () {
+  "use strict";
+  var champ = @CHAMP@, tour = 2 * Math.PI, pas = tour / champ[0];
+  var gauche = champ[1] * pas - Math.PI, haut = champ[2] * pas - Math.PI / 2, largeur = champ[3] * pas, hauteur = champ[4] * pas;
+  var complet = champ[3] >= champ[0];
+  var toile = document.querySelector("canvas"), aide = document.getElementById("aide"), plein = document.getElementById("plein");
+  var options = { antialias: false, preserveDrawingBuffer: false };
+  var gl = toile.getContext("webgl", options) || toile.getContext("experimental-webgl", options);
+  // Direction regardée, en radians, et champ vertical.
+  var lacet = gauche + largeur / 2, bascule = Math.min(Math.max(0, haut), haut + hauteur), ouverture = 65 * Math.PI / 180;
+  var prevu = false, pret = false, place = {};
+
+  var image = new Image();
+  image.onload = function () {
+    if (!gl) {
+      image.id = "plate"; image.alt = document.title; toile.replaceWith(image); aide.remove(); return;
+    }
+    preparer(); pret = true; dessiner();
+    aide.textContent = "Glissez pour regarder autour de vous, molette ou deux doigts pour zoomer";
+  };
+  image.onerror = function () { aide.textContent = "L'image n'a pas pu être affichée."; };
+  image.src = "data:image/jpeg;base64,@IMAGE@";
+
+  function preparer() {
+    var max = gl.getParameter(gl.MAX_TEXTURE_SIZE), source = image;
+    if (Math.max(image.width, image.height) > max) {                 // téléphones
+      var k = max / Math.max(image.width, image.height);
+      source = document.createElement("canvas");
+      source.width = Math.floor(image.width * k); source.height = Math.floor(image.height * k);
+      source.getContext("2d").drawImage(image, 0, 0, source.width, source.height);
+    }
+    var programme = gl.createProgram();
+    ajouter(programme, gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }");
+    ajouter(programme, gl.FRAGMENT_SHADER,
+      "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" +
+      "uniform sampler2D image; uniform vec2 taille; uniform vec3 vue; uniform vec4 zone;" +
+      "void main() {" +
+      "  vec2 e = vec2(gl_FragCoord.x - taille.x / 2., taille.y / 2. - gl_FragCoord.y);" +
+      "  float s = sin(vue.y), c = cos(vue.y);" +
+      "  float z = -e.y * s + vue.z * c, y = e.y * c + vue.z * s;" +
+      "  float u = vue.x + atan(e.x, z) - zone.x;" +
+      "  u = u - 6.283185307 * floor(u / 6.283185307);" +
+      "  float v = atan(y, length(vec2(e.x, z))) - zone.y;" +
+      "  if (u > zone.z || v < 0. || v > zone.w) gl_FragColor = vec4(0., 0., 0., 1.);" +
+      "  else gl_FragColor = texture2D(image, vec2(u / zone.z, v / zone.w));" +
+      "}");
+    gl.linkProgram(programme); gl.useProgram(programme);
+    ["taille", "vue", "zone"].forEach(function (n) { place[n] = gl.getUniformLocation(programme, n); });
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    var p = gl.getAttribLocation(programme, "p");
+    gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
+  }
+
+  function ajouter(programme, type, texte) {
+    var s = gl.createShader(type); gl.shaderSource(s, texte); gl.compileShader(s); gl.attachShader(programme, s);
+  }
+
+  function focale() { return toile.clientHeight / 2 / Math.tan(ouverture / 2); }
+
+  // Reste dans l'image : un panorama partiel ne montre pas ses bords noirs.
+  function borner() {
+    var forme = toile.clientWidth / Math.max(1, toile.clientHeight), max = 100 * Math.PI / 180;
+    if (hauteur < Math.PI - 0.01) max = Math.min(max, hauteur);
+    if (!complet && largeur < Math.PI) max = Math.min(max, 2 * Math.atan(Math.tan(largeur / 2) / forme));
+    ouverture = Math.max(Math.min(8 * Math.PI / 180, max), Math.min(max, ouverture));
+    var v = ouverture / 2, h = Math.atan(Math.tan(v) * forme);
+    bascule = hauteur < Math.PI - 0.01 ? entre(bascule, haut + v, haut + hauteur - v) : entre(bascule, -Math.PI / 2, Math.PI / 2);
+    if (!complet) lacet = entre(lacet, gauche + h, gauche + largeur - h);
+  }
+
+  function entre(x, min, max) { return min > max ? (min + max) / 2 : Math.max(min, Math.min(max, x)); }
+
+  function dessiner() {
+    if (prevu || !pret) return;
+    prevu = true;
+    requestAnimationFrame(function () {
+      prevu = false; borner();
+      var k = window.devicePixelRatio || 1, l = Math.round(toile.clientWidth * k), h = Math.round(toile.clientHeight * k);
+      if (toile.width !== l || toile.height !== h) { toile.width = l; toile.height = h; }
+      gl.viewport(0, 0, l, h);
+      gl.uniform2f(place.taille, l, h);
+      gl.uniform3f(place.vue, lacet, bascule, focale() * k);
+      gl.uniform4f(place.zone, gauche, haut, largeur, hauteur);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+  }
+
+  function bouge() { aide.style.opacity = 0; dessiner(); }
+  function zoomer(k) { ouverture = 2 * Math.atan(Math.tan(ouverture / 2) * k); bouge(); }
+
+  var doigts = new Map();
+  function ecart() { var d = Array.from(doigts.values()); return Math.hypot(d[0].x - d[1].x, d[0].y - d[1].y); }
+  toile.addEventListener("pointerdown", function (e) {
+    toile.setPointerCapture(e.pointerId); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); toile.classList.add("saisi");
+  });
+  toile.addEventListener("pointermove", function (e) {
+    var d = doigts.get(e.pointerId);
+    if (!d) return;
+    if (doigts.size === 2) {
+      var avant = ecart(); d.x = e.clientX; d.y = e.clientY;
+      if (ecart() > 0) zoomer(avant / ecart());
+      return;
+    }
+    lacet -= (e.clientX - d.x) / focale(); bascule -= (e.clientY - d.y) / focale();
+    d.x = e.clientX; d.y = e.clientY; bouge();
+  });
+  function lacher(e) { doigts.delete(e.pointerId); if (!doigts.size) toile.classList.remove("saisi"); }
+  toile.addEventListener("pointerup", lacher);
+  toile.addEventListener("pointercancel", lacher);
+  toile.addEventListener("wheel", function (e) { e.preventDefault(); zoomer(e.deltaY > 0 ? 1.1 : 1 / 1.1); }, { passive: false });
+  toile.addEventListener("keydown", function (e) {
+    var p = ouverture / 12;
+    if (e.key === "ArrowLeft") lacet -= p; else if (e.key === "ArrowRight") lacet += p;
+    else if (e.key === "ArrowUp") bascule -= p; else if (e.key === "ArrowDown") bascule += p;
+    else if (e.key === "+") { zoomer(1 / 1.15); return; } else if (e.key === "-") { zoomer(1.15); return; } else return;
+    e.preventDefault(); bouge();
+  });
+  window.addEventListener("resize", dessiner);
+
+  if (!document.documentElement.requestFullscreen) plein.hidden = true;           // iPhone
+  plein.addEventListener("click", function () {
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
+  });
+  document.addEventListener("fullscreenchange", function () {
+    plein.textContent = document.fullscreenElement ? "Quitter le plein écran" : "Plein écran";
+  });
+})();
+</script>
+</body>
+</html>

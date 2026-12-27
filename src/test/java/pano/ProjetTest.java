@@ -27,7 +27,8 @@ class ProjetTest {
                 Cadrage.NEUTRE.centrer(0.3, 0.6, false).pencher(4), Map.of(un, Rotation.exponentielle(0.1, 0.2, 0.3)), true,
                 ProjectionSortie.POUR_PANORAMA.getLast(), ProjectionSortie.POUR_SPHERE.getLast(), Map.of(ProjectionSortie.PANINI, 140.0),
                 new Tons(0.5, -0.25, 1), false, new Enregistrement(Enregistrement.Format.TIFF, 80, Enregistrement.Compression.FORTE, false,
-                Enregistrement.Taille.LIBRE, 1234, new Enregistrement.Limites(0.1, 0.2, 0.8, 0.9)));
+                Enregistrement.Taille.LIBRE, 1234, new Enregistrement.Limites(0.1, 0.2, 0.8, 0.9)),
+                new Retouche(b, Rotation.exponentielle(1, 0.5, 0), null));
     }
 
     @Test
@@ -47,6 +48,8 @@ class ProjetTest {
         assertEquals(p.enregistrement(), lu.enregistrement());
         assertEquals(p.projectionSphere(), lu.projectionSphere());
         assertEquals(p.projectionPanorama(), lu.projectionPanorama());
+        assertEquals(p.retouche().fichier(), lu.retouche().fichier());
+        assertArrayEquals(p.retouche().rotation(), lu.retouche().rotation());
         assertTrue(lu.orientable());
         assertFalse(lu.recadrer());
         assertArrayEquals(p.cadrage().rotation(), lu.cadrage().rotation());

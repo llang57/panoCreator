@@ -48,7 +48,7 @@ record Panorama(List<Niveau> niveaux, Champ champ) {
         });
     }
 
-    private static int lire(Niveau n, double x, double y, boolean complet) {
+    static int lire(Niveau n, double x, double y, boolean complet) {
         int x0 = (int) Math.floor(x), y0 = (int) Math.floor(y);
         int fx = (int) ((x - x0) * 256), fy = (int) ((y - y0) * 256);
         int x1 = x0 + 1, y1 = Math.min(y0 + 1, n.hauteur - 1);

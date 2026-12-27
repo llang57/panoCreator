@@ -113,6 +113,51 @@ class FenetreTest {
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
             assertEquals(150, surFenetre(vue.reglage::getValue), 1e-9);
 
+            // Tourner à la souris, puis annuler et rétablir.
+            surFenetre(() -> {
+                vue.tourner.fire();
+                double l = vue.apercu.getWidth(), h = vue.apercu.getHeight();
+                souris(vue.apercu, MouseEvent.MOUSE_PRESSED, l / 2, h / 2);
+                souris(vue.apercu, MouseEvent.MOUSE_DRAGGED, l / 2 + 30, h / 2 + 4);
+                assertFalse(vue.enregistrer.isDisabled(), "rien n'est recalculé pendant le geste");
+                souris(vue.apercu, MouseEvent.MOUSE_RELEASED, l / 2 + 40, h / 2 + 4);
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                assertFalse(vue.orientationNeutre.isDisabled());
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                vue.annuler.fire();                    // la rotation
+                assertTrue(vue.enregistrer.isDisabled());
+                assertEquals(150, vue.reglage.getValue(), 1e-9);
+                vue.annuler.fire();                    // Panini et son effet, choisis d'un même geste
+                assertEquals(ProjectionSortie.PLANE, vue.projection.getValue());
+                vue.retablir.fire();
+                vue.retablir.fire();
+                assertEquals(ProjectionSortie.PANINI, vue.projection.getValue());
+                assertEquals(150, vue.reglage.getValue(), 1e-9);
+                assertTrue(vue.retablir.isDisable(), "tout est rétabli");
+                vue.annuler.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            assertFalse(surFenetre(vue.retablir::isDisable), "un recalcul n'est pas un changement");
+            surFenetre(() -> {
+                vue.retablir.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            // Une photo retirée revient avec ses réglages.
+            surFenetre(() -> {
+                vue.vider.fire();
+                assertTrue(vue.vider.isDisable());
+                vue.annuler.fire();
+                assertFalse(vue.vider.isDisable());
+                assertEquals(150, vue.reglage.getValue(), 1e-9);
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+
             // Masque peint à la souris : l'aperçu est refait, et un trait s'annule.
             surFenetre(() -> {
                 vue.masques.fire();
@@ -208,6 +253,31 @@ class FenetreTest {
             });
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
 
+            // Traitement par lots : un échec n'arrête pas le suivant, et la fenêtre principale est rendue.
+            Path lot = Files.createDirectories(dossier.resolve("lots/bon"));
+            for (Path photo : List.of(a, b)) Files.copy(photo, lot.resolve(photo.getFileName()));
+            Files.writeString(dossier.resolve("lots/abime.pano"), "rien");
+            surFenetre(() -> {
+                vue.lots.fire();
+                FenetreLots f = controleur.fenetreLots;
+                f.ajouter(List.of(dossier.resolve("lots/abime.pano"), dossier.resolve("lots")));
+                assertEquals(2, f.travaux.size());
+                f.lancer.fire();
+                assertTrue(vue.enregistrer.isDisabled() && !f.arreter.isDisabled());
+                return null;
+            });
+            attendre(() -> !controleur.fenetreLots.occupeeProperty().get(), vue);
+            surFenetre(() -> {
+                FenetreLots f = controleur.fenetreLots;
+                assertEquals(FenetreLots.Etat.ECHEC, f.travaux.get(0).etat);
+                assertTrue(f.travaux.get(0).detail.get().contains("abîmé"), f.travaux.get(0).detail.get());
+                assertEquals(FenetreLots.Etat.FAIT, f.travaux.get(1).etat, f.travaux.get(1).detail.get());
+                assertTrue(Files.exists(dossier.resolve("lots/bon.jpg")));
+                assertFalse(vue.enregistrer.isDisabled());
+                f.hide();
+                return null;
+            });
+
             // Fenêtre d'enregistrement : limites, format et taille se retrouvent dans le fichier.
             Path decoupee = dossier.resolve("decoupee.png");
             Enregistrement choix = surFenetre(() -> {
@@ -263,7 +333,7 @@ class FenetreTest {
 
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(10, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(11, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {

@@ -28,6 +28,11 @@ record Cadrage(double[] niveau, double[] vue, boolean centreHorizontal, boolean 
         return tourner(Rotation.exponentielle(Math.toRadians(degres), 0, 0));
     }
 
+    /** Fait glisser l'image vers la droite, en degrés ; ce qui arrive au milieu devient le centre choisi. */
+    Cadrage tourner(double degres) {
+        return new Cadrage(niveau, Rotation.produit(Rotation.exponentielle(0, Math.toRadians(degres), 0), vue), true, centreVertical);
+    }
+
     private Cadrage tourner(double[] r) {
         double[] dansNiveau = Rotation.produit(Rotation.transposee(vue), Rotation.produit(r, vue));
         return new Cadrage(Rotation.produit(dansNiveau, niveau), vue, centreHorizontal, centreVertical);

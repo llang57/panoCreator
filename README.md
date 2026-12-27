@@ -83,10 +83,18 @@ Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement 
 - **Redresser** : ↺ et ↻ penchent l'image, ▲ et ▼ la font monter ou descendre. La liste voisine
   règle l'angle de chaque clic, de 0,2° à 90°. Pendant le choix du centre, deux traits repèrent le
   milieu de l'image et aident à juger l'horizon.
+- **Tourner à la souris** : activez ce bouton, puis faites glisser l'image, qui suit le geste. En largeur, il change le
+  centre ; en hauteur, il monte ou descend l'image ; avec le bouton droit ou Maj, il la penche. Une planète tourne sur
+  elle-même. Relâchez pour refaire l'aperçu.
 - **Orientation automatique** annule tous ces réglages.
 
 En panorama simple, l'image est découpée symétriquement autour du centre choisi : un point proche d'un
 bord donne donc une image plus étroite. L'orientation est conservée si vous ajoutez des photos.
+
+## Annuler et rétablir
+
+Le menu « Édition » (Ctrl+Z et Ctrl+Y) revient sur les cinquante derniers changements : photos ajoutées ou retirées, centre,
+projection, tons, points, masques, objectif, retouche du sol. L'historique repart de zéro à l'ouverture d'un projet.
 
 ## Choisir la projection
 
@@ -137,6 +145,18 @@ suit chaque trait, sans recaler les photos.
 Effacer demande qu'une autre photo montre le même endroit sans l'objet. Sinon il reste dans l'image, et le programme le
 signale. Les expositions d'une même vue ne forment qu'une image : peindre sur l'une vaut pour toutes.
 
+## Retoucher le sol
+
+Pour effacer un trépied d'une photo sphérique dans un logiciel de retouche, le menu Options > « Retouche du sol » propose :
+
+- **Extraire le sol…** : enregistre le sol vu d'en haut, à plat, comme une photo ordinaire (90° de champ) ;
+- **Remettre le sol retouché…** : replace l'image dans le panorama, ses bords fondus. Gardez-la carrée et entière ;
+  sa taille peut changer ;
+- **Retirer la retouche**.
+
+La retouche reste sur le sol si vous changez ensuite l'orientation, et sert aussi à l'enregistrement. Le projet garde l'endroit
+où se trouve l'image retouchée, pas l'image : ne la supprimez pas.
+
 ## Reprendre plus tard : le projet
 
 « Enregistrer le projet » (Ctrl+Maj+S), dans le menu Fichier, écrit un petit fichier `.pano` avec la liste des photos, les
@@ -161,6 +181,25 @@ programme propose d'enregistrer un travail fait à la main.
 
 Les choix sont gardés jusqu'à la fermeture du logiciel, et dans le projet, sauf les limites, propres à chaque image. Une photo 360° découpée
 ou réduite garde des métadonnées GPano exactes.
+
+## Publier en page web
+
+« Publier en page web… », dans le menu Fichier, crée un seul fichier `.html` qui montre le panorama de l'intérieur dans un
+navigateur, sur ordinateur ou téléphone. L'image est dedans, réduite à 8192 pixels de large au plus : rien d'autre à
+copier, et la page n'appelle aucun site extérieur. Ouvrez-la d'un double-clic ou déposez-la sur votre site.
+
+## Traiter plusieurs panoramas d'un coup
+
+« Traitement par lots… », dans le menu Fichier, assemble une liste de panoramas sans intervention :
+
+- un **dossier** de photos donne un panorama entièrement automatique ; un dossier qui contient des sous-dossiers en donne
+  un par sous-dossier ;
+- un **projet** `.pano` garde ses réglages, y compris ceux de l'enregistrement.
+
+Le résultat est écrit à côté du dossier ou du projet, sous le même nom, sans jamais remplacer un fichier. Un échec est
+expliqué dans la liste et n'arrête pas les suivants.
+
+![Deux dossiers assemblés, un troisième refusé](docs/captures/lots.jpg)
 
 ## Photos sphériques 360°
 
@@ -301,6 +340,11 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | Classe | Rôle |
 |---|---|
 | `Launcher`, `PanoApp`, `MainView`, `MainController` | Démarrage, interface, tâches de fond |
+| `Assemblage` | Calcul de l'aperçu et des fichiers à partir des choix de l'utilisateur, sans interface |
+| `Historique` | Étapes à annuler et à rétablir |
+| `Lots`, `FenetreLots` | Traitement par lots : choix des panoramas, noms des fichiers, fenêtre |
+| `PageWeb` | Page web autonome (`resources/pano/page.html`) |
+| `Retouche` | Sol extrait à plat, puis remis dans la sphère |
 | `PanoramaStitcher` | Panorama simple (`Stitcher` d'OpenCV) et recadrage |
 | `SphereStitcher` | Enchaînement des étapes d'une sphère |
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
@@ -316,6 +360,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Report` | Position, sur une photo, d'un détail désigné sur une autre |
 | `VueZoom`, `VueApercu` | Image zoomable, avec repères et loupe ; aperçu de la fenêtre principale |
 | `Cadrage` | Centre et orientation choisis pour l'image de sortie |
+| `Pivot` | Rotation de l'aperçu sous la souris, avant de refaire l'image |
 | `Exposition` | Gains par photo et vignettage |
 | `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
 | `FusionExpositions`, `Tons` | Regroupement et fusion des expositions d'une même vue, dosage des tons |

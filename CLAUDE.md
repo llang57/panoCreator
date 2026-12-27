@@ -12,6 +12,8 @@ Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dan
 - Code, commentaires, interface, commits et documentation en français. Identifiants français sans accent.
 - Un seul paquet, `pano`, classes non publiques sauf `Launcher` et `PanoApp`. Pas de framework ni de FXML.
 - `MainView` ne contient aucune logique ; `MainController` relie la vue aux services.
+- `Assemblage` fait tout le calcul à partir d'une `Demande` (un `Projet` et ses photos), sans toucher à l'interface : la fenêtre et
+  le traitement par lots passent par lui. Aucun calcul dans `MainController`.
 - Les commentaires expliquent pourquoi, pas quoi.
 - `docs/aide.html` est le mode d'emploi affiché par le programme : le tenir à jour, avec `docs/captures`, comme le README.
 
@@ -31,7 +33,7 @@ La commande `jpackage` est dans le README. `PanoCreator --verifier` contrôle le
 - `PanoramaStitcher` : le `Stitcher` d'OpenCV, pour les panoramas simples ordinaires. 8 bits, orientation imposée.
 - `SphereStitcher` : moteur maison. `AlignementSpherique` → `Exposition` → `Coutures` → `RenduSpherique`.
   Sert aux sphères, et aux panoramas simples dès qu'il y a fisheye, objectifs mélangés, expositions multiples,
-  plus de 8 bits, orientation ou projection choisie (voir `MainController.apercuSimpleSpherique`).
+  plus de 8 bits, orientation ou projection choisie (voir `Assemblage.apercuSimpleSpherique`).
 
 `SphereStitcher.Calage` ne dépend pas de la résolution : calculé sur les photos réduites pour l'aperçu, il est
 réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la même image.
@@ -55,6 +57,13 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - `Masque` : fractions de la photo, immuable (comparé par identité dans `reglageAJour`). Agit seulement dans `Coutures`,
   où il rend une photo indisponible ; `SphereStitcher.masquer` refait les raccords sans recaler. Le `Stitcher` l'ignore :
   un masque fait donc passer un panorama simple au moteur maison.
+- `Retouche` : le sol est repéré dans le repère de base, donc insensible à `Cadrage`. Posée sur le rendu équirectangulaire, avant
+  `MiseAPlat`, à l'aperçu comme à l'export.
+- `Pivot` : ne fait que simuler le geste sur un petit rendu ; au relâchement, l'image est refaite avec le `Cadrage` obtenu. Les deux
+  doivent coïncider.
+- `Historique` : une étape est un `Projet` immuable et ses photos. Les étapes sont notées par `actualiserBoutons`, si
+  le projet a changé : un choix absent de `Projet` ne s'annule pas.
+- `PageWeb` : un seul fichier, sans aucune adresse extérieure.
 - `Projet` : tout nouveau choix de l'utilisateur doit y être ajouté (`MainController.projet` et `reprendre`). Augmenter
   `VERSION` si un ancien programme lirait mal le fichier ; une clé nouvelle doit rester facultative à la lecture.
 
