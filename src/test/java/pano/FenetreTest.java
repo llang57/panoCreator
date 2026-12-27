@@ -118,9 +118,9 @@ class FenetreTest {
                 vue.tourner.fire();
                 double l = vue.apercu.getWidth(), h = vue.apercu.getHeight();
                 souris(vue.apercu, MouseEvent.MOUSE_PRESSED, l / 2, h / 2);
-                souris(vue.apercu, MouseEvent.MOUSE_DRAGGED, l / 2 + 30, h / 2 + 4);
+                souris(vue.apercu, MouseEvent.MOUSE_DRAGGED, l / 2 + 15, h / 2 + 2);
                 assertFalse(vue.enregistrer.isDisabled(), "rien n'est recalculé pendant le geste");
-                souris(vue.apercu, MouseEvent.MOUSE_RELEASED, l / 2 + 40, h / 2 + 4);
+                souris(vue.apercu, MouseEvent.MOUSE_RELEASED, l / 2 + 20, h / 2 + 2);
                 assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
                 assertFalse(vue.orientationNeutre.isDisabled());
                 return null;
@@ -293,7 +293,7 @@ class FenetreTest {
                 f.taille.setValue(Enregistrement.Taille.LIBRE);
                 f.largeur.setText("beaucoup");
                 assertNull(f.lire());
-                f.largeur.setText("120 px");           // moins que la zone gardée, dont la taille varie selon le système
+                f.largeur.setText("60 px");            // moins que la zone gardée, dont la taille varie selon le système
                 f.hide();
                 return f.lire();
             });
@@ -304,7 +304,7 @@ class FenetreTest {
             });
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
             assertTrue(Files.exists(decoupee), surFenetre(vue.statut::getText));
-            assertEquals(120, images.charger(decoupee).cols());
+            assertEquals(60, images.charger(decoupee).cols());
 
             surFenetre(() -> {
                 controleur.visualiser(sortie);
