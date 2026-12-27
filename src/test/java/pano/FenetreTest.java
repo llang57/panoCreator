@@ -124,7 +124,7 @@ class FenetreTest {
                 f.taille.setValue(Enregistrement.Taille.LIBRE);
                 f.largeur.setText("beaucoup");
                 assertNull(f.lire());
-                f.largeur.setText("200 px");
+                f.largeur.setText("120 px");           // moins que la zone gardée, dont la taille varie selon le système
                 f.hide();
                 return f.lire();
             });
@@ -135,7 +135,7 @@ class FenetreTest {
             });
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
             assertTrue(Files.exists(decoupee), surFenetre(vue.statut::getText));
-            assertEquals(200, images.charger(decoupee).cols());
+            assertEquals(120, images.charger(decoupee).cols());
 
             surFenetre(() -> {
                 controleur.visualiser(sortie);
