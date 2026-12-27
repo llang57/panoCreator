@@ -99,7 +99,7 @@ class SphereStitcherTest {
 
         Path fichier = dossier.resolve("sphère.jpg");
         ImageService images = new ImageService();
-        images.enregistrerSphere(rendu.image(), fichier);
+        images.enregistrerJpeg(rendu.image(), Champ.complet(1024, 512), fichier);
         assertTrue(Files.readString(fichier, StandardCharsets.ISO_8859_1)
                 .contains("GPano:ProjectionType=\"equirectangular\""));
         assertEquals(1024, images.charger(fichier).cols());
@@ -120,6 +120,34 @@ class SphereStitcherTest {
         assertTrue(entier.cols() > largeur * 0.7 && entier.cols() < largeur * 0.9, "largeur " + entier.cols());
         assertTrue(recadre.cols() > largeur * 0.5 && recadre.cols() <= entier.cols(), "largeur " + recadre.cols());
         assertTrue(recadre.rows() > 100 && recadre.rows() < entier.rows(), "hauteur " + recadre.rows());
+    }
+
+    /** Trois photos de 80° espacées de 45° : 170° en tout, quel que soit le moteur. */
+    @Test
+    void inscritLeChampVisuel(@TempDir Path dossier) throws Exception {
+        photographier(CLASSIQUE);
+        List<Mat> trois = List.of(photos.get(0), photos.get(1), photos.get(2));
+        var opencv = new PanoramaStitcher().assembler(trois, false);
+        assertEquals(170, opencv.champ().horizontal(), 6);
+
+        SphereStitcher assembleur = new SphereStitcher();
+        var calage = SphereStitcher.recentrer(assembleur.caler(trois, false, MUET));
+        int[][] tailles = trois.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        var rendu = assembleur.dessiner(trois::get, tailles, calage, 2048, MUET);
+        Champ champ = Champ.complet(rendu.image().cols(), rendu.image().rows())
+                .decouper(SphereStitcher.cadre(rendu, false, Cadrage.NEUTRE));
+        assertEquals(170, champ.horizontal(), 4);
+        assertEquals(champ.vertical(), opencv.champ().vertical(), 4);
+
+        Path fichier = dossier.resolve("partiel.jpg");
+        new ImageService().enregistrerJpeg(opencv.image(), opencv.champ(), fichier);
+        assertTrue(Files.readString(fichier, StandardCharsets.ISO_8859_1)
+                .contains("GPano:CroppedAreaLeftPixels=\"" + opencv.champ().gauche() + "\""));
+        String description = com.drew.imaging.ImageMetadataReader.readMetadata(fichier.toFile())
+                .getFirstDirectoryOfType(com.drew.metadata.exif.ExifIFD0Directory.class)
+                .getString(com.drew.metadata.exif.ExifIFD0Directory.TAG_IMAGE_DESCRIPTION);
+        assertTrue(description.startsWith("Champ visuel : 1"), description);
+        assertEquals(opencv.image().cols(), new ImageService().charger(fichier).cols());
     }
 
     private static Mat decouper(RenduSpherique.Resultat rendu, boolean sansBordNoir) {

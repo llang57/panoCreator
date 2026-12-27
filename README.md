@@ -158,6 +158,10 @@ sur le processeur ; le résultat est équivalent.
 L'enregistrement se fait en JPEG, TIFF ou PNG. Si au moins une photo a plus de 8 bits, le TIFF et le
 PNG sont écrits en 16 bits, à choisir pour retoucher ensuite. Seul le JPEG porte les métadonnées 360°.
 
+Le JPEG indique aussi son champ visuel, même pour un panorama partiel : en clair dans la description EXIF
+(« Champ visuel : 203.2 x 48.9 degres »), et en XMP « GPano » (projection équirectangulaire, taille de la sphère
+complète et place de l'image dedans), que lisent les visionneuses 360° et les logiciels de visite virtuelle.
+
 Les RAW sont développés de façon neutre, avec la balance des blancs de l'appareil et les mêmes réglages
 pour toutes les photos. Le rendu diffère donc du JPEG de l'appareil. Si une vue existe en RAW et en
 JPEG ou HEIC de même nom, déposés ensemble, seul le RAW est utilisé.
@@ -197,6 +201,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `SphereStitcher` | Enchaînement des étapes d'une sphère |
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
+| `Champ` | Champ visuel et place d'une image dans la sphère complète |
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
 | `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
 | `FenetrePoints`, `VueZoom`, `PointControle`, `Position` | Raccord manuel des photos non placées |

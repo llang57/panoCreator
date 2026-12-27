@@ -6,14 +6,19 @@ import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.MatVector;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Size;
+import org.bytedeco.opencv.opencv_stitching.CameraParams;
+import org.bytedeco.opencv.opencv_stitching.CameraParamsVector;
 import org.bytedeco.opencv.opencv_stitching.Stitcher;
 
+import java.nio.DoubleBuffer;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
+import static org.bytedeco.opencv.global.opencv_core.CV_64F;
 import static org.bytedeco.opencv.global.opencv_core.setUseOpenCL;
 import static org.bytedeco.opencv.global.opencv_core.useOpenCL;
 import static org.bytedeco.opencv.global.opencv_imgproc.INTER_AREA;
@@ -28,8 +33,11 @@ class PanoramaStitcher {
 
     private static final int COTE_MASQUE = 1000;
 
-    /** @param utilisees indices des photos réellement présentes dans le panorama */
-    record Resultat(Mat image, Set<Integer> utilisees) {
+    /**
+     * @param utilisees indices des photos réellement présentes dans le panorama
+     * @param champ     place de l'image dans la sphère complète, null si elle n'a pas pu être établie
+     */
+    record Resultat(Mat image, Set<Integer> utilisees, Champ champ) {
     }
 
     Resultat assembler(List<Mat> photos, boolean recadrer) throws StitchException {
@@ -58,14 +66,59 @@ class PanoramaStitcher {
         IntPointer indices = stitcher.component();
         for (long i = 0; i < indices.limit(); i++) utilisees.add(indices.get(i));
 
+        Champ champ = champ(stitcher, photos, List.copyOf(utilisees), pano);
         if (recadrer) {
             // Copie, et non getMat() : une vue survivant au masque ferait planter OpenCV.
             Mat masque = new Mat();
             stitcher.resultMask().copyTo(masque);
             Rect cadre = cadreUtile(masque);
-            if (cadre.width() > 0 && cadre.height() > 0) pano = new Mat(pano, cadre).clone();
+            if (cadre.width() > 0 && cadre.height() > 0) {
+                pano = new Mat(pano, cadre).clone();
+                if (champ != null) champ = champ.decouper(cadre);
+            }
         }
-        return new Resultat(pano, utilisees);
+        return new Resultat(pano, utilisees, champ);
+    }
+
+    /**
+     * Le Stitcher projette sur une sphère mais ne dit pas où se place son image : refait sa projection pour
+     * le bord de chaque photo. Null si la taille obtenue ne correspond pas à l'image, donc si le calcul est faux.
+     */
+    private static Champ champ(Stitcher stitcher, List<Mat> photos, List<Integer> utilisees, Mat pano) {
+        CameraParamsVector appareils = stitcher.cameras();
+        int n = (int) appareils.size();
+        if (n == 0 || n != utilisees.size()) return null;
+        double agrandissement = 1 / stitcher.workScale();
+        double[] focales = new double[n];
+        for (int i = 0; i < n; i++) focales[i] = appareils.get(i).focal();
+        Arrays.sort(focales);
+        double rayon = agrandissement * (n % 2 == 1 ? focales[n / 2] : (focales[n / 2 - 1] + focales[n / 2]) / 2);
+
+        double gauche = Double.MAX_VALUE, droite = -gauche, haut = gauche, bas = -gauche;
+        for (int i = 0; i < n; i++) {
+            CameraParams a = appareils.get(i);
+            int l = photos.get(utilisees.get(i)).cols(), h = photos.get(utilisees.get(i)).rows();
+            double f = a.focal() * agrandissement, cx = a.ppx() * agrandissement, cy = a.ppy() * agrandissement;
+            double[] r = new double[9];
+            try (Mat rotation = new Mat()) {
+                a.R().convertTo(rotation, CV_64F);
+                rotation.<DoubleBuffer>createBuffer().get(r);
+            }
+            for (int k = 0; k < 2 * (l + h); k++) {
+                double x = k < 2 * l ? k / 2 : k % 2 * (l - 1), y = k < 2 * l ? k % 2 * (h - 1) : (k - 2 * l) / 2;
+                double[] d = Rotation.appliquer(r, new double[]{(x - cx) / f, (y - cy) / (f * a.aspect()), 1});
+                double u = rayon * Math.atan2(d[0], d[2]);
+                double v = rayon * (Math.PI / 2 + Math.atan2(d[1], Math.hypot(d[0], d[2])));
+                gauche = Math.min(gauche, u);
+                droite = Math.max(droite, u);
+                haut = Math.min(haut, v);
+                bas = Math.max(bas, v);
+            }
+        }
+        if (Math.abs(droite - gauche - pano.cols()) > 4 || Math.abs(bas - haut - pano.rows()) > 4) return null;
+        int total = 2 * Math.max((int) Math.round(Math.PI * rayon), (pano.cols() + 1) / 2);
+        return new Champ(total, Math.clamp(Math.round(gauche + total / 2.0), 0, total - pano.cols()),
+                Math.max(0, (int) Math.round(haut)), pano.cols(), pano.rows());
     }
 
     private static String expliquer(int etat) {

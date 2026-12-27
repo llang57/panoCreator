@@ -618,11 +618,13 @@ class MainController {
                     updateProgress(-1, 1);
                     var resultat = assembleur.assembler(pleines, recadrer);
                     updateMessage("Enregistrement…");
-                    images.enregistrer(resultat.image(), destination);
+                    Champ champ = resultat.champ();
+                    if (champ != null && estJpeg(destination)) images.enregistrerJpeg(resultat.image(), champ, destination);
+                    else images.enregistrer(resultat.image(), destination);
 
                     String ecartees = nomsEcartes(selection, resultat.utilisees());
                     return "Panorama enregistré : " + destination + " (" + resultat.image().cols() + " × "
-                            + resultat.image().rows() + " pixels)."
+                            + resultat.image().rows() + " pixels" + (champ == null ? "" : ", champ visuel " + champ) + ")."
                             + (ecartees.isEmpty() ? "" : " Photos non raccordées : " + ecartees + ".");
                 }
             }
@@ -643,10 +645,14 @@ class MainController {
         lancer(tache);
     }
 
+    private static boolean estJpeg(Path fichier) {
+        return List.of("jpg", "jpeg").contains(ImageService.extension(fichier));
+    }
+
     private String exporterSphere(Sphere calee, Path destination, Suivi suivi) throws IOException {
         int[][] tailles = calee.photos.stream().map(p -> new int[]{p.largeur(), p.hauteur()}).toArray(int[][]::new);
         RenduSpherique.Source source = i -> images.charger(calee.photos.get(i));
-        boolean jpeg = List.of("jpg", "jpeg").contains(ImageService.extension(destination));
+        boolean jpeg = estJpeg(destination);
         boolean fin = !jpeg && calee.photos.stream().anyMatch(Photo::fine);
         String profondeur = fin ? ", 16 bits par couleur)." : ").";
         var rendu = spherique.dessiner(source, tailles, calee.calage, SphereStitcher.largeurMaxExport(), fin, suivi);
@@ -654,12 +660,15 @@ class MainController {
             suivi.etape("Enregistrement…", 0.95);
             if (calee.simple) {
                 try (Rect c = SphereStitcher.cadre(rendu, calee.recadrer, calee.cadrage); Mat image = new Mat(rendu.image(), c).clone()) {
-                    images.enregistrer(image, destination);
-                    return "Panorama enregistré : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels" + profondeur;
+                    Champ champ = Champ.complet(rendu.image().cols(), rendu.image().rows()).decouper(c);
+                    if (jpeg) images.enregistrerJpeg(image, champ, destination);
+                    else images.enregistrer(image, destination);
+                    return "Panorama enregistré : " + destination + " (" + image.cols() + " × " + image.rows()
+                            + " pixels, champ visuel " + champ + profondeur;
                 }
             }
             Mat image = rendu.image();
-            if (jpeg) images.enregistrerSphere(image, destination);
+            if (jpeg) images.enregistrerJpeg(image, Champ.complet(image.cols(), image.rows()), destination);
             else images.enregistrer(image, destination);
             return "Photo sphérique enregistrée : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels" + profondeur
                     + (jpeg ? "" : " Pour une visionneuse 360°, enregistrez aussi en JPEG.");

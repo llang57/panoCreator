@@ -69,7 +69,7 @@ class PanoramaStitcherTest {
         try {
             boolean avant = useOpenCL();                // faux sur une machine sans carte
             assembleur.assembler(espion, true);
-            assertEquals(List.of(false, false), pendant);
+            assertEquals(List.of(false, false), pendant.subList(0, 2));     // ensuite, seules les tailles sont lues
             assertEquals(avant, useOpenCL());
         } finally {
             CarteGraphique.activer(false);
