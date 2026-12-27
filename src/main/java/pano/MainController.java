@@ -687,7 +687,7 @@ class MainController {
 
     private void ouvrirPoints() {
         if (fenetrePoints == null)
-            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, () -> cadrage.rotation(), () -> {
+            fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, positions, this::communs, () -> cadrage.rotation(), () -> {
                 fenetrePoints.afficherMessage("Calcul en cours…", false);
                 fenetrePoints.appliquer.setDisable(true);
                 actualiserApercu();
@@ -708,6 +708,18 @@ class MainController {
         fenetrePoints.afficherMessage(placees.isEmpty() ? "Le calcul a échoué : voir le message de la fenêtre principale."
                 : restantes.isEmpty() ? "Toutes les photos sont placées."
                 : "Encore " + restantes.size() + " à placer : " + String.join(", ", restantes) + ".", !restantes.isEmpty());
+    }
+
+    /** Points trouvés par le programme entre deux photos, dans le dernier calcul. */
+    private List<FenetrePoints.Automatique> communs(String a, String b) {
+        if (sphere == null) return List.of();
+        List<String> ids = sphere.photos.stream().map(Photo::id).toList();
+        int i = ids.indexOf(a), j = ids.indexOf(b);
+        return sphere.base.alignement().communs().stream()
+                .filter(c -> c.i() == i && c.j() == j || c.i() == j && c.j() == i).map(c -> {
+                    double[] p = {c.couple()[0], c.couple()[1]}, q = {c.couple()[2], c.couple()[3]};
+                    return c.i() == i ? new FenetrePoints.Automatique(p, q, c.ecart()) : new FenetrePoints.Automatique(q, p, c.ecart());
+                }).toList();
     }
 
     /** Écart de chaque point manuel d'après le dernier calcul. */

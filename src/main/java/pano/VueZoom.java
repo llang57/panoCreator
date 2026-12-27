@@ -6,12 +6,14 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Pane;
+import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 
 /** Photo zoomable (molette), déplaçable (glisser) et cliquable, avec des repères numérotés. */
 class VueZoom extends Pane {
@@ -19,6 +21,15 @@ class VueZoom extends Pane {
     private record Repere(double u, double v, Circle cercle, Label numero) {
     }
 
+    private record Pastille(double u, double v, Circle cercle) {
+    }
+
+    private static final double RAYON = 4;
+
+    /** Reçoit le rang de la pastille survolée, -1 s'il n'y en a pas. */
+    IntConsumer survol = rang -> { };
+    private final List<Pastille> pastilles = new ArrayList<>();
+    private int soulignee = -1;
     private final ImageView vue = new ImageView();
     private final List<Repere> reperes = new ArrayList<>();
     private double echelle = 1, x, y;           // position de l'image dans la vue
@@ -53,6 +64,8 @@ class VueZoom extends Pane {
             ajustee = false;
             requestLayout();
         });
+        setOnMouseMoved(e -> survol.accept(pastilleSous(e.getX(), e.getY())));
+        setOnMouseExited(e -> survol.accept(-1));
         setOnMouseClicked(e -> {
             Image image = vue.getImage();
             if (image == null || e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) return;
@@ -71,6 +84,41 @@ class VueZoom extends Pane {
     void effacerReperes() {
         for (Repere r : reperes) getChildren().removeAll(r.cercle, r.numero);
         reperes.clear();
+        for (Pastille p : pastilles) getChildren().remove(p.cercle);
+        pastilles.clear();
+        soulignee = -1;
+    }
+
+    /** Point trouvé par le programme, plus discret qu'un repère. */
+    void ajouterPastille(double u, double v, Color couleur) {
+        Circle cercle = new Circle(RAYON, couleur);
+        cercle.getStyleClass().add("pastille");
+        cercle.setMouseTransparent(true);
+        pastilles.add(new Pastille(u, v, cercle));
+        getChildren().add(cercle);
+    }
+
+    /** Agrandit une pastille ; -1 pour aucune. */
+    void souligner(int rang) {
+        if (soulignee >= 0 && soulignee < pastilles.size()) pastilles.get(soulignee).cercle.setRadius(RAYON);
+        soulignee = rang;
+        if (rang < 0 || rang >= pastilles.size()) return;
+        pastilles.get(rang).cercle.setRadius(2.5 * RAYON);
+        pastilles.get(rang).cercle.toFront();
+    }
+
+    private int pastilleSous(double sx, double sy) {
+        int proche = -1;
+        double min = 12;
+        for (int i = 0; i < pastilles.size(); i++) {
+            Circle c = pastilles.get(i).cercle;
+            double d = Math.hypot(c.getCenterX() - sx, c.getCenterY() - sy);
+            if (d < min) {
+                min = d;
+                proche = i;
+            }
+        }
+        return proche;
     }
 
     void ajouterRepere(double u, double v, String numero, boolean enAttente) {
@@ -118,6 +166,10 @@ class VueZoom extends Pane {
             vue.setFitHeight(image.getHeight() * echelle);
             vue.relocate(x, y);
             vue.setSmooth(echelle < 2);              // pixels visibles à fort grossissement
+            for (Pastille p : pastilles) {
+                p.cercle.setCenterX(x + (p.u * cote() + image.getWidth() / 2) * echelle);
+                p.cercle.setCenterY(y + (p.v * cote() + image.getHeight() / 2) * echelle);
+            }
             for (Repere r : reperes) {
                 double px = x + (r.u * cote() + image.getWidth() / 2) * echelle;
                 double py = y + (r.v * cote() + image.getHeight() / 2) * echelle;

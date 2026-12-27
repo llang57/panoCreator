@@ -81,6 +81,13 @@ class SphereStitcherTest {
 
         assertEquals(photos.size(), calage.alignement().utilisees().size());
         assertTrue(SphereStitcher.couvreSphere(calage.alignement(), photos));
+        // Les points montrés à l'utilisateur relient toutes les photos, et désignent bien le même détail.
+        var communs = calage.alignement().communs();
+        for (int i = 0; i < photos.size(); i++) {
+            int photo = i;
+            assertTrue(communs.stream().anyMatch(c -> c.i() == photo || c.j() == photo), "photo " + i);
+        }
+        assertTrue(communs.stream().filter(c -> c.ecart() < AlignementSpherique.ERREUR_SUSPECTE).count() > 0.98 * communs.size());
         Objectif trouve = calage.alignement().objectif(0);
         assertEquals(objectif.type(), trouve.type());
         assertEquals(objectif.angleDeVue(), trouve.angleDeVue(), 0.5);

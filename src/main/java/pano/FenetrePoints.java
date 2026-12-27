@@ -4,6 +4,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
@@ -17,7 +18,19 @@ import java.util.function.Supplier;
  */
 class FenetrePoints extends Stage {
 
+    /** Point trouvé par le programme : {u, v} sur la photo de gauche, puis sur celle de droite, et écart en fraction du grand côté. */
+    record Automatique(double[] a, double[] b, double ecart) {
+    }
+
+    /** Points communs à deux photos, désignées par leur identifiant. */
+    interface Automatiques {
+        List<Automatique> entre(String a, String b);
+    }
+
+    static final int AFFICHES_MAX = 40;            // au-delà, on ne distingue plus rien
+
     private final ImageService images;
+    private final Automatiques automatiques;
     private final List<PointControle> points;
     private final Map<String, Position> positions;       // dans le repère du calage, avant orientation de l'image
     private final Supplier<double[]> orientation;
@@ -34,14 +47,19 @@ class FenetrePoints extends Stage {
     final Button placer = new Button("Placer la photo de gauche"), oublier = new Button("Annuler ce placement");
     final Button appliquer = new Button("Appliquer");
     final Label message = new Label();
+    final CheckBox montrer = new CheckBox("Montrer les points trouvés par le programme");
+    final Label trouves = new Label();
+    private String bilanTrouves = "";
+    private List<Automatique> affiches = List.of();
     private final VBox liste = new VBox(4);
 
     /** @param points,positions modifiés directement ; {@code orientation} donne la rotation du calage vers l'image affichée ; {@code recalculer} est appelé par « Appliquer » */
     FenetrePoints(Window parent, ImageService images, List<PointControle> points,
-                  Map<String, Position> positions, Supplier<double[]> orientation, Runnable recalculer) {
+                  Map<String, Position> positions, Automatiques automatiques, Supplier<double[]> orientation, Runnable recalculer) {
         this.images = images;
         this.points = points;
         this.positions = positions;
+        this.automatiques = automatiques;
         this.orientation = orientation;
         initOwner(parent);
         setTitle("Points de contrôle");
@@ -74,7 +92,14 @@ class FenetrePoints extends Stage {
         HBox bas = new HBox(14, message, appliquer);
         bas.setAlignment(Pos.CENTER_LEFT);
 
-        VBox racine = new VBox(10, aide, vues, defilement, sansDetail, manuel, bas);
+        montrer.setSelected(true);
+        montrer.setMinWidth(Region.USE_PREF_SIZE);
+        montrer.setOnAction(e -> afficherPoints());
+        HBox ligneTrouves = new HBox(14, montrer, trouves);
+        ligneTrouves.setAlignment(Pos.CENTER_LEFT);
+        vueA.survol = vueB.survol = this::survoler;
+
+        VBox racine = new VBox(10, aide, vues, ligneTrouves, defilement, sansDetail, manuel, bas);
         racine.getStyleClass().add("fenetre");
         Scene scene = new Scene(racine, 1180, 820);
         scene.getStylesheets().add(PanoApp.class.getResource("style.css").toExternalForm());
@@ -199,6 +224,7 @@ class FenetrePoints extends Stage {
         liste.getChildren().clear();
         Photo a = choixA.getValue(), b = choixB.getValue();
         if (a == null || b == null) return;
+        afficherAutomatiques(a, b);
         int n = 0;
         for (PointControle p : List.copyOf(points)) {
             if (!p.concerne(a.id(), b.id()) || a == b) continue;
@@ -221,11 +247,55 @@ class FenetrePoints extends Stage {
             ligne.setAlignment(Pos.CENTER_LEFT);
             liste.getChildren().add(ligne);
         }
-        if (n == 0) liste.getChildren().add(new Label("Aucun point entre ces deux photos."));
+        if (n == 0) liste.getChildren().add(new Label("Aucun point ajouté à la main entre ces deux photos."));
         if (attenteA != null) vueA.ajouterRepere(attenteA[0], attenteA[1], "?", true);
         if (attenteB != null) vueB.ajouterRepere(attenteB[0], attenteB[1], "?", true);
         oublier.setDisable(!positions.containsKey(a.id()));
         placer.setDisable(placees.contains(a.id()) && !positions.containsKey(a.id()));
+    }
+
+    /** Chaque point a la même couleur des deux côtés. */
+    private void afficherAutomatiques(Photo a, Photo b) {
+        List<Automatique> tous = a == b ? List.of() : automatiques.entre(a.id(), b.id());
+        affiches = montrer.isSelected() ? repartir(tous, AFFICHES_MAX) : List.of();
+        for (int i = 0; i < affiches.size(); i++) {
+            Color couleur = Color.hsb(i * 137.508 % 360, 0.85, 1);      // angle d'or : deux points de suite contrastent
+            Automatique p = affiches.get(i);
+            vueA.ajouterPastille(p.a[0], p.a[1], couleur);
+            vueB.ajouterPastille(p.b[0], p.b[1], couleur);
+        }
+        bilanTrouves = a == b ? "" : tous.isEmpty() ? "Aucun entre ces deux photos."
+                : tous.size() + (tous.size() == 1 ? " trouvé" : " trouvés") + " entre ces deux photos"
+                + (affiches.isEmpty() || affiches.size() == tous.size() ? "." : ", dont " + affiches.size() + " affichés.");
+        trouves.setText(bilanTrouves);
+    }
+
+    private void survoler(int rang) {
+        vueA.souligner(rang);
+        vueB.souligner(rang);
+        trouves.setText(rang < 0 || rang >= affiches.size() ? bilanTrouves : "Écart de ce point : "
+                + Math.round(affiches.get(rang).ecart * Math.max(choixA.getValue().largeur(), choixA.getValue().hauteur())) + " px");
+    }
+
+    /** Garde {@code n} points aussi écartés que possible, pour montrer toute la zone commune et non son coin le plus détaillé. */
+    static List<Automatique> repartir(List<Automatique> tous, int n) {
+        if (tous.size() <= n) return tous;
+        double[] distance = new double[tous.size()];
+        Arrays.fill(distance, Double.MAX_VALUE);
+        List<Automatique> gardes = new ArrayList<>();
+        int choix = 0;
+        while (gardes.size() < n) {
+            Automatique p = tous.get(choix);
+            gardes.add(p);
+            int loin = 0;
+            for (int i = 0; i < distance.length; i++) {
+                double[] q = tous.get(i).a;
+                distance[i] = Math.min(distance[i], Math.hypot(q[0] - p.a[0], q[1] - p.a[1]));
+                if (distance[i] > distance[loin]) loin = i;
+            }
+            choix = loin;
+        }
+        return gardes;
     }
 
     void afficherMessage(String texte, boolean erreur) {

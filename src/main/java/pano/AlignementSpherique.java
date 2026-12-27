@@ -28,15 +28,17 @@ class AlignementSpherique {
      * @param rotations matrice appareil → monde de chaque photo, null si elle n'a pas pu être placée
      * @param erreur    erreur typique de raccord, en fraction du grand côté de la photo
      * @param ecarts    écart de chaque point manuel, dans la même unité ; NaN si une photo n'est pas placée
+     * @param communs   points trouvés automatiquement et retenus pour le calage
      */
-    record Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts) {
+    record Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts,
+                    List<Commun> communs) {
         /** Objectif de la photo i. */
         Objectif objectif(int i) {
             return objectifs[groupes[i]];
         }
 
         Resultat avec(double[][] nouvelles) {
-            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts);
+            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs);
         }
 
         /** Objectifs des photos placées. */
@@ -49,6 +51,10 @@ class AlignementSpherique {
             for (int i = 0; i < rotations.length; i++) if (rotations[i] != null) s.add(i);
             return s;
         }
+    }
+
+    /** Détail reconnu sur les photos i et j ; {@code couple} contient {u1, v1, u2, v2}, l'écart est une fraction du grand côté. */
+    record Commun(int i, int j, double[] couple, double ecart) {
     }
 
     /** Détail désigné par l'utilisateur sur les photos i et j ; {@code couple} contient {u1, v1, u2, v2}. */
@@ -149,7 +155,7 @@ class AlignementSpherique {
         double[] ecarts = manuels.stream().mapToDouble(m -> fin.rotations[m.i] == null || fin.rotations[m.j] == null
                 ? Double.NaN : fin.ecart(m)).toArray();
         redresser(a.rotations);
-        return new Resultat(a.objectifs, groupes, a.rotations, erreur, ecarts);
+        return new Resultat(a.objectifs, groupes, a.rotations, erreur, ecarts, a.communs());
     }
 
     private static StitchException sansChevauchement() {
@@ -736,6 +742,12 @@ class AlignementSpherique {
 
         int valides(Paire p, double seuil) {
             return valides(new Lien(p.i, p.j, p.couples, null), seuil);
+        }
+
+        List<Commun> communs() {
+            return liens.stream().filter(l -> rotations[l.i] != null && rotations[l.j] != null)
+                    .flatMap(l -> Arrays.stream(l.couples)
+                            .map(c -> new Commun(l.i, l.j, c, norme(residu(l.i, l.j, c, objectifs, rotations))))).toList();
         }
 
         double erreurMediane() {

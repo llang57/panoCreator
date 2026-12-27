@@ -149,6 +149,19 @@ class FenetreTest {
                 return (rgb & 0xFFFFFF) != 0;
             }), "le centre du panorama est affiché");
 
+            // Points automatiques : l'échantillon montré couvre toute la zone, sans répéter un point.
+            surFenetre(() -> {
+                List<FenetrePoints.Automatique> tous = java.util.stream.IntStream.range(0, 900).mapToObj(i -> {
+                    double[] p = i < 800 ? new double[]{0.001 * (i % 20), 0.001 * (i / 20)} : new double[]{(i - 800) / 100.0, 0.4};
+                    return new FenetrePoints.Automatique(p, p, 0);
+                }).toList();
+                var montres = FenetrePoints.repartir(tous, 20);
+                assertEquals(20, new java.util.HashSet<>(montres).size());
+                assertTrue(montres.stream().filter(p -> p.a()[1] == 0.4).count() >= 15);
+                assertEquals(3, FenetrePoints.repartir(tous.subList(0, 3), 20).size());
+                return null;
+            });
+
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
             assertEquals(9, surFenetre(() -> aide.page.getEngine().executeScript(

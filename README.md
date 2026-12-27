@@ -203,6 +203,9 @@ Ouvrez alors « Points de contrôle… » dans le menu Options :
 
 ![Quatre points communs désignés sur deux photos](docs/captures/points-de-controle.jpg)
 
+Les pastilles de couleur sont les points trouvés par le programme et retenus pour le calage, 40 au plus par paire, répartis
+sur la zone commune. Survolez-en une pour voir sa jumelle et leur écart. Placez vos points là où il n'y en a pas.
+
 « Appliquer » recalcule l'aperçu et affiche l'écart de chaque point ; un écart « à vérifier »
 trahit en général un clic au mauvais endroit. Il faut qu'au moins deux photos se raccordent
 automatiquement, pour déterminer l'objectif. Les points sont perdus à la fermeture du logiciel.
