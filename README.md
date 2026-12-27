@@ -121,6 +121,32 @@ Si la projection ne peut pas tout montrer, le programme indique la part coupée.
 « Image 360° » portent les métadonnées GPano : une visionneuse déformerait les autres.
 « Visualiser le résultat » montre toujours la vue de l'intérieur, quelle que soit la projection choisie.
 
+## Effacer un passant : les masques
+
+« Masques… », dans le menu Options, sert dans les deux modes. Choisissez une photo, puis peignez dessus :
+
+- **Effacer** (rouge) : cet endroit de la photo n'est plus utilisé, une voisine le montre à la place ;
+- **Garder** (vert) : c'est cette photo qui montre cet endroit, et pas une autre ;
+- **Gomme** : enlève le rouge ou le vert.
+
+La molette agrandit la photo et affine donc le trait, le bouton droit la déplace, Ctrl+Z annule le dernier trait. L'aperçu
+suit chaque trait, sans recaler les photos.
+
+![Un passant peint en rouge sur une photo](docs/captures/masques.jpg)
+
+Effacer demande qu'une autre photo montre le même endroit sans l'objet. Sinon il reste dans l'image, et le programme le
+signale. Les expositions d'une même vue ne forment qu'une image : peindre sur l'une vaut pour toutes.
+
+## Reprendre plus tard : le projet
+
+« Enregistrer le projet » (Ctrl+Maj+S), dans le menu Fichier, écrit un petit fichier `.pano` avec la liste des photos, les
+points, les masques, le centre, la projection, l'objectif indiqué et les autres réglages. « Ouvrir un projet… »
+(Ctrl+Maj+O), ou le dépôt du fichier dans la fenêtre, les rétablit.
+
+Les photos n'y sont pas : gardez-les. Le projet les retrouve si vous déplacez l'ensemble, ou si elles sont à côté de lui.
+S'il en manque, elles sont nommées, et le fichier du projet n'est pas remplacé sans vous demander son nom. À la fermeture, le
+programme propose d'enregistrer un travail fait à la main.
+
 ## Enregistrer
 
 « Enregistrer le panorama… » ouvre une fenêtre qui règle le fichier, puis demande son nom :
@@ -133,7 +159,7 @@ Si la projection ne peut pas tout montrer, le programme indique la part coupée.
 
 ![La fenêtre d'enregistrement](docs/captures/enregistrement.jpg)
 
-Les choix sont gardés jusqu'à la fermeture du logiciel, sauf les limites, propres à chaque image. Une photo 360° découpée
+Les choix sont gardés jusqu'à la fermeture du logiciel, et dans le projet, sauf les limites, propres à chaque image. Une photo 360° découpée
 ou réduite garde des métadonnées GPano exactes.
 
 ## Photos sphériques 360°
@@ -167,7 +193,7 @@ un EXIF devenu faux, par exemple après un recadrage, est ignoré.
 
 Si l'EXIF n'indique pas la focale, une fenêtre demande une fois par objectif s'il est classique ou fisheye, sa focale et
 le capteur. Répondre est facultatif et l'aperçu se calcule sans attendre. La réponse, modifiable par
-« Objectif des photos… » dans le menu Options, est suivie à la lettre ; elle est oubliée à la fermeture du logiciel. Elle
+« Objectif des photos… » dans le menu Options, est suivie à la lettre ; elle est gardée dans le projet. Elle
 est surtout utile quand une seule photo a été prise avec un objectif donné.
 
 ### Caméras 360° à deux objectifs
@@ -215,7 +241,7 @@ sur la zone commune. Survolez-en une pour voir sa jumelle et leur écart. Placez
 
 « Appliquer » recalcule l'aperçu et affiche l'écart de chaque point ; un écart « à vérifier »
 trahit en général un clic au mauvais endroit. Il faut qu'au moins deux photos se raccordent
-automatiquement, pour déterminer l'objectif. Les points sont perdus à la fermeture du logiciel.
+automatiquement, pour déterminer l'objectif. Les points sont gardés dans le projet.
 
 ## Carte graphique
 
@@ -263,7 +289,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 ## Limites
 
 - Les raccords contournent les objets proches ou en mouvement quand une photo voisine montre le
-  même endroit sans eux. Un appareil déplacé entre deux photos peut laisser des décalages visibles.
+  même endroit sans eux ; les masques permettent de l'imposer. Un appareil déplacé entre deux photos peut laisser des décalages visibles.
 - Les deux objectifs d'une caméra 360° sont séparés de quelques centimètres : un objet à moins d'un
   mètre environ, placé sur le raccord, peut rester dédoublé ou coupé.
 - Expositions multiples : un objet qui bouge entre deux expositions peut laisser une trace fantôme.
@@ -285,6 +311,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
 | `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
 | `FenetrePoints`, `PointControle`, `Position` | Raccord manuel des photos non placées |
+| `Masque`, `FenetreMasques`, `VueMasque` | Zones à effacer ou à garder, peintes sur les photos |
+| `Projet` | Fichier `.pano` : photos et choix de l'utilisateur |
 | `Report` | Position, sur une photo, d'un détail désigné sur une autre |
 | `VueZoom`, `VueApercu` | Image zoomable, avec repères et loupe ; aperçu de la fenêtre principale |
 | `Cadrage` | Centre et orientation choisis pour l'image de sortie |

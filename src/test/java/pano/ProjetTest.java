@@ -1,0 +1,92 @@
+package pano;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ProjetTest {
+
+    private static Projet exemple(Path dossier) throws IOException {
+        Path a = dossier.resolve("Été à la mer = 1.jpg"), b = dossier.resolve("double.jpg");
+        Files.createFile(a);
+        Files.createFile(b);
+        List<Projet.Reference> photos = List.of(new Projet.Reference(a, Photo.Partie.ENTIERE),
+                new Projet.Reference(b, Photo.Partie.GAUCHE), new Projet.Reference(b, Photo.Partie.DROITE));
+        String un = photos.get(0).id(), deux = photos.get(1).id(), trois = photos.get(2).id();
+        return new Projet(photos, MainView.Type.SPHERE, List.of(new PointControle(un, 0.1, -0.2, trois, 1 / 3.0, 0.4)),
+                Map.of(deux, new Position(12, -90, 3.5)),
+                Map.of(trois, Masque.vierge(300, 200).peindre(100, 100, 400, 300, 40, Masque.EFFACER).peindre(500, 100, 600, 100, 10, Masque.GARDER)),
+                Map.of("clé | \"bizarre\"", new IndiceObjectif(null, 0.8, true), "z", IndiceObjectif.choisi(Objectif.Type.EQUISOLIDE, 15)),
+                Cadrage.NEUTRE.centrer(0.3, 0.6, false).pencher(4), Map.of(un, Rotation.exponentielle(0.1, 0.2, 0.3)), true,
+                ProjectionSortie.POUR_PANORAMA.getLast(), ProjectionSortie.POUR_SPHERE.getLast(), Map.of(ProjectionSortie.PANINI, 140.0),
+                new Tons(0.5, -0.25, 1), false, new Enregistrement(Enregistrement.Format.TIFF, 80, Enregistrement.Compression.FORTE, false,
+                Enregistrement.Taille.LIBRE, 1234, new Enregistrement.Limites(0.1, 0.2, 0.8, 0.9)));
+    }
+
+    @Test
+    void retrouveTout(@TempDir Path dossier) throws Exception {
+        Projet p = exemple(dossier), lu;
+        Path fichier = dossier.resolve("projet é.pano");
+        p.ecrire(fichier);
+        p.ecrire(fichier);                       // remplace le précédent
+        lu = Projet.lire(fichier);
+        assertEquals(p.photos(), lu.photos());
+        assertEquals(p.type(), lu.type());
+        assertEquals(p.points(), lu.points());
+        assertEquals(p.positions(), lu.positions());
+        assertEquals(p.objectifs(), lu.objectifs());
+        assertEquals(p.reglages(), lu.reglages());
+        assertEquals(p.tons(), lu.tons());
+        assertEquals(p.enregistrement(), lu.enregistrement());
+        assertEquals(p.projectionSphere(), lu.projectionSphere());
+        assertEquals(p.projectionPanorama(), lu.projectionPanorama());
+        assertTrue(lu.orientable());
+        assertFalse(lu.recadrer());
+        assertArrayEquals(p.cadrage().rotation(), lu.cadrage().rotation());
+        assertTrue(lu.cadrage().centreVertical());
+        String id = p.photos().getLast().id();
+        assertArrayEquals(p.masques().get(id).teintes(), lu.masques().get(id).teintes());
+        assertArrayEquals(p.reperes().values().iterator().next(), lu.reperes().values().iterator().next());
+        assertEquals(p.empreinte(), lu.empreinte());
+        try (var fichiers = Files.list(dossier)) {
+            assertEquals(3, fichiers.count(), "aucun fichier provisoire ne reste");
+        }
+    }
+
+    @Test
+    void suitLesPhotosDeplacees(@TempDir Path racine) throws Exception {
+        Path avant = Files.createDirectories(racine.resolve("avant/photos"));
+        exemple(avant).ecrire(racine.resolve("avant/essai.pano"));
+        Path apres = Files.move(racine.resolve("avant"), racine.resolve("après"));
+        Projet lu = Projet.lire(apres.resolve("essai.pano"));
+        assertEquals(apres.resolve("photos/double.jpg"), lu.photos().getLast().fichier());
+        assertTrue(lu.masques().containsKey(lu.photos().getLast().id()));
+        // Photos posées à côté du projet, sans leur sous-dossier.
+        Files.move(apres.resolve("photos/double.jpg"), apres.resolve("double.jpg"));
+        assertEquals(apres.resolve("double.jpg"), Projet.lire(apres.resolve("essai.pano")).photos().getLast().fichier());
+    }
+
+    @Test
+    void refuseUnFichierAbime(@TempDir Path dossier) throws Exception {
+        Path fichier = dossier.resolve("p.pano");
+        exemple(dossier).ecrire(fichier);
+        String bon = Files.readString(fichier);
+        for (String mauvais : List.of("", "bonjour", bon.substring(0, bon.length() / 2),
+                bon.replaceFirst("(?m)^masque.2=.*$", "masque.2=9 9 AAAA"), bon.replaceFirst("(?m)^point.0=\\d", "point.0=7"),
+                bon.replaceFirst("(?m)^tons=.*$", "tons=NaN 0 0"))) {
+            Files.writeString(fichier, mauvais);
+            assertTrue(assertThrows(IOException.class, () -> Projet.lire(fichier)).getMessage().contains("abîmé"), mauvais);
+        }
+        Files.write(fichier, new byte[]{(byte) 0xFF, (byte) 0xD8, 1, 2});
+        assertThrows(IOException.class, () -> Projet.lire(fichier));
+        Files.writeString(fichier, bon.replace("version=1", "version=2"));
+        assertTrue(assertThrows(IOException.class, () -> Projet.lire(fichier)).getMessage().contains("plus récente"));
+    }
+}

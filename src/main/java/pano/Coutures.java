@@ -7,6 +7,7 @@ import org.bytedeco.opencv.opencv_core.Size;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.bytedeco.opencv.global.opencv_imgproc.INTER_AREA;
@@ -50,8 +51,9 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
         return new Coutures(largeur, hauteur, sortie);
     }
 
+    /** @param masques par indice de photo ; les photos sans masque n'y sont pas */
     static Coutures calculer(List<Mat> photos, AlignementSpherique.Resultat alignement,
-                             Exposition exposition, Suivi suivi) {
+                             Exposition exposition, Map<Integer, Masque> masques, Suivi suivi) {
         int l = LARGEUR, h = LARGEUR / 2, n = photos.size();
         byte[][] vues = new byte[n][];               // photos projetées, 3 octets par pixel
         float[][] marges = new float[n][];           // distance au bord, négative hors de la photo
@@ -62,6 +64,7 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
             marges[i] = new float[l * h];
             projeter(photos.get(i), i, alignement, exposition, l, h, vues[i], marges[i]);
         }
+        if (!masques.isEmpty()) masquer(photos, alignement, masques, marges, l, h);
         byte[] zones = new byte[l * h];
         IntStream.range(0, l * h).parallel().forEach(p -> {
             int choix = VIDE;
@@ -83,6 +86,63 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
             if (!change) break;
         }
         return new Coutures(l, h, zones);
+    }
+
+    /**
+     * Rend chaque photo indisponible là où un masque l'écarte. L'algorithme éloigne alors de lui-même les raccords
+     * du bord du masque. Un endroit que rien d'autre ne montre garde sa photo : mieux vaut un défaut qu'un trou noir.
+     */
+    private static void masquer(List<Mat> photos, AlignementSpherique.Resultat alignement, Map<Integer, Masque> masques,
+                                float[][] marges, int l, int h) {
+        int n = marges.length;
+        byte[][] teintes = new byte[n][];
+        masques.forEach((i, masque) -> {
+            if (marges[i] != null) teintes[i] = teintes(photos.get(i), i, alignement, masque, l, h);
+        });
+        IntStream.range(0, l * h).parallel().forEach(p -> {
+            boolean gardee = false, libre = false;
+            for (int i = 0; i < n; i++) {
+                if (marges[i] == null || marges[i][p] <= 0) continue;
+                byte t = teintes[i] == null ? Masque.RIEN : teintes[i][p];
+                gardee |= t == Masque.GARDER;
+                libre |= t != Masque.EFFACER;
+            }
+            if (!libre) return;
+            for (int i = 0; i < n; i++) {
+                if (marges[i] == null) continue;
+                byte t = teintes[i] == null ? Masque.RIEN : teintes[i][p];
+                if (t == Masque.EFFACER || gardee && t != Masque.GARDER) marges[i][p] = -1;
+            }
+        });
+    }
+
+    /** Masque d'une photo projeté sur la carte. */
+    private static byte[] teintes(Mat photo, int i, AlignementSpherique.Resultat alignement, Masque masque, int l, int h) {
+        byte[] sortie = new byte[l * h];
+        Projection projection = new Projection(alignement.objectif(i), alignement.rotations()[i], photo.cols(), photo.rows());
+        IntStream.range(0, h).parallel().forEach(y -> {
+            double lat = ((y + 0.5) / h - 0.5) * Math.PI;
+            double[] point = new double[3];
+            for (int x = 0; x < l; x++) {
+                double lon = ((x + 0.5) / l - 0.5) * 2 * Math.PI;
+                if (projection.projeter(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon), point))
+                    sortie[y * l + x] = masque.teinte(point[0] / photo.cols(), point[1] / photo.rows());
+            }
+        });
+        return sortie;
+    }
+
+    /** Part de la sphère que l'utilisateur voulait effacer, mais que rien ne remplace. */
+    double nonRemplace(List<Mat> photos, AlignementSpherique.Resultat alignement, Map<Integer, Masque> masques) {
+        double[] surface = new double[1];
+        masques.forEach((i, masque) -> {
+            if (alignement.rotations()[i] == null) return;
+            byte[] teintes = teintes(photos.get(i), i, alignement, masque, largeur, hauteur);
+            for (int p = 0; p < teintes.length; p++)
+                if (teintes[p] == Masque.EFFACER && (zones[p] & 0xFF) == i)
+                    surface[0] += Math.cos(((p / largeur + 0.5) / hauteur - 0.5) * Math.PI) * Math.PI / 2 / teintes.length;
+        });
+        return surface[0];
     }
 
     private static void projeter(Mat photo, int i, AlignementSpherique.Resultat alignement, Exposition exposition,

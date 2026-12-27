@@ -52,6 +52,12 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - `Enregistrement.Limites` : fractions de l'image affichée. Le `Stitcher` recale en pleine taille et ne redonne pas exactement
   le cadrage de l'aperçu ; `Reperage` y reporte les limites. Le moteur maison n'en a pas besoin.
 
+- `Masque` : fractions de la photo, immuable (comparé par identité dans `reglageAJour`). Agit seulement dans `Coutures`,
+  où il rend une photo indisponible ; `SphereStitcher.masquer` refait les raccords sans recaler. Le `Stitcher` l'ignore :
+  un masque fait donc passer un panorama simple au moteur maison.
+- `Projet` : tout nouveau choix de l'utilisateur doit y être ajouté (`MainController.projet` et `reprendre`). Augmenter
+  `VERSION` si un ancien programme lirait mal le fichier ; une clé nouvelle doit rester facultative à la lecture.
+
 ## Pièges
 
 - **OpenCV et threads** : le réglage OpenCL est propre à chaque thread. Appeler `CarteGraphique.activer` dans celui qui

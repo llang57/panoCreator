@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,9 +25,10 @@ class SphereStitcher {
      * @param piles      expositions différentes d'une même vue, à fusionner avant l'assemblage
      * @param reduites   photos réduites, piles fusionnées
      * @param tons       dosage des expositions fusionnées
+     * @param masques    zones peintes, par indice de photo
      */
     record Calage(AlignementSpherique.Resultat alignement, Exposition exposition, Coutures coutures,
-                  List<FusionExpositions.Pile> piles, List<Mat> reduites, Tons tons) {
+                  List<FusionExpositions.Pile> piles, List<Mat> reduites, Tons tons, Map<Integer, Masque> masques) {
 
         /** Indices de toutes les photos qui contribuent au panorama. */
         Set<Integer> utilisees() {
@@ -119,7 +121,32 @@ class SphereStitcher {
         suivi.etape("Harmonisation de la luminosité…", 0.95);
         Exposition exposition = Exposition.estimer(vues, retenues);
         return new Calage(retenues, exposition,
-                Coutures.calculer(vues, retenues, exposition, (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)), piles, vues, Tons.NEUTRE);
+                Coutures.calculer(vues, retenues, exposition, Map.of(), (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)), piles, vues, Tons.NEUTRE, Map.of());
+    }
+
+    /** Même calage, raccords refaits d'après d'autres masques. */
+    static Calage masquer(Calage calage, Map<Integer, Masque> masques, Suivi suivi) {
+        if (calage.masques.equals(masques)) return calage;
+        return new Calage(calage.alignement, calage.exposition, Coutures.calculer(calage.reduites, calage.alignement, calage.exposition,
+                parVue(calage.piles, masques), suivi), calage.piles, calage.reduites, calage.tons, masques);
+    }
+
+    /** Les expositions d'une même vue ne font qu'une image : leurs masques aussi. */
+    private static Map<Integer, Masque> parVue(List<FusionExpositions.Pile> piles, Map<Integer, Masque> masques) {
+        Map<Integer, Masque> parVue = new HashMap<>(masques);
+        for (var pile : piles) {
+            List<Masque> peints = new ArrayList<>();
+            if (parVue.containsKey(pile.reference())) peints.add(parVue.get(pile.reference()));
+            for (int i : pile.autres()) if (parVue.containsKey(i)) peints.add(parVue.remove(i));
+            if (!peints.isEmpty()) parVue.put(pile.reference(), Masque.reunir(peints));
+        }
+        return parVue;
+    }
+
+    /** Part de la sphère qu'un masque devait effacer mais que cette photo est seule à montrer. */
+    static double nonRemplace(Calage calage) {
+        return calage.masques.isEmpty() ? 0
+                : calage.coutures.nonRemplace(calage.reduites, calage.alignement, parVue(calage.piles, calage.masques));
     }
 
     /** Même calage avec un autre dosage des expositions ; {@code originales} : photos réduites avant fusion. */
@@ -127,7 +154,7 @@ class SphereStitcher {
         if (calage.piles.isEmpty() || calage.tons.equals(tons)) return calage;
         List<Mat> vues = fusionner(originales, calage.piles, tons);
         return new Calage(calage.alignement, Exposition.estimer(vues, calage.alignement), calage.coutures,
-                calage.piles, vues, tons);
+                calage.piles, vues, tons, calage.masques);
     }
 
     /** Copie de la liste où la référence de chaque pile est remplacée par la fusion. */
@@ -171,7 +198,7 @@ class SphereStitcher {
         for (int i = 0; i < rotations.length; i++)
             if (rotations[i] != null) rotations[i] = Rotation.produit(pivot, rotations[i]);
         return new Calage(calage.alignement.avec(rotations), calage.exposition, calage.coutures.tourner(pivot),
-                calage.piles, calage.reduites, calage.tons);
+                calage.piles, calage.reduites, calage.tons, calage.masques);
     }
 
     /** Partie utile d'un panorama partiel : sans aucun bord noir, ou simplement là où il y a une image. Le centre choisi reste au centre. */

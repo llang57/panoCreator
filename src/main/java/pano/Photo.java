@@ -28,6 +28,10 @@ record Photo(Path fichier, Partie partie, String reglage, IndiceObjectif indice,
 
     /** Identifiant unique, y compris entre les deux moitiés d'un même fichier. */
     String id() {
+        return id(fichier, partie);
+    }
+
+    static String id(Path fichier, Partie partie) {
         return fichier + partie.suffixe;
     }
 

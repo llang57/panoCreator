@@ -1,0 +1,267 @@
+package pano;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+
+/**
+ * Travail en cours, tel qu'il est écrit dans un fichier « .pano » : la liste des photos, sans les photos elles-mêmes,
+ * et tout ce que l'utilisateur a choisi. Le calage n'y est pas, il se recalcule.
+ *
+ * @param points    comme {@code positions} et {@code masques}, désigne les photos par {@link Photo#id}
+ * @param objectifs réponses de l'utilisateur, par {@link Photo#optique}
+ * @param reperes   orientation des photos au moment où {@code cadrage} a été choisi
+ */
+record Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, Map<String, Position> positions,
+              Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
+              boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
+              Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement) {
+
+    static final String EXTENSION = "pano";
+    private static final int VERSION = 1;
+
+    record Reference(Path fichier, Photo.Partie partie) {
+        String id() {
+            return Photo.id(fichier, partie);
+        }
+    }
+
+    /** Écrit à côté puis renomme : une panne pendant l'écriture n'abîme pas l'ancien fichier. */
+    void ecrire(Path fichier) throws IOException {
+        StringWriter texte = new StringWriter();
+        proprietes(fichier.toAbsolutePath().getParent()).store(texte, "Projet PanoCreator");
+        Path provisoire = Files.createTempFile(fichier.toAbsolutePath().getParent(), "projet", ".tmp");
+        try {
+            Files.writeString(provisoire, texte.toString());
+            Files.move(provisoire, fichier, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(provisoire);
+        }
+    }
+
+    /** De quoi savoir si le travail a changé. L'orientation n'y est pas : un nouveau calage la réécrit autrement. */
+    Properties empreinte() {
+        Properties p = proprietes(null);
+        p.keySet().removeIf(k -> k.toString().matches("(cadrage|reperes|enregistrement|orientable).*"));
+        return p;
+    }
+
+    private Properties proprietes(Path dossier) {
+        Properties p = new Properties();
+        p.setProperty("version", String.valueOf(VERSION));
+        Map<String, Integer> rangs = new HashMap<>();
+        for (int i = 0; i < photos.size(); i++) {
+            Reference r = photos.get(i);
+            Path absolu = r.fichier.toAbsolutePath().normalize();
+            rangs.put(r.id(), i);
+            p.setProperty("photo." + i + ".fichier", absolu.toString());
+            // Le chemin relatif permet de déplacer ensemble le projet et ses photos, même vers un autre système.
+            if (dossier != null && absolu.getRoot().equals(dossier.getRoot()))
+                p.setProperty("photo." + i + ".relatif", dossier.normalize().relativize(absolu).toString().replace('\\', '/'));
+            p.setProperty("photo." + i + ".partie", r.partie.name());
+        }
+        p.setProperty("type", type.name());
+        for (int i = 0; i < points.size(); i++) {
+            PointControle c = points.get(i);
+            if (rangs.containsKey(c.photoA()) && rangs.containsKey(c.photoB()))
+                p.setProperty("point." + i, rangs.get(c.photoA()) + " " + nombres(c.ua(), c.va()) + " " + rangs.get(c.photoB()) + " " + nombres(c.ub(), c.vb()));
+        }
+        positions.forEach((id, v) -> {
+            if (rangs.containsKey(id)) p.setProperty("position." + rangs.get(id), nombres(v.azimut(), v.elevation(), v.roulis()));
+        });
+        masques.forEach((id, m) -> {
+            if (rangs.containsKey(id)) p.setProperty("masque." + rangs.get(id), m.largeur() + " " + m.hauteur() + " " + comprimer(m.teintes()));
+        });
+        int numero = 0;
+        for (var o : new java.util.TreeMap<>(objectifs).entrySet()) {
+            p.setProperty("objectif." + numero + ".photos", o.getKey());
+            p.setProperty("objectif." + numero + ".type", o.getValue().type() == null ? "" : o.getValue().type().name());
+            p.setProperty("objectif." + numero++ + ".focale", nombres(o.getValue().focale()));
+        }
+        p.setProperty("cadrage.niveau", nombres(cadrage.niveau()));
+        p.setProperty("cadrage.vue", nombres(cadrage.vue()));
+        p.setProperty("cadrage.neutre", String.valueOf(cadrage == Cadrage.NEUTRE));
+        p.setProperty("cadrage.horizontal", String.valueOf(cadrage.centreHorizontal()));
+        p.setProperty("cadrage.vertical", String.valueOf(cadrage.centreVertical()));
+        reperes.forEach((id, r) -> {
+            if (rangs.containsKey(id)) p.setProperty("reperes." + rangs.get(id), nombres(r));
+        });
+        p.setProperty("orientable", String.valueOf(orientable));
+        p.setProperty("projection.panorama", projectionPanorama.name());
+        p.setProperty("projection.sphere", projectionSphere.name());
+        reglages.forEach((k, v) -> p.setProperty("reglage." + k.name(), nombres(v)));
+        p.setProperty("tons", nombres(tons.clairs(), tons.moyens(), tons.fonces()));
+        p.setProperty("recadrer", String.valueOf(recadrer));
+        Enregistrement e = enregistrement;
+        p.setProperty("enregistrement.format", e.format().name());
+        p.setProperty("enregistrement.qualite", String.valueOf(e.qualite()));
+        p.setProperty("enregistrement.compression", e.compression().name());
+        p.setProperty("enregistrement.seizeBits", String.valueOf(e.seizeBits()));
+        p.setProperty("enregistrement.taille", e.taille().name());
+        p.setProperty("enregistrement.largeur", String.valueOf(e.largeur()));
+        p.setProperty("enregistrement.limites", nombres(e.limites().gauche(), e.limites().haut(), e.limites().droite(), e.limites().bas()));
+        return p;
+    }
+
+    static Projet lire(Path fichier) throws IOException {
+        try {
+            Properties p = new Properties();
+            p.load(new StringReader(Files.readString(fichier)));
+            if (entier(p, "version") > VERSION)
+                throw new IOException("Ce projet vient d'une version plus récente de PanoCreator : mettez le programme à jour.");
+            return lire(p, fichier.toAbsolutePath().getParent());
+        } catch (java.nio.charset.CharacterCodingException | RuntimeException | DataFormatException e) {
+            throw new IOException("Ce fichier n'est pas un projet PanoCreator, ou il est abîmé : " + fichier.getFileName(), e);
+        }
+    }
+
+    private static Projet lire(Properties p, Path dossier) throws DataFormatException {
+        List<Reference> photos = new ArrayList<>();
+        for (int i = 0; p.containsKey("photo." + i + ".fichier"); i++)
+            photos.add(new Reference(retrouver(p.getProperty("photo." + i + ".fichier"), p.getProperty("photo." + i + ".relatif"), dossier),
+                    Photo.Partie.valueOf(texte(p, "photo." + i + ".partie"))));
+        List<PointControle> points = new ArrayList<>();
+        for (int i = 0; p.containsKey("point." + i); i++) {
+            double[] v = nombres(p, "point." + i, 6);
+            points.add(new PointControle(photos.get((int) v[0]).id(), v[1], v[2], photos.get((int) v[3]).id(), v[4], v[5]));
+        }
+        Map<String, Position> positions = new HashMap<>();
+        Map<String, Masque> masques = new HashMap<>();
+        Map<String, double[]> reperes = new HashMap<>();
+        for (int i = 0; i < photos.size(); i++) {
+            String id = photos.get(i).id();
+            if (p.containsKey("position." + i)) {
+                double[] v = nombres(p, "position." + i, 3);
+                positions.put(id, new Position(v[0], v[1], v[2]));
+            }
+            if (p.containsKey("masque." + i)) {
+                String[] m = texte(p, "masque." + i).split(" ");
+                int l = Integer.parseInt(m[0]), h = Integer.parseInt(m[1]);
+                if (l < 1 || h < 1 || l > 4000 || h > 4000) throw new IllegalArgumentException("Taille de masque");
+                masques.put(id, new Masque(l, h, decomprimer(m[2], l * h)));
+            }
+            if (p.containsKey("reperes." + i)) reperes.put(id, nombres(p, "reperes." + i, 9));
+        }
+        Map<String, IndiceObjectif> objectifs = new LinkedHashMap<>();
+        for (int i = 0; p.containsKey("objectif." + i + ".photos"); i++) {
+            String type = texte(p, "objectif." + i + ".type");
+            objectifs.put(p.getProperty("objectif." + i + ".photos"), new IndiceObjectif(type.isEmpty() ? null : Objectif.Type.valueOf(type),
+                    nombres(p, "objectif." + i + ".focale", 1)[0], true));
+        }
+        Cadrage cadrage = vrai(p, "cadrage.neutre") ? Cadrage.NEUTRE : new Cadrage(nombres(p, "cadrage.niveau", 9), nombres(p, "cadrage.vue", 9),
+                vrai(p, "cadrage.horizontal"), vrai(p, "cadrage.vertical"));
+        Map<ProjectionSortie, Double> reglages = new EnumMap<>(ProjectionSortie.class);
+        for (ProjectionSortie s : ProjectionSortie.values())
+            if (p.containsKey("reglage." + s.name()))
+                reglages.put(s, Math.clamp(nombres(p, "reglage." + s.name(), 1)[0], s.min, s.max));
+        double[] t = nombres(p, "tons", 3), c = nombres(p, "enregistrement.limites", 4);
+        if (c[0] < 0 || c[1] < 0 || c[2] > 1 || c[3] > 1 || c[0] >= c[2] || c[1] >= c[3]) throw new IllegalArgumentException("Limites");
+        return new Projet(photos, MainView.Type.valueOf(texte(p, "type")), points, positions, masques, objectifs, cadrage, reperes,
+                vrai(p, "orientable"), projection(p, "projection.panorama", ProjectionSortie.POUR_PANORAMA),
+                projection(p, "projection.sphere", ProjectionSortie.POUR_SPHERE), reglages, new Tons(t[0], t[1], t[2]), vrai(p, "recadrer"),
+                new Enregistrement(Enregistrement.Format.valueOf(texte(p, "enregistrement.format")),
+                        Math.clamp(entier(p, "enregistrement.qualite"), 1, 100),
+                        Enregistrement.Compression.valueOf(texte(p, "enregistrement.compression")), vrai(p, "enregistrement.seizeBits"),
+                        Enregistrement.Taille.valueOf(texte(p, "enregistrement.taille")), Math.max(0, entier(p, "enregistrement.largeur")),
+                        new Enregistrement.Limites(c[0], c[1], c[2], c[3])));
+    }
+
+    /** À sa place d'après le projet, puis à son ancienne adresse, puis à côté du projet. */
+    private static Path retrouver(String absolu, String relatif, Path dossier) {
+        List<Path> essais = new ArrayList<>();
+        if (relatif != null) essais.add(chemin(dossier, relatif));
+        essais.add(chemin(dossier, absolu));
+        essais.add(chemin(dossier, absolu.substring(Math.max(absolu.lastIndexOf('/'), absolu.lastIndexOf('\\')) + 1)));
+        return essais.stream().filter(f -> f != null && Files.isRegularFile(f)).findFirst()
+                .orElse(essais.getLast() != null ? essais.getLast() : dossier.resolve("photo"));
+    }
+
+    /** null pour un nom que ce système n'accepte pas. */
+    private static Path chemin(Path dossier, String nom) {
+        try {
+            return dossier.resolve(nom).normalize();
+        } catch (InvalidPathException e) {
+            return null;
+        }
+    }
+
+    private static ProjectionSortie projection(Properties p, String cle, List<ProjectionSortie> permises) {
+        ProjectionSortie lue = ProjectionSortie.valueOf(texte(p, cle));
+        if (!permises.contains(lue)) throw new IllegalArgumentException(cle);
+        return lue;
+    }
+
+    private static String texte(Properties p, String cle) {
+        String v = p.getProperty(cle);
+        if (v == null) throw new IllegalArgumentException("Absent : " + cle);
+        return v;
+    }
+
+    private static int entier(Properties p, String cle) {
+        return Integer.parseInt(texte(p, cle));
+    }
+
+    private static boolean vrai(Properties p, String cle) {
+        return Boolean.parseBoolean(texte(p, cle));
+    }
+
+    private static String nombres(double... v) {
+        return String.join(" ", Arrays.stream(v).mapToObj(Double::toString).toList());
+    }
+
+    private static double[] nombres(Properties p, String cle, int combien) {
+        double[] v = Arrays.stream(texte(p, cle).split(" ")).mapToDouble(Double::parseDouble).toArray();
+        if (v.length != combien || !Arrays.stream(v).allMatch(Double::isFinite)) throw new IllegalArgumentException(cle);
+        return v;
+    }
+
+    private static String comprimer(byte[] octets) {
+        Deflater d = new Deflater();
+        try {
+            d.setInput(octets);
+            d.finish();
+            ByteArrayOutputStream sortie = new ByteArrayOutputStream();
+            byte[] tampon = new byte[8192];
+            while (!d.finished()) sortie.write(tampon, 0, d.deflate(tampon));
+            return new String(Base64.getEncoder().encode(sortie.toByteArray()), StandardCharsets.US_ASCII);
+        } finally {
+            d.end();
+        }
+    }
+
+    private static byte[] decomprimer(String texte, int taille) throws DataFormatException {
+        Inflater i = new Inflater();
+        try {
+            i.setInput(Base64.getDecoder().decode(texte));
+            byte[] octets = new byte[taille];
+            int lus = 0;
+            while (lus < taille) {
+                int n = i.inflate(octets, lus, taille - lus);
+                if (n == 0) throw new DataFormatException("Masque incomplet");
+                lus += n;
+            }
+            for (byte b : octets) if (b < Masque.RIEN || b > Masque.GARDER) throw new DataFormatException("Teinte inconnue");
+            return octets;
+        } finally {
+            i.end();
+        }
+    }
+}

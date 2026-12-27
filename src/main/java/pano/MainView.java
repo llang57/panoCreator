@@ -23,6 +23,9 @@ class MainView extends BorderPane {
 
     final MenuItem parcourir = new MenuItem("Ajouter des photos…");
     final MenuItem objectifs = new MenuItem("Objectif des photos…");
+    final MenuItem ouvrirProjet = new MenuItem("Ouvrir un projet…");
+    final MenuItem enregistrerProjet = new MenuItem("Enregistrer le projet");
+    final MenuItem enregistrerProjetSous = new MenuItem("Enregistrer le projet sous…");
     final MenuItem voir = new MenuItem("Visualiser le résultat");
     final MenuItem ouvrirPanorama = new MenuItem("Visualiser un panorama enregistré…");
     final MenuItem vider = new MenuItem("Tout retirer");
@@ -32,6 +35,7 @@ class MainView extends BorderPane {
     /** Vrai pour une photo sphérique, choisie ou reconnue : ses options diffèrent de celles d'un panorama. */
     final BooleanProperty enSphere = new SimpleBooleanProperty();
     final MenuItem points = new MenuItem("Points de contrôle…");
+    final MenuItem masques = new MenuItem("Masques…");
     final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
     final ChoiceBox<Type> type = new ChoiceBox<>();
     final ChoiceBox<ProjectionSortie> projection = new ChoiceBox<>();
@@ -89,12 +93,15 @@ class MainView extends BorderPane {
         enregistrerMenu.setOnAction(e -> enregistrer.fire());
         parcourir.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
         enregistrerMenu.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
+        ouvrirProjet.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
+        enregistrerProjet.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         voir.setAccelerator(new KeyCodeCombination(KeyCode.F5));
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
                 new Menu("Fichier", null, parcourir, enregistrerMenu, new SeparatorMenuItem(),
+                        ouvrirProjet, enregistrerProjet, enregistrerProjetSous, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), vider),
-                new Menu("Options", null, objectifs, points, recadrer, carteGraphique),
+                new Menu("Options", null, masques, points, objectifs, recadrer, carteGraphique),
                 new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);
@@ -251,6 +258,12 @@ class MainView extends BorderPane {
     Tons tons() {
         return new Tons(Math.round(clairs.getValue()) / 100.0, Math.round(moyens.getValue()) / 100.0,
                 Math.round(fonces.getValue()) / 100.0);
+    }
+
+    void regler(Tons t) {
+        clairs.setValue(100 * t.clairs());
+        moyens.setValue(100 * t.moyens());
+        fonces.setValue(100 * t.fonces());
     }
 
     void reinitialiserTons() {

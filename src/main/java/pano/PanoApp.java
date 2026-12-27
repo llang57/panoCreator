@@ -26,11 +26,11 @@ public class PanoApp extends Application {
             if (aPropos == null || !aPropos.isShowing()) aPropos = APropos.creer(fenetre, getHostServices()::showDocument);
             aPropos.show();
         });
-        fenetre.setTitle("Pano Creator");
+        fenetre.titleProperty().bind(controleur.nomProjet.map(nom -> nom.isEmpty() ? "Pano Creator" : nom + " - Pano Creator"));
         fenetre.setMinWidth(880);
         fenetre.setMinHeight(520);
         fenetre.setScene(scene);
-        // Fermer pendant l'enregistrement laisserait un fichier incomplet ou absent.
+        // Fermer pendant l'enregistrement laisserait un fichier incomplet ou absent ; et un travail à la main se conserve.
         fenetre.setOnCloseRequest(e -> {
             if (!controleur.peutFermer()) e.consume();
         });

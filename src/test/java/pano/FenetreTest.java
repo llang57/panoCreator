@@ -2,7 +2,11 @@ package pano;
 
 import javafx.application.Platform;
 import javafx.concurrent.Worker;
+import javafx.event.EventType;
+import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
@@ -109,6 +113,101 @@ class FenetreTest {
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
             assertEquals(150, surFenetre(vue.reglage::getValue), 1e-9);
 
+            // Masque peint à la souris : l'aperçu est refait, et un trait s'annule.
+            surFenetre(() -> {
+                vue.masques.fire();
+                FenetreMasques f = controleur.fenetreMasques;
+                f.getScene().getRoot().layout();
+                assertTrue(f.annuler.isDisabled());
+                double x = f.vue.getWidth() / 2, y = f.vue.getHeight() / 2;
+                souris(f.vue, MouseEvent.MOUSE_PRESSED, x, y);
+                souris(f.vue, MouseEvent.MOUSE_DRAGGED, x + 30, y);
+                souris(f.vue, MouseEvent.MOUSE_RELEASED, x + 30, y);
+                assertFalse(f.annuler.isDisabled());
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            // Projet : tout ce qui a été choisi revient, même si le dossier a changé de place.
+            Path avant = Files.createDirectory(dossier.resolve("été")), apres = dossier.resolve("déplacé");
+            for (Path photo : List.of(a, b)) Files.copy(photo, avant.resolve(photo.getFileName()));
+            Path fichier = dossier.resolve("essai.pano");
+            var apercu = surFenetre(() -> {
+                assertTrue(controleur.travailNonEnregistre());
+                assertTrue(controleur.enregistrerProjet(fichier));
+                assertFalse(controleur.travailNonEnregistre());
+                assertEquals("essai", controleur.nomProjet.get());
+                return vue.apercu.getImage();
+            });
+            surFenetre(() -> {
+                controleur.importer(List.of(avant.resolve("a.png")));       // le travail en cours change
+                return null;
+            });
+            attendre(() -> !vue.progression.isVisible(), vue);
+            surFenetre(() -> {
+                assertTrue(controleur.travailNonEnregistre());
+                controleur.ouvrirProjet(fichier);
+                assertTrue(vue.enregistrerProjet.isDisable());
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertEquals(ProjectionSortie.PANINI, vue.projection.getValue());
+                assertEquals(150, vue.reglage.getValue(), 1e-9);
+                assertFalse(controleur.travailNonEnregistre(), "rien à enregistrer juste après l'ouverture");
+                assertFalse(controleur.fenetreObjectifs.isShowing(), "la question de l'objectif n'est pas reposée");
+                var relue = vue.apercu.getImage();
+                assertEquals(apercu.getWidth(), relue.getWidth());
+                for (int k = 1; k < 10; k++)
+                    assertEquals(apercu.getPixelReader().getArgb((int) (k * apercu.getWidth() / 10), (int) (apercu.getHeight() / 2)),
+                            relue.getPixelReader().getArgb((int) (k * apercu.getWidth() / 10), (int) (apercu.getHeight() / 2)));
+                vue.masques.fire();
+                assertFalse(controleur.fenetreMasques.vider.isDisabled(), "le masque est revenu");
+                return null;
+            });
+            // Une photo a disparu : on le dit, et le fichier d'origine ne sera pas écrasé par mégarde.
+            Path incomplet = avant.resolve("incomplet.pano");
+            surFenetre(() -> {
+                controleur.importer(List.of(avant.resolve("b.png")));
+                return null;
+            });
+            attendre(() -> !vue.progression.isVisible(), vue);
+            assertTrue(surFenetre(() -> controleur.enregistrerProjet(incomplet)));
+            Files.delete(avant.resolve("b.png"));
+            Files.move(avant, apres);
+            surFenetre(() -> {
+                controleur.ouvrirProjet(apres.resolve("incomplet.pano"));
+                return null;
+            });
+            attendre(() -> !vue.progression.isVisible() && vue.statut.getText().contains("introuvables : b.png."), vue);
+            assertEquals("", surFenetre(controleur.nomProjet::get));
+            surFenetre(() -> {
+                controleur.ouvrirProjet(fichier);
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                vue.masques.fire();
+                FenetreMasques f = controleur.fenetreMasques;
+                f.vider.fire();
+                assertTrue(controleur.travailNonEnregistre());
+                f.annuler.fire();
+                assertFalse(controleur.travailNonEnregistre(), "annuler ramène à l'état enregistré");
+                f.vider.fire();
+                assertTrue(f.vider.isDisabled());
+                f.hide();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                FenetreMasques f = controleur.fenetreMasques;
+                f.annuler.fire();
+                assertFalse(f.vider.isDisabled());
+                f.vider.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+
             // Fenêtre d'enregistrement : limites, format et taille se retrouvent dans le fichier.
             Path decoupee = dossier.resolve("decoupee.png");
             Enregistrement choix = surFenetre(() -> {
@@ -164,12 +263,18 @@ class FenetreTest {
 
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(9, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(10, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {
             controleur.arreter();
         }
+    }
+
+    private static void souris(Node cible, EventType<MouseEvent> type, double x, double y) {
+        var p = cible.localToScene(x, y);
+        cible.fireEvent(new MouseEvent(type, p.getX(), p.getY(), p.getX(), p.getY(), MouseButton.PRIMARY, 1, false, false, false, false,
+                true, false, false, false, false, true, null));
     }
 
     private static void attendre(Callable<Boolean> condition, MainView vue) throws Exception {

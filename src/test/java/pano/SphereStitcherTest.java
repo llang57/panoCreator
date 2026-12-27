@@ -312,6 +312,66 @@ class SphereStitcherTest {
         }
     }
 
+    /** Un passant magenta ne figure que sur une des photos qui montrent l'endroit : le masque décide s'il apparaît, à toutes les tailles. */
+    @Test
+    void obeitAuxMasques() throws Exception {
+        photographier(CLASSIQUE);
+        rectangle(photos.getFirst(), new Rect(480, 180, 60, 120), new Scalar(255, 0, 255, 0), -1, LINE_8, 0);
+        SphereStitcher assembleur = new SphereStitcher();
+        var calage = assembleur.caler(photos, false, MUET);
+        Masque vierge = Masque.vierge(640, 480);
+        double k = vierge.largeur() / 640.0;
+        Masque efface = vierge.peindre(510 * k, 200 * k, 510 * k, 280 * k, 65 * k, Masque.EFFACER);
+        Masque garde = vierge.peindre(510 * k, 200 * k, 510 * k, 280 * k, 65 * k, Masque.GARDER);
+
+        for (int largeur : new int[]{1024, 1536}) {
+            double unite = largeur * largeur / 1024.0 / 1024;
+            assertTrue(magentas(assembleur, SphereStitcher.masquer(calage, Map.of(0, garde), MUET), largeur) > 500 * unite);
+            var sans = SphereStitcher.masquer(calage, Map.of(0, efface), MUET);
+            assertEquals(0, magentas(assembleur, sans, largeur));
+            assertEquals(0, SphereStitcher.nonRemplace(sans));
+            // Le masque suit le panorama quand on change son centre.
+            assertEquals(0, magentas(assembleur, SphereStitcher.orienter(sans, Rotation.exponentielle(0.3, 0.8, 0)), largeur));
+        }
+
+        // Peint sur toutes les photos, l'endroit n'est visible nulle part ailleurs : signalé, sans trou noir.
+        Masque partout = vierge.peindre(0, 240, 800, 240, 2000, Masque.EFFACER);
+        Map<Integer, Masque> tous = new java.util.HashMap<>();
+        for (int i = 0; i < photos.size(); i++) tous.put(i, partout);
+        var bouche = SphereStitcher.masquer(calage, tous, MUET);
+        assertTrue(SphereStitcher.nonRemplace(bouche) > 0.9);
+        int[][] tailles = photos.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        try (var rendu = assembleur.dessiner(photos::get, tailles, bouche, 1024, MUET)) {
+            assertTrue(rendu.couverture() > 0.999);
+        }
+    }
+
+    private int magentas(SphereStitcher assembleur, SphereStitcher.Calage calage, int largeur) throws Exception {
+        int[][] tailles = photos.stream().map(p -> new int[]{p.cols(), p.rows()}).toArray(int[][]::new);
+        try (var rendu = assembleur.dessiner(photos::get, tailles, calage, largeur, MUET);
+             org.bytedeco.javacpp.indexer.UByteIndexer p = rendu.image().createIndexer()) {
+            int compte = 0;
+            for (int y = 0; y < largeur / 2; y++)
+                for (int x = 0; x < largeur; x++)
+                    if (p.get(y, x, 0) > 235 && p.get(y, x, 1) < 20 && p.get(y, x, 2) > 235) compte++;
+            return compte;
+        }
+    }
+
+    @Test
+    void reunitLesMasquesDUneMemeVue() {
+        Masque vierge = Masque.vierge(4000, 3000);
+        assertEquals(800, vierge.largeur());
+        assertTrue(vierge.vide());
+        Masque a = vierge.peindre(100, 100, 300, 100, 20, Masque.EFFACER), b = vierge.peindre(200, 100, 500, 100, 20, Masque.GARDER);
+        assertTrue(vierge.vide(), "un masque ne change pas");
+        Masque m = Masque.reunir(List.of(b, a));
+        assertEquals(Masque.EFFACER, m.teinte(250 / 800.0, 100 / 600.0));
+        assertEquals(Masque.GARDER, m.teinte(450 / 800.0, 100 / 600.0));
+        assertEquals(Masque.RIEN, m.teinte(450 / 800.0, 300 / 600.0));
+        assertTrue(a.peindre(0, 100, 800, 100, 30, Masque.RIEN).vide(), "la gomme enlève tout");
+    }
+
     @Test
     void refuseDesPhotosSansZoneCommune() {
         photographier(CLASSIQUE);
