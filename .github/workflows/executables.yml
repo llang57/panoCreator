@@ -172,7 +172,7 @@ jobs:
           done
           for journal in maven.log demarrage.log; do
             [ -f $journal ] || continue
-            grep -E "ERROR|Exception|Error|error:" $journal | head -8 | sed "s/^/::error title=$journal::/" || true
+            grep -E "ERROR|Exception|Error|error:" $journal | grep -v "Failures: 0, Errors: 0" | head -8 | sed "s/^/::error title=$journal::/" || true
           done
 
       - name: Rapports de tests
