@@ -33,6 +33,7 @@ class MainView extends BorderPane {
     final MenuItem points = new MenuItem("Points de contrôle…");
     final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
     final ChoiceBox<Type> type = new ChoiceBox<>();
+    final ChoiceBox<ProjectionSortie> projection = new ChoiceBox<>();
     final CheckMenuItem carteGraphique = new CheckMenuItem("Utiliser la carte graphique");
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
@@ -94,7 +95,16 @@ class MainView extends BorderPane {
         HBox.setHgrow(ressort, Priority.ALWAYS);
         Label creer = new Label("Image à créer :");
         creer.setLabelFor(type);
-        HBox outils = new HBox(14, menus, ressort, creer, type);
+        Label maniere = new Label("Projection :");
+        maniere.setLabelFor(projection);
+        projection.setMinWidth(Region.USE_PREF_SIZE);
+        Tooltip explication = new Tooltip();
+        explication.setWrapText(true);
+        explication.setMaxWidth(340);
+        explication.textProperty().bind(projection.valueProperty().map(p -> p.description).orElse(""));
+        projection.setTooltip(explication);
+        projection.accessibleHelpProperty().bind(explication.textProperty());
+        HBox outils = new HBox(10, menus, ressort, creer, type, maniere, projection);
         outils.setAlignment(Pos.CENTER_LEFT);
 
         ScrollPane bande = new ScrollPane(vignettes);

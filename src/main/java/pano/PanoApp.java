@@ -27,7 +27,7 @@ public class PanoApp extends Application {
             aPropos.show();
         });
         fenetre.setTitle("Pano Creator");
-        fenetre.setMinWidth(720);
+        fenetre.setMinWidth(880);
         fenetre.setMinHeight(520);
         fenetre.setScene(scene);
         // Fermer pendant l'enregistrement laisserait un fichier incomplet ou absent.

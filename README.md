@@ -85,6 +85,31 @@ Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement 
 En panorama simple, l'image est découpée symétriquement autour du centre choisi : un point proche d'un
 bord donne donc une image plus étroite. L'orientation est conservée si vous ajoutez des photos.
 
+## Choisir la projection
+
+La liste « Projection », en haut à droite, règle la façon de mettre la vue à plat. Son contenu dépend du type d'image.
+
+| Panorama | Usage |
+|---|---|
+| Sphérique | Par défaut, convient à tous les panoramas |
+| Cylindrique | Garde leur hauteur aux bâtiments ; 360° de large, 120° de haut au plus |
+| Panini | Aspect naturel pour une rue ou une pièce ; 220° de large au plus |
+| Plane | Les lignes droites restent droites ; 130° au plus, moins de 100° conseillés |
+
+| Photo sphérique | Usage |
+|---|---|
+| Image 360° | Équirectangulaire, la seule que lisent les visionneuses |
+| Petite planète | Le sol au milieu, le ciel autour ; « Choisir le centre » la fait tourner |
+| Planète inversée | Le ciel au milieu, le sol autour |
+
+![Un panorama en projection plane, aux lignes droites](docs/captures/projection-plane.jpg)
+
+![Une photo sphérique en petite planète](docs/captures/petite-planete.jpg)
+
+Si la projection ne peut pas tout montrer, le programme indique la part coupée. Seules les projections « Sphérique » et
+« Image 360° » portent les métadonnées GPano : une visionneuse déformerait les autres.
+« Visualiser le résultat » montre toujours la vue de l'intérieur, quelle que soit la projection choisie.
+
 ## Photos sphériques 360°
 
 Ce mode est choisi automatiquement si les photos raccordées couvrent au moins 70 % de la sphère ; sinon,
@@ -232,6 +257,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Coutures`, `CoupeMinimale` | Tracé des raccords qui contourne les objets |
 | `FusionExpositions`, `Tons` | Regroupement et fusion des expositions d'une même vue, dosage des tons |
 | `RenduSpherique` | Projection équirectangulaire et fusion multi-bandes |
+| `ProjectionSortie` | Projections proposées et conversion du rendu équirectangulaire |
 | `CarteGraphique` | Détection et activation d'OpenCL |
 | `BibliothequesNatives` | Chargement d'OpenCV, LibRaw et FFmpeg selon le système ; contrôle par `PanoCreator --verifier` |
 | `LecteurRaw` | Développement des RAW (LibRaw) |

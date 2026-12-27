@@ -31,7 +31,7 @@ La commande `jpackage` est dans le README. `PanoCreator --verifier` contrôle le
 - `PanoramaStitcher` : le `Stitcher` d'OpenCV, pour les panoramas simples ordinaires. 8 bits, orientation imposée.
 - `SphereStitcher` : moteur maison. `AlignementSpherique` → `Exposition` → `Coutures` → `RenduSpherique`.
   Sert aux sphères, et aux panoramas simples dès qu'il y a fisheye, objectifs mélangés, expositions multiples,
-  plus de 8 bits ou orientation choisie (voir `MainController.apercuSimpleSpherique`).
+  plus de 8 bits, orientation ou projection choisie (voir `MainController.apercuSimpleSpherique`).
 
 `SphereStitcher.Calage` ne dépend pas de la résolution : calculé sur les photos réduites pour l'aperçu, il est
 réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la même image.
@@ -45,6 +45,9 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 
 - `IndiceObjectif` : un indice tiré de l'EXIF ne donne qu'un avantage à la recherche, une réponse de l'utilisateur la
   restreint. Il va par groupe, dans l'ordre de `MainController.groupes`.
+
+- `ProjectionSortie` convertit le rendu équirectangulaire après coup ; coutures, fusion et visionneuse l'ignorent. Le cadre
+  et le clic du centre s'expriment dans l'image projetée (`versRendu` revient au rendu).
 
 ## Pièges
 

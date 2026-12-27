@@ -77,6 +77,25 @@ class FenetreTest {
             assertTrue(Files.exists(sortie), surFenetre(vue.statut::getText));
             assertTrue(images.charger(sortie).cols() > 1000);
 
+            // Projection du panorama : l'image change, et ne se fait plus passer pour une vue 360°.
+            Path plane = dossier.resolve("plane.jpg");
+            assertNotNull(ImageService.lireChamp(sortie));
+            surFenetre(() -> {
+                assertEquals(ProjectionSortie.POUR_PANORAMA, vue.projection.getItems());
+                vue.projection.setValue(ProjectionSortie.PLANE);
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            assertEquals(ProjectionSortie.PLANE, surFenetre(vue.projection::getValue), surFenetre(vue.statut::getText));
+            surFenetre(() -> {
+                controleur.exporter(plane);
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            assertTrue(Files.exists(plane), surFenetre(vue.statut::getText));
+            assertNull(ImageService.lireChamp(plane));
+
             surFenetre(() -> {
                 controleur.visualiser(sortie);
                 return null;
@@ -91,7 +110,7 @@ class FenetreTest {
 
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(6, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(8, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {
