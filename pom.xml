@@ -116,7 +116,7 @@
         <version>3.6.1</version>
         <configuration>
           <!-- -Xss : même pile que le fil de calcul du programme, voir MainController -->
-          <argLine>${jvm.acces.natif} ${jvm.unsafe} -Xss64m</argLine>
+          <argLine>${jvm.acces.natif} ${jvm.unsafe} -Xss64m -Dpano.preferences=panocreator-tests</argLine>
         </configuration>
       </plugin>
       <!-- mvn javafx:run -->

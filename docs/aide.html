@@ -6,8 +6,11 @@
 <title>Aide de PanoCreator</title>
 <style>
   :root { --fond: #fff; --texte: #1f2937; --doux: #5b6472; --trait: #d9dee6; --bande: #f3f5f8; --accent: #1d4ed8; color-scheme: light dark; }
+  /* Le programme impose son thème ; dans un navigateur, la page suit celui de l'ordinateur. */
+  :root[data-theme=clair] { color-scheme: light; }
+  :root[data-theme=sombre] { color-scheme: dark; --fond: #1e1e1e; --texte: #e6e6e6; --doux: #b5b5b5; --trait: #444; --bande: #2d2d2d; --accent: #8cc7ff; }
   @media (prefers-color-scheme: dark) {
-    :root { --fond: #16191f; --texte: #e6e9ee; --doux: #a3acba; --trait: #343b47; --bande: #20252e; --accent: #8fb0ff; }
+    :root:not([data-theme]) { --fond: #16191f; --texte: #e6e9ee; --doux: #a3acba; --trait: #343b47; --bande: #20252e; --accent: #8fb0ff; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--fond); color: var(--texte); font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
@@ -56,6 +59,7 @@
     <li><a href="#lots">Plusieurs panoramas</a></li>
     <li><a href="#fichiers">Photos acceptées</a></li>
     <li><a href="#objectif">Objectif des photos</a></li>
+    <li><a href="#parametres">Paramètres</a></li>
     <li><a href="#problemes">En cas de problème</a></li>
   </ul>
 </nav>
@@ -349,6 +353,15 @@
 </ul>
 <p>Pour changer votre réponse, choisissez <b class="bouton">Objectif des photos…</b> dans le menu <b class="bouton">Options</b>. « Je ne sais pas » rend la main au programme.</p>
 
+<h2 id="parametres">Paramètres</h2>
+<p>Cliquez sur la roue dentée, en haut à droite, ou sur <b class="bouton">Paramètres…</b> dans le menu Options. Chaque choix s'applique aussitôt et reste pour la prochaine fois.</p>
+<ul>
+  <li><b>Couleurs des fenêtres</b> : <b class="bouton">Clair</b>, <b class="bouton">Sombre</b>, ou <b class="bouton">Comme l'ordinateur</b>.</li>
+  <li><b>Utiliser la carte graphique</b> : les calculs sont plus rapides. Décochez cette case si l'aperçu s'affiche mal ou si le programme s'arrête.</li>
+  <li><b>Afficher « À propos » au démarrage</b>.</li>
+</ul>
+<img src="captures/theme-sombre.jpg" alt="La fenêtre principale en thème sombre">
+
 <h2 id="problemes">En cas de problème</h2>
 <h3>Un avertissement s'affiche au premier lancement</h3>
 <ul>
@@ -365,7 +378,7 @@
 <h3>Le panorama est penché ou couché</h3>
 <p>Dans la rubrique <a href="#centre">Centre et horizon</a>, le plus simple est <b class="bouton">Redresser les murs</b>. Si l'image est couchée, tournez-la d'abord de 90° avec les flèches.</p>
 <h3>Le programme se ferme tout seul</h3>
-<p>La version 1.0.0 pouvait s'arrêter quand on déposait les photos d'une sphère en mode « Panorama simple ». Installez la <a href="https://github.com/llang57/panoCreator/releases/latest">dernière version</a>. Si cela arrive encore, décochez « Utiliser la carte graphique » dans le menu Options avant d'ajouter vos photos, et prévenez-nous.</p>
+<p>La version 1.0.0 pouvait s'arrêter quand on déposait les photos d'une sphère en mode « Panorama simple ». Installez la <a href="https://github.com/llang57/panoCreator/releases/latest">dernière version</a>. Si cela arrive encore, décochez « Utiliser la carte graphique » dans les <a href="#parametres">paramètres</a> avant d'ajouter vos photos, et prévenez-nous.</p>
 <h3>Votre problème n'est pas dans cette liste</h3>
 <p><a href="https://github.com/llang57/panoCreator/issues">Décrivez-le sur la page du projet</a>, en précisant votre système et le message affiché.</p>
 

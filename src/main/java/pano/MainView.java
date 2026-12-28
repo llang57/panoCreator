@@ -65,7 +65,8 @@ class MainView extends BorderPane {
     final Slider reglage = new Slider();
     final HBox reglageProjection = new HBox(10);
     private final Label nomReglage = new Label(), valeurReglage = new Label();
-    final CheckMenuItem carteGraphique = new CheckMenuItem("Utiliser la carte graphique");
+    final CheckBox carteGraphique = new CheckBox("Utiliser la carte graphique");      // montrée dans les paramètres
+    final MenuItem parametres = new MenuItem("Paramètres…");
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
     /** Reçoit la position d'un clic dans l'aperçu, de 0 à 1. */
@@ -124,6 +125,7 @@ class MainView extends BorderPane {
         enregistrerProjet.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         annuler.setAccelerator(new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN));
         retablir.setAccelerator(new KeyCodeCombination(KeyCode.Y, KeyCombination.SHORTCUT_DOWN));
+        parametres.setAccelerator(new KeyCodeCombination(KeyCode.COMMA, KeyCombination.SHORTCUT_DOWN));
         voir.setAccelerator(new KeyCodeCombination(KeyCode.F5));
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
@@ -131,7 +133,7 @@ class MainView extends BorderPane {
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, reprendreReglages, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
                 new Menu("Édition", null, annuler, retablir),
-                new Menu("Options", null, couleurs, defaut, masques, points, sol, objectifs, recadrer, carteGraphique),
+                new Menu("Options", null, couleurs, defaut, masques, points, sol, objectifs, recadrer, new SeparatorMenuItem(), parametres),
                 new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);
@@ -152,7 +154,7 @@ class MainView extends BorderPane {
             r.visibleProperty().bind(enPlat.not());
             r.managedProperty().bind(r.visibleProperty());
         }
-        HBox outils = new HBox(10, menus, ressort, creer, type, maniere, projection);
+        HBox outils = new HBox(10, menus, ressort, creer, type, maniere, projection, Ruban.seul("Paramètres", Ruban.ROUE, parametres));
         outils.setAlignment(Pos.CENTER_LEFT);
 
         preparerRuban();

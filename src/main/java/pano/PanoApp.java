@@ -14,6 +14,7 @@ public class PanoApp extends Application {
     @Override
     public void start(Stage fenetre) {
         Icone.poserPartout();
+        Theme.appliquer(Parametres.theme());
         MainView vue = new MainView();
         controleur = new MainController(vue, new ImageService(), new PanoramaStitcher());
 
@@ -36,7 +37,7 @@ public class PanoApp extends Application {
             if (!controleur.peutFermer()) e.consume();
         });
         fenetre.show();
-        if (APropos.auDemarrage()) vue.aPropos.fire();
+        if (Parametres.aProposAuDemarrage()) vue.aPropos.fire();
     }
 
     @Override

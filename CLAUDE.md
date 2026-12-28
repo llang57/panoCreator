@@ -76,6 +76,9 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
   le projet a changé : un choix absent de `Projet` ne s'annule pas.
 - `Ruban` : ses boutons déclenchent les commandes du menu et en suivent l'état ; un nouvel outil s'ajoute dans `MainView.preparerRuban`. Icônes
   Material Design pleines, d'une seule couleur, comme editeurPanovisu. « Nadir » dans l'interface, `sol` dans le code.
+- `Theme` : aucune couleur d'interface en dur dans `style.css` ; passer par les variables `-pano-*`, définies là pour le clair et dans `sombre.css`
+  pour le sombre. Les fenêtres et les alertes sont habillées toutes seules à leur ouverture. Ce qui se pose sur une photo garde ses couleurs.
+- `Parametres` : préférences du programme, à ne pas confondre avec `Projet`. Les tests ont les leurs (`pano.preferences`, dans `pom.xml`).
 - `Icone` : les originaux sont `icone/icone.svg` et `icone/icone-petite.svg` (32 pixels et moins). En cas de changement, refaire les `.ico`, `.icns`
   et `.png` de `icone/` (exécutables) et `resources/pano/icone-*.png` (fenêtres).
 - `PageWeb` : un seul fichier, sans aucune adresse extérieure.

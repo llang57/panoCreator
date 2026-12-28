@@ -568,7 +568,7 @@ class FenetreTest {
 
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(13, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(14, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             surFenetre(() -> {
                 Icone.poserPartout();
@@ -578,6 +578,30 @@ class FenetreTest {
                 boolean lisibles = fenetre.getIcons().size() == 4 && fenetre.getIcons().stream().noneMatch(i -> i.isError());
                 boite.close();
                 assertTrue(lisibles, "icône des fenêtres");
+                return null;
+            });
+            surFenetre(() -> {
+                assertEquals("panocreator-tests", System.getProperty("pano.preferences"), "les préférences de l'utilisateur sont à l'abri");
+                var principale = vue.getScene().getStylesheets();
+                int feuilles = principale.size();
+                vue.parametres.fire();
+                FenetreParametres reglages = controleur.fenetreParametres;
+                reglages.themes.get(Theme.SOMBRE).fire();
+                assertEquals(Theme.SOMBRE, Parametres.theme(), "choix gardé pour la prochaine fois");
+                assertTrue(reglages.getScene().getStylesheets().getLast().endsWith("sombre.css"), "fenêtre déjà ouverte");
+                aide.show();
+                assertTrue(aide.getScene().getStylesheets().getLast().endsWith("sombre.css"), "fenêtre ouverte ensuite");
+                assertEquals("sombre", aide.page.getEngine().executeScript("document.documentElement.dataset.theme"));
+                reglages.themes.get(Theme.CLAIR).fire();
+                assertTrue(aide.getScene().getStylesheets().isEmpty());
+                assertEquals("clair", aide.page.getEngine().executeScript("document.documentElement.dataset.theme"));
+                assertEquals(feuilles, principale.size());
+                aide.hide();
+                boolean affichee = reglages.aPropos.isSelected();
+                reglages.aPropos.fire();
+                assertEquals(!affichee, Parametres.aProposAuDemarrage());
+                reglages.fermer.fire();
+                assertFalse(reglages.isShowing());
                 return null;
             });
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());

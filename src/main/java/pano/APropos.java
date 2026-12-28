@@ -13,21 +13,13 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Properties;
 import java.util.function.Consumer;
-import java.util.prefs.Preferences;
 
 /** Boîte « À propos », aussi affichée au démarrage : version, page du projet et logiciels utilisés. */
 final class APropos {
 
     static final String PROJET = "https://github.com/llang57/panoCreator";
 
-    private static final Preferences PREFERENCES = Preferences.userRoot().node("panocreator");
-    private static final String AU_DEMARRAGE = "aProposAuDemarrage";
-
     private APropos() {
-    }
-
-    static boolean auDemarrage() {
-        return PREFERENCES.getBoolean(AU_DEMARRAGE, true);
     }
 
     /** @param navigateur ouvre une adresse Internet hors du programme */
@@ -47,8 +39,8 @@ final class APropos {
                 • JavaCPP et JavaFX : fonctionnement et fenêtres""");
 
         CheckBox demarrage = new CheckBox("Afficher au démarrage");
-        demarrage.setSelected(auDemarrage());
-        demarrage.setOnAction(e -> PREFERENCES.putBoolean(AU_DEMARRAGE, demarrage.isSelected()));
+        demarrage.setSelected(Parametres.aProposAuDemarrage());
+        demarrage.setOnAction(e -> Parametres.aProposAuDemarrage(demarrage.isSelected()));
 
         VBox contenu = new VBox(12, role, new VBox(projet, probleme), merci, demarrage);
         contenu.setPrefWidth(440);

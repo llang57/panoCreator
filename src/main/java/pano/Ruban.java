@@ -68,6 +68,13 @@ class Ruban extends ToolBar {
             + " 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49"
             + " 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z";
 
+    static final String ROUE = "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22"
+            + "l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94"
+            + "l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61"
+            + "l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54"
+            + "c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58z"
+            + "M12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z";
+
     Ruban() {
         getStyleClass().add("ruban");
     }
@@ -82,6 +89,19 @@ class Ruban extends ToolBar {
         b.setOnAction(e -> commande.fire());
         b.disableProperty().bind(commande.disableProperty());
         presenter(b, nom, icone, commande.getAccelerator() == null ? bulle : bulle + " (" + commande.getAccelerator().getDisplayText() + ")");
+        return b;
+    }
+
+    /** Bouton sans nom, à placer hors du ruban. */
+    static Button seul(String nom, String icone, MenuItem commande) {
+        Button b = new Button();
+        habiller(b, nom, icone);
+        b.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        b.setAccessibleText(nom);
+        b.getStyleClass().add("outil-seul");
+        b.setTooltip(new Tooltip(nom));
+        b.setOnAction(e -> commande.fire());
+        b.disableProperty().bind(commande.disableProperty());
         return b;
     }
 

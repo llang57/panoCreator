@@ -28,8 +28,11 @@ class FenetreAide extends Stage {
         // Une photo lâchée ici remplacerait l'aide.
         page.addEventFilter(DragEvent.ANY, DragEvent::consume);
         page.getEngine().getLoadWorker().stateProperty().addListener((o, avant, etat) -> {
-            if (etat == Worker.State.SUCCEEDED) detournerLiens(page.getEngine().getDocument(), navigateur);
+            if (etat != Worker.State.SUCCEEDED) return;
+            detournerLiens(page.getEngine().getDocument(), navigateur);
+            colorer();
         });
+        Theme.sombre().addListener((o, avant, apres) -> colorer());
         page.getEngine().load(FenetreAide.class.getResource("aide/aide.html").toExternalForm());
 
         Scene scene = new Scene(page, 1080, 760);
@@ -37,6 +40,11 @@ class FenetreAide extends Stage {
         setMinWidth(480);
         setMinHeight(360);
         setScene(scene);
+    }
+
+    private void colorer() {
+        if (page.getEngine().getDocument() != null)
+            page.getEngine().getDocument().getDocumentElement().setAttribute("data-theme", Theme.sombre().get() ? "sombre" : "clair");
     }
 
     void ouvrir() {

@@ -1,0 +1,9 @@
+/* S'ajoute à style.css. Les gris et le bleu sont ceux du thème sombre d'editeurPanovisu. */
+.root {
+  -fx-base: #333333; -fx-background: #1e1e1e; -fx-control-inner-background: #2d2d2d; -fx-control-inner-background-alt: #252526;
+  -fx-accent: #1a8fff; -fx-focus-color: #1a8fff; -fx-faint-focus-color: #1a8fff33;
+  -pano-fond: #1e1e1e; -pano-creux: #121212; -pano-ruban: #2d2d2d; -pano-survol: #3a3a3a; -pano-enfonce: #17436f;
+  -pano-texte: #e6e6e6; -pano-doux: #b5b5b5; -pano-icone: #e0e0e0; -pano-actif: #8cc7ff;
+  -pano-erreur: #ff9b8e; -pano-moyen: #fbbf24; -pano-bon: #6ee7a0;
+}
+.hyperlink { -fx-text-fill: #8cc7ff; }

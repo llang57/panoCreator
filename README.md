@@ -381,8 +381,20 @@ automatiquement, pour déterminer l'objectif. Les points, ajoutés ou supprimés
 ## Carte graphique
 
 Si une carte compatible OpenCL (NVIDIA, AMD, Intel) est détectée, elle accélère la comparaison
-des photos pour les sphères et les panoramas réglables. Décochez-la dans le menu Options pour tout calculer
+des photos pour les sphères et les panoramas réglables. Décochez-la dans les paramètres pour tout calculer
 sur le processeur ; le résultat est équivalent.
+
+## Paramètres
+
+« Paramètres… », dans le menu Options ou par la roue dentée en haut à droite (Ctrl+virgule), règle le programme lui-même :
+
+- **Couleurs des fenêtres** : claires, sombres, ou comme l'ordinateur (le choix de départ). Le changement est immédiat.
+- **Utiliser la carte graphique**.
+- **Afficher « À propos » au démarrage**.
+
+Ces choix restent d'une fois sur l'autre et ne font pas partie des projets.
+
+![La fenêtre principale en thème sombre](docs/captures/theme-sombre.jpg)
 
 ## Formats de fichiers
 
@@ -456,6 +468,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `IndiceObjectif`, `FenetreObjectifs` | Type et focale présumés d'après l'EXIF ou la réponse de l'utilisateur |
 | `FenetreVisionneuse`, `VuePanorama`, `Panorama` | Visionneuse : fenêtre, navigation, projection |
 | `Champ` | Champ visuel et place d'une image dans la sphère complète |
+| `Theme` | Couleurs claires ou sombres de toutes les fenêtres, barre de titre de Windows comprise |
+| `Parametres`, `FenetreParametres` | Préférences du programme, gardées d'une fois sur l'autre |
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
 | `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
 | `FenetrePoints`, `PointControle`, `Position` | Raccord manuel des photos, liste des points et de leur qualité |

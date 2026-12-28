@@ -80,6 +80,7 @@ class MainController {
     FenetreMasques fenetreMasques;
     private Couleurs couleurs = Couleurs.NEUTRE;
     FenetreCouleurs fenetreCouleurs;
+    FenetreParametres fenetreParametres;
     private final List<double[]> murs = new ArrayList<>();     // suivis à la souris depuis que l'outil est choisi
     private final List<Tampon> tampons = new ArrayList<>();   // défauts recouverts
     private Retouche retouche;                            // du sol ; null si on n'y a pas touché
@@ -172,6 +173,11 @@ class MainController {
         });
         vue.apercu.ligne = this::suivreMur;
         vue.couleurs.setOnAction(e -> ouvrirCouleurs());
+        vue.carteGraphique.setOnAction(e -> Parametres.carteGraphique(vue.carteGraphique.isSelected()));
+        vue.parametres.setOnAction(e -> {
+            if (fenetreParametres == null) fenetreParametres = new FenetreParametres(vue.getScene().getWindow(), vue.carteGraphique);
+            fenetreParametres.ouvrir();
+        });
         vue.defaut.setOnAction(e -> {
             reposerOutils(null);
             entourer(true);
@@ -233,7 +239,7 @@ class MainController {
         };
         tache.setOnSucceeded(e -> {
             boolean trouvee = tache.getValue().isPresent();
-            vue.carteGraphique.setSelected(trouvee);
+            vue.carteGraphique.setSelected(trouvee && Parametres.carteGraphique());
             vue.carteGraphique.setDisable(!trouvee);
             vue.carteGraphique.setText(tache.getValue().map(nom -> "Utiliser la carte graphique (" + nom + ")")
                     .orElse("Aucune carte graphique compatible"));
