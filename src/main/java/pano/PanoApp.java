@@ -32,6 +32,7 @@ public class PanoApp extends Application {
         fenetre.setMinWidth(1020);
         fenetre.setMinHeight(620);
         fenetre.setScene(scene);
+        fenetre.setMaximized(true);         // la taille de la scène sert quand on réduit la fenêtre
         // Fermer pendant l'enregistrement laisserait un fichier incomplet ou absent ; et un travail à la main se conserve.
         fenetre.setOnCloseRequest(e -> {
             if (!controleur.peutFermer()) e.consume();
