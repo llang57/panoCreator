@@ -1,3 +1,5 @@
+<img src="icone/PanoCreator.png" width="96" alt="">
+
 # Pano Creator
 
 Logiciel d'assemblage de photographies panoramiques : panoramas simples et photos
@@ -356,7 +358,7 @@ TIFF en sRVB. Les photos ignorées sont toujours signalées.
 ## Créer un exécutable Windows sur son poste
 
     mvn package
-    jpackage --type app-image --name PanoCreator --input target/app --main-jar pano-creator.jar --main-class pano.Launcher --java-options "--enable-native-access=ALL-UNNAMED" --java-options "--sun-misc-unsafe-memory-access=allow" --dest target/dist
+    jpackage --type app-image --name PanoCreator --icon icone/PanoCreator.ico --input target/app --main-jar pano-creator.jar --main-class pano.Launcher --java-options "--enable-native-access=ALL-UNNAMED" --java-options "--sun-misc-unsafe-memory-access=allow" --dest target/dist
 
 Le programme se trouve dans `target/dist/PanoCreator/PanoCreator.exe`. Copiez le dossier
 entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
@@ -376,6 +378,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | Classe | Rôle |
 |---|---|
 | `Launcher`, `PanoApp`, `MainView`, `MainController` | Démarrage, interface, tâches de fond |
+| `Icone` | Icône des fenêtres |
 | `Assemblage` | Calcul de l'aperçu et des fichiers à partir des choix de l'utilisateur, sans interface |
 | `Historique` | Étapes à annuler et à rétablir |
 | `Lots`, `FenetreLots` | Traitement par lots : choix des panoramas, noms des fichiers, fenêtre |

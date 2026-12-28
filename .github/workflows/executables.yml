@@ -50,6 +50,8 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"
           else version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' pom.xml | head -1); fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          case "$RUNNER_OS" in Windows) format=ico ;; macOS) format=icns ;; *) format=png ;; esac
+          echo "ICONE=icone/PanoCreator.$format" >> "$GITHUB_ENV"
 
       - name: Outils Linux
         if: runner.os == 'Linux'
@@ -86,7 +88,7 @@ jobs:
             mv /usr/local/opt/jpeg-turbo /usr/local/opt/jpeg-turbo.absent
             mv /usr/local/opt/jasper /usr/local/opt/jasper.absent
           fi
-          jpackage --type app-image --name PanoCreator --app-version "$VERSION" \
+          jpackage --type app-image --name PanoCreator --app-version "$VERSION" --icon "$ICONE" \
             --input target/app --main-jar pano-creator.jar --main-class pano.Launcher \
             --java-options "--enable-native-access=ALL-UNNAMED" \
             --java-options "--sun-misc-unsafe-memory-access=allow" \
@@ -117,20 +119,20 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               (cd target/dist && 7z a -tzip "../../sortie/$base-windows-portable.zip" PanoCreator > /dev/null)
-              jpackage --type exe --name PanoCreator --app-version "$VERSION" --app-image target/dist/PanoCreator \
+              jpackage --type exe --name PanoCreator --app-version "$VERSION" --icon "$ICONE" --app-image target/dist/PanoCreator \
                 --vendor PanoCreator --win-per-user-install --win-menu --win-menu-group PanoCreator --win-shortcut --win-dir-chooser \
                 --win-upgrade-uuid 5f0b6c0e-3d0c-4d0f-9a55-7c1f3f2b8e41 --dest installateur
               mv installateur/*.exe "sortie/$base-windows-installateur.exe" ;;
             Linux)
               tar -czf "sortie/$base-linux-x64.tar.gz" -C target/dist PanoCreator
-              jpackage --type deb --name PanoCreator --app-version "$VERSION" --app-image target/dist/PanoCreator \
+              jpackage --type deb --name PanoCreator --app-version "$VERSION" --icon "$ICONE" --app-image target/dist/PanoCreator \
                 --linux-package-name panocreator --linux-package-deps "libgtk-3-0, libjpeg8, liblcms2-2" --linux-shortcut --linux-menu-group Graphics --dest installateur
               mv installateur/*.deb "sortie/$base-linux-x64.deb" ;;
             macOS)
               puce=${{ matrix.plateforme == 'macosx-arm64' && 'apple-silicon' || 'intel' }}
               # hdiutil échoue parfois sur ces machines (« Resource busy ») : trois essais.
               for essai in 1 2 3; do
-                jpackage --type dmg --name PanoCreator --app-version "$VERSION" \
+                jpackage --type dmg --name PanoCreator --app-version "$VERSION" --icon "$ICONE" \
                   --app-image target/dist/PanoCreator.app --dest installateur && break
                 [ $essai = 3 ] && exit 1
                 sleep 15

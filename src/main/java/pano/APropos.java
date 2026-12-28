@@ -57,6 +57,7 @@ final class APropos {
         boite.initModality(Modality.NONE);          // on peut déposer ses photos sans la fermer
         boite.setTitle("À propos de PanoCreator");
         boite.setHeaderText("PanoCreator " + version());
+        boite.setGraphic(Icone.vue(64));
         boite.getDialogPane().setContent(contenu);
         boite.getDialogPane().setStyle("-fx-font-size: 14px;");
         return boite;

@@ -411,6 +411,16 @@ class FenetreTest {
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
             assertEquals(12, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
+            surFenetre(() -> {
+                Icone.poserPartout();
+                var boite = APropos.creer(null, adresse -> { });
+                boite.show();
+                Stage fenetre = (Stage) boite.getDialogPane().getScene().getWindow();
+                boolean lisibles = fenetre.getIcons().size() == 4 && fenetre.getIcons().stream().noneMatch(i -> i.isError());
+                boite.close();
+                assertTrue(lisibles, "icône des fenêtres");
+                return null;
+            });
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {
             controleur.arreter();

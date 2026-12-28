@@ -13,6 +13,7 @@ public class PanoApp extends Application {
 
     @Override
     public void start(Stage fenetre) {
+        Icone.poserPartout();
         MainView vue = new MainView();
         controleur = new MainController(vue, new ImageService(), new PanoramaStitcher());
 

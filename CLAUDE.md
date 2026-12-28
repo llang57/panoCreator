@@ -63,6 +63,8 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
   doivent coïncider.
 - `Historique` : une étape est un `Projet` immuable et ses photos. Les étapes sont notées par `actualiserBoutons`, si
   le projet a changé : un choix absent de `Projet` ne s'annule pas.
+- `Icone` : les originaux sont `icone/icone.svg` et `icone/icone-petite.svg` (32 pixels et moins). En cas de changement, refaire les `.ico`, `.icns`
+  et `.png` de `icone/` (exécutables) et `resources/pano/icone-*.png` (fenêtres).
 - `PageWeb` : un seul fichier, sans aucune adresse extérieure.
 - `Demande` retire les photos écartées (`Projet.exclues`) et ce qui les concerne : dans `Assemblage`, passer par ses méthodes
   `points`, `ecartes` et `positions`, jamais par celles du projet, et numéroter les photos d'après `Demande.photos`.

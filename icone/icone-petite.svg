@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bf0"/><stop offset="1" stop-color="#173a9e"/></linearGradient>
+    <linearGradient id="ciel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#eaf7ff"/></linearGradient>
+    <clipPath id="cadre"><path d="M90 250 Q512 440 934 250 V774 Q512 584 90 774 Z"/></clipPath>
+  </defs>
+  <g transform="translate(0 0) scale(1.00000)">
+    <rect width="1024" height="1024" rx="224" fill="url(#fond)"/>
+    <g clip-path="url(#cadre)">
+      <rect y="200" width="1024" height="620" fill="url(#ciel)"/>
+      <circle cx="700" cy="425" r="62" fill="#ffd24a"/>
+      
+      <path d="M60 700 L330 470 L520 610 L690 480 L960 690 V820 H60Z" fill="#1f8a5b"/>
+    </g>
+    <path d="M90 250 Q512 440 934 250 V774 Q512 584 90 774 Z" fill="none" stroke="#ffffff" stroke-width="60" stroke-linejoin="round"/>
+  </g>
+</svg>
