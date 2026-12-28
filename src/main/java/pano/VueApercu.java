@@ -25,6 +25,13 @@ class VueApercu extends VueZoom {
     /** Vrai quand la souris fait tourner le panorama au lieu de déplacer l'image agrandie. */
     final BooleanProperty tournant = new SimpleBooleanProperty();
 
+    /** Vrai quand la souris trace une ligne le long d'un mur. */
+    final BooleanProperty tracant = new SimpleBooleanProperty();
+    /** Reçoit les deux bouts de la ligne tracée, dans l'image, de 0 à 1. */
+    BiConsumer<double[], double[]> ligne = (a, b) -> { };
+    private final Line tracee = new Line();
+    private boolean enTrace;
+
     interface Glissement {
         /** @param a position de départ dans l'image, de 0 à 1 ; {@code b} : position actuelle */
         void glisser(double[] a, double[] b, Pivot.Geste geste, boolean fini);
@@ -59,9 +66,13 @@ class VueApercu extends VueZoom {
             trait.visibleProperty().bind(visee.or(tournant));
             getChildren().add(trait);
         }
+        tracee.getStyleClass().add("tracee");
+        tracee.setMouseTransparent(true);
+        tracee.setVisible(false);
+        getChildren().add(tracee);
         visibleProperty().bind(image.isNotNull());      // laisse passer les clics vers l'invite
         cursorProperty().bind(javafx.beans.binding.Bindings.createObjectBinding(
-                () -> tournant.get() ? Cursor.MOVE : visee.get() ? Cursor.CROSSHAIR : entiereProperty().get() ? Cursor.DEFAULT : Cursor.OPEN_HAND, visee, tournant, entiereProperty()));
+                () -> tournant.get() ? Cursor.MOVE : visee.get() || tracant.get() ? Cursor.CROSSHAIR : entiereProperty().get() ? Cursor.DEFAULT : Cursor.OPEN_HAND, visee, tournant, tracant, entiereProperty()));
     }
 
     private void preparerGestes() {
@@ -74,8 +85,19 @@ class VueApercu extends VueZoom {
             departX = e.getX();
             departY = e.getY();
             geste = null;
+            enTrace = tracant.get() && image.get() != null && e.getButton() == javafx.scene.input.MouseButton.PRIMARY;
+            if (enTrace) {
+                tracee.setStartX(e.getX());
+                tracee.setStartY(e.getY());
+            }
         });
         setOnMouseDragged(e -> {
+            if (enTrace) {
+                tracee.setEndX(e.getX());
+                tracee.setEndY(e.getY());
+                tracee.setVisible(true);
+                return;
+            }
             if (!saisi) {
                 deplacer.handle(e);
                 return;
@@ -90,6 +112,9 @@ class VueApercu extends VueZoom {
             relacher.handle(e);
             if (saisi && geste != null) glissement.glisser(position(departX, departY), position(e.getX(), e.getY()), geste, true);
             saisi = false;
+            if (enTrace && tracee.isVisible()) ligne.accept(position(departX, departY), position(e.getX(), e.getY()));
+            tracee.setVisible(false);
+            enTrace = false;
         });
     }
 

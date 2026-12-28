@@ -42,6 +42,7 @@
     <li><a href="#centre">Centre et horizon</a></li>
     <li><a href="#projection">Projection</a></li>
     <li><a href="#lumiere">Lumières difficiles</a></li>
+    <li><a href="#couleurs">Couleurs</a></li>
     <li><a href="#points">Photos non raccordées</a></li>
     <li><a href="#liste">Vérifier les points</a></li>
     <li><a href="#masques">Effacer un passant</a></li>
@@ -112,6 +113,7 @@
 <img src="captures/centre.jpg" width="1650" height="1080" alt="Choix du centre de l'image, avec les traits de repère">
 <ul>
   <li><b class="bouton">Choisir le centre</b> : cliquez sur ce bouton, puis dans l'image, sur ce que vous voulez placer au milieu.</li>
+  <li><b class="bouton">Suivre un mur</b> : cliquez sur ce bouton, puis tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau. Le programme le remet bien droit. Si d'autres murs penchent encore, tracez une deuxième ligne, loin de la première.</li>
   <li><b class="bouton">↺</b> <b class="bouton">↻</b> penchent l'image, pour redresser un horizon de travers.</li>
   <li><b class="bouton">▲</b> <b class="bouton">▼</b> font monter ou descendre l'image.</li>
   <li>La liste à côté des flèches règle l'effet de chaque clic, de 0,2° pour un ajustement fin à 90° pour une image couchée.</li>
@@ -163,6 +165,16 @@
   <li><b>L'ensemble est trop clair ou trop sombre</b> : déplacez « Tons moyens ».</li>
 </ul>
 <p><b class="bouton">Réinitialiser</b> remet les trois curseurs au milieu.</p>
+
+<h2 id="couleurs">Couleurs</h2>
+<p>Dans le menu <b class="bouton">Options</b>, cliquez sur <b class="bouton">Couleurs…</b>. L'image change pendant que vous déplacez les curseurs.</p>
+<ul>
+  <li><b>Luminosité</b> : pour éclaircir ou assombrir l'image.</li>
+  <li><b>Contraste</b> : pour marquer ou adoucir la différence entre le clair et le foncé.</li>
+  <li><b>Chaleur</b> : vers la gauche, une lumière plus bleue ; vers la droite, plus dorée. Utile si une photo prise sous une lampe est trop jaune.</li>
+  <li><b>Saturation</b> : pour des couleurs plus vives, ou une image en noir et blanc tout à gauche.</li>
+</ul>
+<p>Double-cliquez sur un curseur pour le remettre au milieu. Vos photos d'origine ne changent pas.</p>
 
 <h2 id="points">Photos non raccordées</h2>
 <p>Un message vous prévient quand une photo n'a pas pu être placée. C'est fréquent avec un ciel, un plafond ou un mur uni.</p>
@@ -321,7 +333,7 @@
 <h3>Il reste un trou noir au milieu de l'image</h3>
 <p>Le programme bouche seul les fentes étroites. Un trou plus large signifie qu'une photo manque ou n'a pas été raccordée : reportez-vous à <a href="#points">Photos non raccordées</a>.</p>
 <h3>Le panorama est penché ou couché</h3>
-<p>Utilisez les flèches de la rubrique <a href="#centre">Centre et horizon</a>, avec 90° si l'image est couchée.</p>
+<p>Dans la rubrique <a href="#centre">Centre et horizon</a>, le plus simple est <b class="bouton">Suivre un mur</b>. Si l'image est couchée, tournez-la d'abord de 90° avec les flèches.</p>
 <h3>Le programme se ferme tout seul</h3>
 <p>La version 1.0.0 pouvait s'arrêter quand on déposait les photos d'une sphère en mode « Panorama simple ». Installez la <a href="https://github.com/llang57/panoCreator/releases/latest">dernière version</a>. Si cela arrive encore, décochez « Utiliser la carte graphique » dans le menu Options avant d'ajouter vos photos, et prévenez-nous.</p>
 <h3>Votre problème n'est pas dans cette liste</h3>

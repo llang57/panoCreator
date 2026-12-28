@@ -232,7 +232,7 @@ class Assemblage {
         try (var rendu = MosaiquePlate.dessiner(apercu.plat, i -> images.charger(d.photos.get(i)), tailles(d.photos), SphereStitcher.largeurMaxExport(), fin, suivi);
              Rect utile = cadrePlat(rendu, d.projet.recadrer())) {
             suivi.etape("Enregistrement…", 0.95);
-            Fichier ecrit = ecrire(rendu.image(), utile, null, prise(d.photos, choix), choix, destination);
+            Fichier ecrit = ecrire(rendu.image(), utile, null, prise(d.photos, choix), d.projet.couleurs(), choix, destination);
             return "Image enregistrée : " + destination + " (" + ecrit + (fin ? ", 16 bits par couleur)." : ").");
         }
     }
@@ -392,7 +392,7 @@ class Assemblage {
     /** Refait en pleine résolution l'image d'un aperçu, puis l'écrit ; renvoie un message pour l'utilisateur. */
     String enregistrer(Apercu apercu, Demande d, Enregistrement choix, Path destination, Suivi suivi) throws StitchException, IOException {
         CarteGraphique.activer(d.carteGraphique);
-        if (apercu.sphere != null) return exporterSphere(apercu.sphere, choix, destination, suivi);
+        if (apercu.sphere != null) return exporterSphere(apercu.sphere, d.projet.couleurs(), choix, destination, suivi);
         if (apercu.plat != null) return exporterPlat(apercu, d, choix, destination, suivi);
         try (PointerScope memoire = new PointerScope()) {
             List<Mat> pleines = new ArrayList<>();
@@ -407,7 +407,7 @@ class Assemblage {
             suivi.etape("Enregistrement…", -1);
             Enregistrement.Limites limites = Reperage.reporter(choix.limites(), images.depuisImage(apercu.image), resultat.image());
             Fichier ecrit = ecrire(resultat.image(), new Rect(0, 0, resultat.image().cols(), resultat.image().rows()),
-                    resultat.champ(), prise(d.photos, choix), choix.avec(limites), destination);
+                    resultat.champ(), prise(d.photos, choix), d.projet.couleurs(), choix.avec(limites), destination);
             String ecartees = nomsEcartes(d.photos, resultat.utilisees());
             return "Panorama enregistré : " + destination + " (" + ecrit + ")."
                     + (ecartees.isEmpty() ? "" : " Photos non raccordées : " + ecartees + ".");
@@ -424,6 +424,12 @@ class Assemblage {
 
     /** Panorama vu de l'intérieur, d'après les photos réduites, quelle que soit la projection choisie. */
     Vue interieur(Sphere calee, Demande d, int largeurMax) throws StitchException, IOException {
+        Vue vue = interieurNeutre(calee, d, largeurMax);
+        d.projet.couleurs().appliquer(vue.image);
+        return vue;
+    }
+
+    private Vue interieurNeutre(Sphere calee, Demande d, int largeurMax) throws StitchException, IOException {
         if (calee == null) try (PointerScope memoire = new PointerScope()) {
             var resultat = assembleur.assembler(d.photos.stream().map(Photo::reduite).toList(), d.projet.recadrer());
             return new Vue(resultat.image().clone().retainReference(), resultat.champ());
@@ -436,6 +442,7 @@ class Assemblage {
             }
         }
     }
+
     /** Taille et champ visuel d'une image enregistrée ; champ null s'il est inconnu ou sans objet. */
     record Fichier(int largeur, int hauteur, Champ champ) {
         @Override
@@ -444,15 +451,18 @@ class Assemblage {
         }
     }
 
-    /** Applique les limites et la taille choisies à la partie {@code utile} de l'image, puis l'écrit. */
-    Fichier ecrire(Mat image, Rect utile, Champ champ, Prise prise, Enregistrement choix, Path destination) throws IOException {
+    /** Applique les limites, la taille et les couleurs choisies à la partie {@code utile} de l'image, modifiée, puis l'écrit. */
+    Fichier ecrire(Mat image, Rect utile, Champ champ, Prise prise, Couleurs couleurs, Enregistrement choix, Path destination) throws IOException {
         try (Rect dedans = choix.limites().dans(utile.width(), utile.height());
              Rect garde = new Rect(utile.x() + dedans.x(), utile.y() + dedans.y(), dedans.width(), dedans.height());
              Mat partie = new Mat(image, garde)) {
             int[] t = choix.reduire(garde.width(), garde.height());
             Champ place = champ == null ? null : champ.decouper(garde).reduire(t[0], t[1]);
-            if (t[0] == garde.width() && t[1] == garde.height()) images.enregistrer(partie, place, prise, choix, destination);
-            else try (Mat reduite = images.redimensionner(partie, t[0], t[1])) {
+            if (t[0] == garde.width() && t[1] == garde.height()) {
+                couleurs.appliquer(partie);
+                images.enregistrer(partie, place, prise, choix, destination);
+            } else try (Mat reduite = images.redimensionner(partie, t[0], t[1])) {
+                couleurs.appliquer(reduite);
                 images.enregistrer(reduite, place, prise, choix, destination);
             }
             return new Fichier(t[0], t[1], place);
@@ -463,7 +473,7 @@ class Assemblage {
         return photos.stream().map(p -> new int[]{p.largeur(), p.hauteur()}).toArray(int[][]::new);
     }
 
-    private String exporterSphere(Sphere calee, Enregistrement choix, Path destination, Suivi suivi) throws IOException {
+    private String exporterSphere(Sphere calee, Couleurs couleurs, Enregistrement choix, Path destination, Suivi suivi) throws IOException {
         boolean jpeg = choix.format() == Enregistrement.Format.JPEG;
         boolean fin = !jpeg && choix.seizeBits() && calee.photos.stream().anyMatch(Photo::fine);
         String profondeur = fin ? ", 16 bits par couleur)." : ").";
@@ -474,7 +484,7 @@ class Assemblage {
             suivi.etape("Enregistrement…", 0.95);
             // Hors projection directe, pas de métadonnées 360° : les visionneuses déformeraient l'image.
             Champ champ = projection.directe() ? Champ.complet(rendu.image().cols(), rendu.image().rows()) : null;
-            Fichier ecrit = ecrire(rendu.image(), utile, champ, prise(calee.photos, choix), choix, destination);
+            Fichier ecrit = ecrire(rendu.image(), utile, champ, prise(calee.photos, choix), couleurs, choix, destination);
             if (!projection.directe())
                 return "Image enregistrée : " + destination + " (projection « " + projection + " », " + ecrit + profondeur
                         + (calee.simple ? "" : " Pour une visionneuse 360°, choisissez la projection « "
@@ -556,10 +566,11 @@ class Assemblage {
     private static final int FACE_MAX = 8192;
 
     /** Écrit les six faces en pleine résolution, d'après l'orientation affichée ; renvoie un message pour l'utilisateur. */
-    String exporterCube(Sphere calee, boolean carteGraphique, Enregistrement choix, Path nom, Suivi suivi) throws IOException {
+    String exporterCube(Sphere calee, Couleurs couleurs, boolean carteGraphique, Enregistrement choix, Path nom, Suivi suivi) throws IOException {
         CarteGraphique.activer(carteGraphique);
         boolean fin = choix.format() != Enregistrement.Format.JPEG && choix.seizeBits() && calee.photos.stream().anyMatch(Photo::fine);
         try (var brut = dessiner(calee, fin, suivi)) {
+            couleurs.appliquer(brut.image());
             int cote = Math.min(FACE_MAX, 2 * (int) Math.round(brut.image().cols() / (2 * Math.PI)));     // rien de perdu au milieu des faces
             Prise prise = prise(calee.photos, choix);
             for (Face f : Face.values()) {

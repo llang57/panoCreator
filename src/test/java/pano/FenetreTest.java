@@ -147,6 +147,52 @@ class FenetreTest {
                 return null;
             });
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            // Mur suivi à la souris : le panorama se penche, et l'annulation le remet.
+            surFenetre(() -> {
+                vue.tourner.setSelected(true);
+                vue.suivre.fire();
+                assertFalse(vue.tourner.isSelected(), "un seul outil à la fois");
+                double l = vue.apercu.getWidth(), h = vue.apercu.getHeight();
+                souris(vue.apercu, MouseEvent.MOUSE_PRESSED, l / 2, h / 2 - 30);
+                souris(vue.apercu, MouseEvent.MOUSE_DRAGGED, l / 2 + 4, h / 2);
+                souris(vue.apercu, MouseEvent.MOUSE_RELEASED, l / 2 + 8, h / 2 + 30);
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertTrue(vue.statut.getText().contains("deuxième"), vue.statut.getText());
+                vue.annuler.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+
+            // Couleurs : visibles tout de suite, sans recalcul, jusque dans le fichier, et annulables.
+            Path grise = dossier.resolve("grise.png");
+            surFenetre(() -> {
+                vue.suivre.setSelected(false);
+                vue.couleurs.fire();
+                int avant = milieu(vue);
+                controleur.fenetreCouleurs.saturation.setValue(-100);
+                assertFalse(vue.enregistrer.isDisabled(), "rien à recalculer");
+                assertTrue(gris(milieu(vue)) && !gris(avant), Integer.toHexString(avant));
+                controleur.exporter(grise);
+                assertTrue(vue.couleurs.isDisable());
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            try (Mat image = images.charger(grise)) {
+                var p = image.ptr(image.rows() / 2, image.cols() / 2);
+                assertTrue(p.get(0) == p.get(1) && p.get(1) == p.get(2));
+            }
+            surFenetre(() -> {
+                vue.annuler.fire();
+                assertFalse(vue.enregistrer.isDisabled(), "annuler une couleur ne recalcule rien");
+                assertEquals(0, controleur.fenetreCouleurs.saturation.getValue());
+                assertFalse(gris(milieu(vue)));
+                controleur.fenetreCouleurs.hide();
+                return null;
+            });
             // Une photo retirée revient avec ses réglages.
             surFenetre(() -> {
                 vue.vider.fire();
@@ -425,6 +471,15 @@ class FenetreTest {
         } finally {
             controleur.arreter();
         }
+    }
+
+    private static int milieu(MainView vue) {
+        var image = vue.apercu.getImage();
+        return image.getPixelReader().getArgb((int) image.getWidth() / 2, (int) image.getHeight() / 2);
+    }
+
+    private static boolean gris(int argb) {
+        return (argb & 0xFF) == (argb >> 8 & 0xFF) && (argb & 0xFF) == (argb >> 16 & 0xFF);
     }
 
     private static void souris(Node cible, EventType<MouseEvent> type, double x, double y) {

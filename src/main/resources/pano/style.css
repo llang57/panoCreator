@@ -37,3 +37,5 @@
 .table-cell.qualite-moyenne { -fx-text-fill: #92400e; }
 .table-cell.qualite-bonne { -fx-text-fill: #15803d; }
 .table-view:focused .table-row-cell:selected .table-cell { -fx-text-fill: white; }
+.discret { -fx-text-fill: #4b5563; -fx-font-size: 12px; }
+.tracee { -fx-stroke: #fbbf24; -fx-stroke-width: 3; -fx-effect: dropshadow(gaussian, black, 3, 0.6, 0, 0); }

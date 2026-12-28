@@ -33,13 +33,24 @@ import java.util.zip.Inflater;
  * @param exclues   photos présentes mais non utilisées
  * @param objectifs réponses de l'utilisateur, par {@link Photo#optique}
  * @param retouche  du sol, null s'il n'y en a pas ; {@link #lire} n'en charge pas l'image
+ * @param couleurs  retouche des couleurs de l'image finie
  * @param reperes   orientation des photos au moment où {@code cadrage} a été choisi
  */
 record Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
               Set<String> exclues, Map<String, Position> positions,
               Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
               boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
-              Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche) {
+              Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche,
+              Couleurs couleurs) {
+
+    Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
+           Set<String> exclues, Map<String, Position> positions,
+           Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
+           boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
+           Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche) {
+        this(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, Couleurs.NEUTRE);
+    }
 
     static final String EXTENSION = "pano";
     /** Un projet n'annonce la version 2 que s'il décrit une surface plate, inconnue des programmes 1.5 et plus anciens. */
@@ -68,7 +79,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
     boolean memesChoix(Projet p) {
         return memeCalage(p.avecOrientable(orientable)) && masques.equals(p.masques) && projectionPanorama == p.projectionPanorama
                 && projectionSphere == p.projectionSphere && reglages.equals(p.reglages) && tons.equals(p.tons)
-                && Retouche.memeImage(retouche, p.retouche);
+                && Retouche.memeImage(retouche, p.retouche) && couleurs.equals(p.couleurs);
     }
 
     /** Vrai si les photos se raccordent de la même façon : le calage de l'un sert pour l'autre. */
@@ -79,12 +90,17 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
 
     private Projet avecOrientable(boolean autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, autre, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, retouche);
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, couleurs);
     }
 
     Projet avec(Retouche autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, autre);
+                projectionSphere, reglages, tons, recadrer, enregistrement, autre, couleurs);
+    }
+
+    Projet avec(Couleurs autres) {
+        return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, autres);
     }
 
     /** Assemblage automatique, sans aucun choix de l'utilisateur. */
@@ -140,6 +156,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         p.setProperty("projection.sphere", projectionSphere.name());
         reglages.forEach((k, v) -> p.setProperty("reglage." + k.name(), nombres(v)));
         p.setProperty("tons", nombres(tons.clairs(), tons.moyens(), tons.fonces()));
+        p.setProperty("couleurs", nombres(couleurs.luminosite(), couleurs.contraste(), couleurs.chaleur(), couleurs.saturation()));
         p.setProperty("recadrer", String.valueOf(recadrer));
         if (retouche != null) {
             p.setProperty("sol.rotation", nombres(retouche.rotation()));
@@ -241,7 +258,8 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
                         Enregistrement.Taille.valueOf(texte(p, "enregistrement.taille")), Math.max(0, entier(p, "enregistrement.largeur")),
                         new Enregistrement.Limites(c[0], c[1], c[2], c[3]), !"false".equals(p.getProperty("enregistrement.informations"))),
                 !p.containsKey("sol.rotation") ? null : new Retouche(!p.containsKey("sol.fichier") ? null
-                        : retrouver(p.getProperty("sol.fichier"), p.getProperty("sol.relatif"), dossier), nombres(p, "sol.rotation", 9), null));
+                        : retrouver(p.getProperty("sol.fichier"), p.getProperty("sol.relatif"), dossier), nombres(p, "sol.rotation", 9), null),
+                p.containsKey("couleurs") ? Couleurs.de(nombres(p, "couleurs", 4)) : Couleurs.NEUTRE);
     }
 
     /** À sa place d'après le projet, puis à son ancienne adresse, puis à côté du projet. */

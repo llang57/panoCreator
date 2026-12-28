@@ -45,6 +45,7 @@ class MainView extends BorderPane {
     final BooleanProperty enPlat = new SimpleBooleanProperty();
     final MenuItem points = new MenuItem("Points de contrôle…");
     final MenuItem masques = new MenuItem("Masques…");
+    final MenuItem couleurs = new MenuItem("Couleurs…");
     final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
     final ChoiceBox<Type> type = new ChoiceBox<>();
     final ChoiceBox<ProjectionSortie> projection = new ChoiceBox<>();
@@ -63,12 +64,13 @@ class MainView extends BorderPane {
     final HBox melangeur = new HBox(10);
     final ToggleButton centrer = new ToggleButton("Choisir le centre");
     final ToggleButton tourner = new ToggleButton("Tourner à la souris");
+    final ToggleButton suivre = new ToggleButton("Suivre un mur");
     final CheckBox horizonDroit = new CheckBox("Garder l'horizon droit");
     final Button pencherGauche = fleche("↺", "Pencher l'image vers la gauche"), pencherDroite = fleche("↻", "Pencher l'image vers la droite"),
             monter = fleche("▲", "Faire monter l'image"), descendre = fleche("▼", "Faire descendre l'image");
     final ChoiceBox<Double> pas = new ChoiceBox<>();
     final Button orientationNeutre = new Button("Orientation automatique");
-    final HBox orientation = new HBox(10);
+    final FlowPane orientation = new FlowPane(10, 6);          // passe à la ligne dans une petite fenêtre
     private final HBox vignettes = new HBox(10);
     private final Label invite = new Label("Déposez vos photos ici,\nou cliquez pour les choisir");
 
@@ -118,7 +120,7 @@ class MainView extends BorderPane {
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
                 new Menu("Édition", null, annuler, retablir),
-                new Menu("Options", null, masques, points, sol, objectifs, recadrer, carteGraphique),
+                new Menu("Options", null, couleurs, masques, points, sol, objectifs, recadrer, carteGraphique),
                 new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);
@@ -171,6 +173,7 @@ class MainView extends BorderPane {
         invite.visibleProperty().bind(apercu.imageProperty().isNull());
         apercu.visee.bind(centrer.selectedProperty());
         apercu.tournant.bind(tourner.selectedProperty());
+        apercu.tracant.bind(suivre.selectedProperty());
         zoomMoins.setOnAction(e -> apercu.zoomer(0.8));
         zoomPlus.setOnAction(e -> apercu.zoomer(1.25));
         imageEntiere.setOnAction(e -> apercu.montrerEntiere());
@@ -220,6 +223,8 @@ class MainView extends BorderPane {
         centrer.setTooltip(new Tooltip("Cliquez ensuite dans l'image sur le point à placer au centre"));
         tourner.setTooltip(new Tooltip("Faites glisser l'image : en largeur pour changer le centre, en hauteur pour monter ou "
                 + "descendre l'horizon, avec le bouton droit pour pencher."));
+        suivre.setTooltip(new Tooltip("Tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau : il sera remis d'aplomb. "
+                + "Une seconde ligne, loin de la première, corrige aussi les murs qui penchent en avant ou en arrière."));
         horizonDroit.setSelected(true);
         horizonDroit.setTooltip(new Tooltip("Cochée : le point est centré en largeur seulement. "
                 + "Décochée : aussi en hauteur, mais l'horizon se courbe."));
@@ -239,8 +244,10 @@ class MainView extends BorderPane {
         pas.setAccessibleText("Angle de chaque clic");
         pas.setTooltip(new Tooltip("Angle de chaque clic"));
         Label redresser = new Label("Redresser :");
-        for (Region r : new Region[]{centrer, tourner, horizonDroit, redresser, pas, orientationNeutre}) r.setMinWidth(Region.USE_PREF_SIZE);
-        orientation.getChildren().setAll(centrer, horizonDroit, tourner, new Separator(Orientation.VERTICAL), redresser,
+        for (Region r : new Region[]{centrer, tourner, suivre, horizonDroit, redresser, pas, orientationNeutre}) r.setMinWidth(Region.USE_PREF_SIZE);
+        Separator trait = new Separator(Orientation.VERTICAL);
+        trait.setPrefHeight(28);
+        orientation.getChildren().setAll(centrer, horizonDroit, tourner, trait, redresser, suivre,
                 pencherGauche, pencherDroite, monter, descendre, pas, orientationNeutre);
         orientation.setAlignment(Pos.CENTER_LEFT);
         orientation.managedProperty().bind(orientation.visibleProperty());

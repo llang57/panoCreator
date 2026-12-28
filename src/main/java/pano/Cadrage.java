@@ -1,5 +1,7 @@
 package pano;
 
+import java.util.List;
+
 /**
  * Orientation choisie pour l'image de sortie. Les directions suivent la convention de {@link RenduSpherique} :
  * x à droite, y en bas, z au centre de l'image.
@@ -51,6 +53,26 @@ record Cadrage(double[] niveau, double[] vue, boolean centreHorizontal, boolean 
         if (!garderHorizon)
             nouvelle = Rotation.produit(Rotation.exponentielle(Math.asin(Math.clamp(d[1], -1, 1)), 0, 0), nouvelle);
         return new Cadrage(niveau, nouvelle, true, !garderHorizon);
+    }
+
+    /**
+     * Met d'aplomb les murs suivis à la souris. Une seule ligne ne corrige que ce qu'elle montre ; plusieurs, bien écartées,
+     * donnent la verticale exacte. Le centre choisi garde sa direction, à hauteur d'horizon.
+     *
+     * @param murs plans verticaux, par leur vecteur normal dans le repère du calage ; de longueur au plus 1, la confiance
+     */
+    Cadrage aplomb(List<double[]> murs) {
+        double[] bas = Rotation.appliquer(Rotation.transposee(niveau), new double[]{0, 1, 0});
+        // Cherche la verticale la plus proche de l'actuelle parmi celles qui conviennent aux plans.
+        double rappel = 1e-4;
+        double[] a = {rappel, 0, 0, 0, rappel, 0, 0, 0, rappel};
+        for (double[] n : murs) for (int i = 0; i < 9; i++) a[i] += n[i / 3] * n[i % 3];
+        double[] u = Rotation.unitaire(Rotation.appliquer(MosaiquePlate.inverse(a), bas));
+        double[] w = Rotation.appliquer(niveau, u), axe = Rotation.vectoriel(w, new double[]{0, 1, 0});
+        double sinus = Math.sqrt(Rotation.scalaire(axe, axe)), angle = Math.atan2(sinus, w[1]), k = sinus < 1e-12 ? 0 : angle / sinus;
+        double[] droit = Rotation.produit(Rotation.exponentielle(k * axe[0], k * axe[1], k * axe[2]), niveau);
+        double[] centre = Rotation.appliquer(Rotation.transposee(vue), new double[]{0, 0, 1});
+        return new Cadrage(droit, Rotation.exponentielle(0, -Math.atan2(centre[0], centre[2]), 0), centreHorizontal, false);
     }
 
     /** Même image de sortie quand un nouveau calage a tourné de {@code ancienVersNouveau}. */

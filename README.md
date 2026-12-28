@@ -100,6 +100,8 @@ Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement 
 - **Redresser** : ↺ et ↻ penchent l'image, ▲ et ▼ la font monter ou descendre. La liste voisine
   règle l'angle de chaque clic, de 0,2° à 90°. Pendant le choix du centre, deux traits repèrent le
   milieu de l'image et aident à juger l'horizon.
+- **Suivre un mur** : activez ce bouton, puis tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau. Il est remis
+  d'aplomb. Une seconde ligne, loin de la première, règle aussi l'inclinaison en avant ou en arrière. L'horizon redevient droit.
 - **Tourner à la souris** : activez ce bouton, puis faites glisser l'image, qui suit le geste. En largeur, il change le
   centre ; en hauteur, il monte ou descend l'image ; avec le bouton droit ou Maj, il la penche. Une planète tourne sur
   elle-même. Relâchez pour refaire l'aperçu.
@@ -111,7 +113,7 @@ bord donne donc une image plus étroite. L'orientation est conservée si vous aj
 ## Annuler et rétablir
 
 Le menu « Édition » (Ctrl+Z et Ctrl+Y) revient sur les cinquante derniers changements : photos ajoutées ou retirées, centre,
-photos écartées, projection, tons, points, masques, objectif, retouche du sol. L'historique repart de zéro à l'ouverture d'un projet.
+photos écartées, projection, tons, couleurs, points, masques, objectif, retouche du sol. L'historique repart de zéro à l'ouverture d'un projet.
 
 ## Choisir la projection
 
@@ -145,6 +147,12 @@ Un curseur règle les projections qui s'y prêtent ; un double-clic le remet à 
 Si la projection ne peut pas tout montrer, le programme indique la part coupée. Seules les projections « Sphérique » et
 « Image 360° » portent les métadonnées GPano : une visionneuse déformerait les autres.
 « Visualiser le résultat » montre toujours la vue de l'intérieur, quelle que soit la projection choisie.
+
+## Régler les couleurs
+
+« Couleurs… », dans le menu Options, règle la luminosité, le contraste, la chaleur et la saturation de l'image finie. L'aperçu suit
+les curseurs sans recalcul, et tout ce qui est enregistré en tient compte : image, faces de cube, page web. Seul le sol extrait pour
+être retouché garde ses couleurs d'origine, puisqu'il est ensuite remis dans le panorama.
 
 ## Effacer un passant : les masques
 
@@ -395,6 +403,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Launcher`, `PanoApp`, `MainView`, `MainController` | Démarrage, interface, tâches de fond |
 | `Icone` | Icône des fenêtres |
 | `Assemblage` | Calcul de l'aperçu et des fichiers à partir des choix de l'utilisateur, sans interface |
+| `Couleurs`, `FenetreCouleurs` | Luminosité, contraste, chaleur et saturation de l'image finie |
 | `Historique` | Étapes à annuler et à rétablir |
 | `Lots`, `FenetreLots` | Traitement par lots : choix des panoramas, noms des fichiers, fenêtre |
 | `PageWeb` | Page web autonome (`resources/pano/page.html`) |

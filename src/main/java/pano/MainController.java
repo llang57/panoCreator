@@ -11,6 +11,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Slider;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
 import javafx.util.Duration;
@@ -76,6 +77,9 @@ class MainController {
     FenetrePoints fenetrePoints;
     private final Map<String, Masque> masques = new HashMap<>();
     FenetreMasques fenetreMasques;
+    private Couleurs couleurs = Couleurs.NEUTRE;
+    FenetreCouleurs fenetreCouleurs;
+    private final List<double[]> murs = new ArrayList<>();     // suivis à la souris depuis que l'outil est choisi
     private Retouche retouche;                            // du sol ; null si on n'y a pas touché
     FenetreLots fenetreLots;
     private volatile boolean arretLots;
@@ -154,16 +158,14 @@ class MainController {
             s.valueChangingProperty().addListener((o, avant, apres) -> reglagesModifies());
         }
         attenteReglages.setOnFinished(e -> appliquerReglages());
-        vue.centrer.setOnAction(e -> {
-            if (!vue.centrer.isSelected()) return;
-            vue.tourner.setSelected(false);
+        for (ToggleButton outil : List.of(vue.centrer, vue.tourner, vue.suivre)) outil.setOnAction(e -> {
+            murs.clear();
+            if (!outil.isSelected()) return;
+            reposerOutils(outil);
             if (sphere == null) rendreOrientable();
         });
-        vue.tourner.setOnAction(e -> {
-            if (!vue.tourner.isSelected()) return;
-            vue.centrer.setSelected(false);
-            if (sphere == null) rendreOrientable();
-        });
+        vue.apercu.ligne = this::suivreMur;
+        vue.couleurs.setOnAction(e -> ouvrirCouleurs());
         vue.apercu.glissement = this::glisser;
         vue.annuler.setOnAction(e -> annuler());
         vue.retablir.setOnAction(e -> retablir());
@@ -179,8 +181,7 @@ class MainController {
         vue.monter.setOnAction(e -> cadrer(cadrage.basculer(vue.pas.getValue())));
         vue.descendre.setOnAction(e -> cadrer(cadrage.basculer(-vue.pas.getValue())));
         vue.orientationNeutre.setOnAction(e -> {
-            vue.centrer.setSelected(false);
-            vue.tourner.setSelected(false);
+            reposerOutils(null);
             orientations = ++dernierNumero;
             if (orientable) {
                 orientable = false;
@@ -362,8 +363,8 @@ class MainController {
         projectionPanorama = ProjectionSortie.SPHERIQUE;
         projectionSphere = ProjectionSortie.EQUIRECTANGULAIRE;
         reglages.clear();
-        vue.centrer.setSelected(false);
-        vue.tourner.setSelected(false);
+        choisirCouleurs(Couleurs.NEUTRE);
+        reposerOutils(null);
         vue.reinitialiserTons();
         if (fenetrePoints != null) fenetrePoints.close();
         fenetrePoints = null;
@@ -379,11 +380,11 @@ class MainController {
         Set<String> optiques = photos.stream().map(Photo::optique).collect(Collectors.toSet());
         Map<String, IndiceObjectif> objectifs = new HashMap<>(objectifsChoisis);
         objectifs.keySet().retainAll(optiques);
-        boolean memeImage = vue.apercu.getImage() != null && vue.apercu.getImage() == imageDecoupee;
+        boolean memeImage = vue.apercu.getImage() != null && apercu.image() == imageDecoupee;
         return new Projet(photos.stream().map(p -> new Projet.Reference(p.fichier(), p.partie())).toList(), vue.type.getValue(),
                 List.copyOf(points), List.copyOf(pointsEcartes), Set.copyOf(exclues), Map.copyOf(positions), Map.copyOf(masques), objectifs, cadrage, reperes, orientable,
                 projectionPanorama, projectionSphere, Map.copyOf(reglages), vue.tons(), vue.recadrer.isSelected(),
-                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche);
+                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche, couleurs);
     }
 
     /** Vrai s'il y a quelque chose à perdre : on ne demande rien à qui a seulement assemblé des photos. */
@@ -391,7 +392,7 @@ class MainController {
         if (photos.isEmpty()) return false;
         if (projetEnregistre == null)
             return !points.isEmpty() || !pointsEcartes.isEmpty() || !exclues.isEmpty() || !positions.isEmpty() || !masques.isEmpty() || cadrage != Cadrage.NEUTRE
-                    || retouche != null && retouche.posee();
+                    || !couleurs.neutre() || retouche != null && retouche.posee();
         return orientations != orientationsEnregistrees || !projet().empreinte().equals(projetEnregistre);
     }
 
@@ -544,6 +545,7 @@ class MainController {
         exclues.addAll(p.exclues());
         positions.putAll(p.positions());
         masques.putAll(p.masques());
+        choisirCouleurs(p.couleurs());
         for (Photo photo : lues) objectifsChoisis.remove(photo.optique());
         objectifsChoisis.putAll(p.objectifs());
     }
@@ -555,7 +557,8 @@ class MainController {
     }
 
     private void noterEtape() {
-        if (vue.clairs.isValueChanging() || vue.moyens.isValueChanging() || vue.fonces.isValueChanging() || vue.reglage.isValueChanging()) return;
+        if (vue.clairs.isValueChanging() || vue.moyens.isValueChanging() || vue.fonces.isValueChanging() || vue.reglage.isValueChanging()
+                || fenetreCouleurs != null && fenetreCouleurs.enMouvement()) return;
         historique.noter(etape());
         actualiserHistorique();
     }
@@ -578,6 +581,13 @@ class MainController {
 
     private void revenir(Etape e) {
         Projet p = e.projet, actuel = projet();
+        murs.clear();
+        if (vue.apercu.getImage() != null && e.orientation == orientations && e.photos.equals(photos) && p.avec(couleurs).memesChoix(actuel)) {
+            choisirCouleurs(p.couleurs());                     // rien d'autre n'a changé : inutile de recalculer
+            montrerApercu(true);
+            actualiserBoutons();
+            return;
+        }
         boolean sansRecaler = sphere != null && e.photos.equals(photos) && p.memeCalage(actuel);
         Map<String, double[]> affiches = reperes;
         remettre(p, e.photos);
@@ -603,6 +613,7 @@ class MainController {
         if (apercuEnCours != null) apercuEnCours.cancel(false);
         apercuEnCours = null;
         sphere = null;
+        murs.clear();                                          // leur repère ne sera plus celui des photos
         vue.apercu.montrer(null, null);
         vue.enPlat.set(vue.type.getValue() == MainView.Type.PLAT);
         actualiserBoutons();
@@ -636,8 +647,7 @@ class MainController {
                 projectionPanorama = ProjectionSortie.SPHERIQUE;
                 proposerProjections();
                 historique.corriger(etape());                  // sinon annuler ramènerait la projection impossible
-                vue.centrer.setSelected(false);
-                vue.tourner.setSelected(false);
+                reposerOutils(null);
             }
             afficher(demande.photos(), tache.getValue());
         });
@@ -668,13 +678,14 @@ class MainController {
         vue.melangeur.setVisible(sphere != null && !sphere.calage().piles().isEmpty());
         Set<String> placees = apercu.utilisees().stream().map(i -> selection.get(i).id()).collect(Collectors.toSet());
         actualiserPoints(placees);
-        vue.apercu.montrer(apercu.image(), apercu.fine());
+        montrerApercu(true);
         String ecartees = Assemblage.nomsEcartes(selection, apercu.utilisees());
         String reconnu = vue.type.getValue() != MainView.Type.AUTO ? ""
                 : enSphere ? "Photo sphérique 360° reconnue. " : apercu.plat() != null ? "Surface plate reconnue. " : "Panorama simple reconnu. ";
         String message = reconnu + apercu.message() + (ecartees.isEmpty() ? ""
                 : " Photos non raccordées, absentes du panorama : " + ecartees + "."
                 + (apercu.plat() != null ? "" : " Utilisez « Points de contrôle… », dans le menu Options, pour les placer."));
+        if (murs.size() == 1) message += " Si d'autres murs penchent encore, suivez-en un deuxième, loin du premier.";
         vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
         actualiserBoutons();
         if (!reglageAJour()) attenteReglages.playFromStart();      // réglage modifié pendant le calcul
@@ -695,8 +706,26 @@ class MainController {
         double l = apercu.image().getWidth(), h = apercu.image().getHeight(), reduction = Math.min(1, 900 / Math.max(l, h));
         Cadrage nouveau = apercu.pivot().glisser(cadrage, a, b, geste, l / h);
         int lr = Math.max(1, (int) (l * reduction)), hr = Math.max(1, (int) (h * reduction));
-        vue.apercu.simuler(apercu.pivot().dessiner(Rotation.produit(nouveau.rotation(), Rotation.transposee(sphere.cadrage().rotation())), lr, hr), lr, hr);
+        vue.apercu.simuler(couleurs.appliquer(apercu.pivot().dessiner(Rotation.produit(nouveau.rotation(), Rotation.transposee(sphere.cadrage().rotation())), lr, hr)), lr, hr);
         if (fini) cadrer(nouveau);
+    }
+
+    /** Un seul outil à la fois agit sur l'aperçu ; {@code garde} : celui qui vient d'être choisi, ou null. */
+    private void reposerOutils(ToggleButton garde) {
+        for (ToggleButton b : List.of(vue.centrer, vue.tourner, vue.suivre)) if (b != garde) b.setSelected(false);
+        murs.clear();
+    }
+
+    private void suivreMur(double[] a, double[] b) {
+        if (sphere == null || apercu.pivot() == null || vue.orientation.isDisabled() || !reglageAJour()) return;
+        double[] mur = apercu.pivot().mur(sphere.cadrage(), a, b);
+        if (mur == null) {
+            annoncer("Tracez une ligne assez longue, du haut en bas d'un mur. Si l'image est couchée, tournez-la d'abord de 90° avec les flèches.", true);
+            return;
+        }
+        murs.add(mur);
+        cadrer(cadrage.aplomb(murs));
+        vue.apercu.montrerEntiere();
     }
 
     /** Le Stitcher d'OpenCV impose son orientation : refait le panorama simple avec le moteur sphérique. */
@@ -754,6 +783,31 @@ class MainController {
         if (photos.size() < 2) return;
         if (sphere == null) rendreOrientable();
         else reglagesModifies();
+    }
+
+    // ---- Couleurs ----
+
+    private void ouvrirCouleurs() {
+        if (fenetreCouleurs == null) {
+            fenetreCouleurs = new FenetreCouleurs(vue.getScene().getWindow(), () -> {
+                couleurs = fenetreCouleurs.lire();
+                if (vue.apercu.getImage() != null) montrerApercu(!fenetreCouleurs.enMouvement());
+                actualiserBoutons();
+            });
+            fenetreCouleurs.regler(couleurs);
+        }
+        fenetreCouleurs.show();
+        fenetreCouleurs.toFront();
+    }
+
+    private void choisirCouleurs(Couleurs c) {
+        couleurs = c;
+        if (fenetreCouleurs != null) fenetreCouleurs.regler(c);
+    }
+
+    /** Les couleurs sont posées sur l'image affichée, sans refaire l'assemblage. */
+    private void montrerApercu(boolean detaille) {
+        vue.apercu.montrer(couleurs.appliquer(apercu.image()), detaille ? couleurs.appliquer(apercu.fine()) : null);
     }
 
     // ---- Dosage des expositions ----
@@ -979,12 +1033,12 @@ class MainController {
 
     /** Demande le format, la taille et les limites de l'image, puis le nom du fichier. */
     private void preparerEnregistrement() {
-        Image image = vue.apercu.getImage();
+        Image image = apercu.image();                        // sans les couleurs : les changer ne touche pas aux limites
         Enregistrement d = dernierChoix;
         if (image != imageDecoupee)                          // les anciennes limites couperaient une autre image au hasard
             d = d.avec(Enregistrement.Limites.ENTIERES);
         boolean fine = sphere != null && utiles().stream().anyMatch(Photo::fine);
-        fenetreEnregistrement = new FenetreEnregistrement(vue.getScene().getWindow(), image, taillePleine, fine,
+        fenetreEnregistrement = new FenetreEnregistrement(vue.getScene().getWindow(), vue.apercu.getImage(), taillePleine, fine,
                 photo360() && sphere.projection().directe(), d, choix -> {
             dernierChoix = choix;
             imageDecoupee = image;
@@ -1106,7 +1160,8 @@ class MainController {
         boolean carte = vue.carteGraphique.isSelected();
         Enregistrement d = dernierChoix, choix = new Enregistrement(Enregistrement.Format.de(nom), d.qualite(), d.compression(), true,
                 Enregistrement.Taille.REELLE, 0, Enregistrement.Limites.ENTIERES, d.informations());
-        ecrire(suivi -> assemblage.exporterCube(calee, carte, choix, nom, suivi));
+        Couleurs teintes = couleurs;
+        ecrire(suivi -> assemblage.exporterCube(calee, teintes, carte, choix, nom, suivi));
     }
 
     // ---- Retouche du sol ----
@@ -1260,6 +1315,8 @@ class MainController {
         if (fenetrePoints != null && (exportEnCours || vue.enPlat.get())) fenetrePoints.close();
         vue.masques.setDisable(exportEnCours || utiles().size() < 2 || vue.enPlat.get());
         if (fenetreMasques != null && (exportEnCours || vue.enPlat.get())) fenetreMasques.close();
+        vue.couleurs.setDisable(exportEnCours || vue.apercu.getImage() == null);
+        if (fenetreCouleurs != null) fenetreCouleurs.getScene().getRoot().setDisable(vue.couleurs.isDisable());
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
         vue.objectifs.setDisable(exportEnCours || photos.stream().noneMatch(p -> p.partie() == Photo.Partie.ENTIERE));
         if (fenetreObjectifs != null && (exportEnCours || photos.isEmpty())) fenetreObjectifs.hide();

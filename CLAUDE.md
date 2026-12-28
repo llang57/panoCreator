@@ -59,6 +59,10 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - `Masque` : fractions de la photo, immuable (comparé par identité dans `reglageAJour`). Agit seulement dans `Coutures`,
   où il rend une photo indisponible ; `SphereStitcher.masquer` refait les raccords sans recaler. Le `Stitcher` l'ignore :
   un masque fait donc passer un panorama simple au moteur maison.
+- `Couleurs` : posées en tout dernier (`Assemblage.ecrire`, `exporterCube`, `interieur`). `Apercu.image` reste neutre : le contrôleur colore
+  la copie affichée, et c'est `Apercu.image` qui dit si les `Limites` valent encore.
+- `Cadrage.aplomb` : chaque mur suivi à la souris donne un plan vertical dans le repère de base ; la liste repart de zéro à tout
+  nouveau calage.
 - `Retouche` : le sol est repéré dans le repère de base, donc insensible à `Cadrage`. Posée sur le rendu équirectangulaire, avant
   `MiseAPlat`, à l'aperçu comme à l'export.
 - `Pivot` : ne fait que simuler le geste sur un petit rendu ; au relâchement, l'image est refaite avec le `Cadrage` obtenu. Les deux

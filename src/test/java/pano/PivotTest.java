@@ -2,6 +2,8 @@ package pano;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,5 +78,39 @@ class PivotTest {
         assertFalse(h.peutRetablir(), "un nouveau choix remplace la suite");
         assertEquals("b", h.annuler());
         assertEquals(4, comparaisons.get());
+    }
+
+    // ---- Murs suivis à la souris ----
+
+    /** Position, dans une image équirectangulaire, du point à cette hauteur d'un mur vertical, l'appareil étant penché. */
+    private static double[] vu(double[] penche, double azimut, double hauteur) {
+        double[] d = Rotation.unitaire(Rotation.appliquer(penche, new double[]{Math.sin(azimut), -hauteur, Math.cos(azimut)}));
+        return new double[]{Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5, Math.asin(d[1]) / Math.PI + 0.5};
+    }
+
+    @Test
+    void remetLesMursDAplomb() {
+        double[] penche = Rotation.exponentielle(Math.toRadians(8), 0, Math.toRadians(-5));
+        Pivot pivot = new Pivot(null, new MiseAPlat(ProjectionSortie.EQUIRECTANGULAIRE), new double[]{0, 0, 1, 1});
+        Cadrage depart = Cadrage.NEUTRE.centrer(0.6, 0.4, false);
+        List<double[]> murs = new java.util.ArrayList<>();
+        for (double azimut : new double[]{-0.6, 0.9}) {
+            double[] tourne = Rotation.produit(depart.rotation(), penche);
+            murs.add(pivot.mur(depart, vu(tourne, azimut, 0.8), vu(tourne, azimut, -0.3)));
+        }
+        Cadrage droit = depart.aplomb(murs);
+        double[] haut = Rotation.appliquer(Rotation.produit(droit.rotation(), penche), new double[]{0, -1, 0});
+        assertArrayEquals(new double[]{0, -1, 0}, haut, 2e-3);
+        assertTrue(droit.centreHorizontal());
+
+        // Une seule ligne : ce mur-là devient vertical, d'aussi peu que possible.
+        Cadrage un = Cadrage.NEUTRE.aplomb(List.of(pivot.mur(Cadrage.NEUTRE, vu(penche, 0.2, 0.8), vu(penche, 0.2, -0.5))));
+        double[] a = vu(Rotation.produit(un.rotation(), penche), 0.2, 0.8), b = vu(Rotation.produit(un.rotation(), penche), 0.2, -0.5);
+        assertEquals(a[0], b[0], 5e-4);
+        double[] n = un.rotation();
+        assertTrue(Math.acos((n[0] + n[4] + n[8] - 1) / 2) < Math.toRadians(8));
+
+        assertNull(pivot.mur(Cadrage.NEUTRE, new double[]{0.4, 0.5}, new double[]{0.5, 0.51}), "ligne couchée");
+        assertNull(pivot.mur(Cadrage.NEUTRE, new double[]{0.4, 0.5}, new double[]{0.4, 0.505}), "ligne trop courte");
     }
 }
