@@ -74,6 +74,8 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
   doivent coïncider.
 - `Historique` : une étape est un `Projet` immuable et ses photos. Les étapes sont notées par `actualiserBoutons`, si
   le projet a changé : un choix absent de `Projet` ne s'annule pas.
+- `Ruban` : ses boutons déclenchent les commandes du menu et en suivent l'état ; un nouvel outil s'ajoute dans `MainView.preparerRuban`. Icônes
+  Material Design pleines, d'une seule couleur, comme editeurPanovisu. « Nadir » dans l'interface, `sol` dans le code.
 - `Icone` : les originaux sont `icone/icone.svg` et `icone/icone-petite.svg` (32 pixels et moins). En cas de changement, refaire les `.ico`, `.icns`
   et `.png` de `icone/` (exécutables) et `resources/pano/icone-*.png` (fenêtres).
 - `PageWeb` : un seul fichier, sans aucune adresse extérieure.

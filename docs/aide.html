@@ -47,7 +47,7 @@
     <li><a href="#liste">Vérifier les points</a></li>
     <li><a href="#masques">Effacer un passant</a></li>
     <li><a href="#defaut">Effacer un défaut</a></li>
-    <li><a href="#sol">Retoucher le sol</a></li>
+    <li><a href="#sol">Retoucher le nadir</a></li>
     <li><a href="#projet">Reprendre plus tard</a></li>
     <li><a href="#enregistrer">Enregistrer</a></li>
     <li><a href="#visionneuse">Regarder un panorama</a></li>
@@ -71,6 +71,7 @@
   <li>Cliquez sur <b class="bouton">Enregistrer le panorama…</b>, puis sur <b class="bouton">Choisir le nom et enregistrer…</b>.</li>
 </ol>
 <img src="captures/panorama-simple.jpg" width="1650" height="1080" alt="La fenêtre de PanoCreator avec cinq photos et le panorama obtenu">
+<p>Le ruban, sous le menu, réunit les outils les plus utiles. Laissez la souris sur un bouton pour savoir à quoi il sert. Un bouton gris ne peut pas servir pour l'instant, par exemple parce qu'il n'y a pas encore de photos.</p>
 <p>Pour examiner un détail de l'aperçu, tournez la molette de la souris au-dessus, ou utilisez les boutons <b class="bouton">−</b> et <b class="bouton">+</b>. Faites glisser l'image pour vous déplacer. <b class="bouton">Image entière</b> revient à la vue d'ensemble. Le zoom ne change pas l'image enregistrée, qui sera plus nette que l'aperçu.</p>
 <p>Si le programme se trompe de type d'image, choisissez vous-même <b class="bouton">Panorama simple</b>, <b class="bouton">Photo sphérique 360°</b> ou <b class="bouton">Document ou mur, à plat</b> en haut à droite, à la place de <b class="bouton">Automatique</b>.</p>
 <p>Pour voir le panorama sans une photo, décochez la case de sa vignette. Cochez-la de nouveau pour la reprendre : rien n'est perdu.</p>
@@ -110,11 +111,11 @@
 <p>L'image obtenue est vue bien de face : le centre, l'horizon et la projection n'ont pas à être réglés.</p>
 
 <h2 id="centre">Centre et horizon</h2>
-<p>Ces réglages se trouvent sous l'aperçu. L'image enregistrée sera orientée comme celle que vous voyez.</p>
+<p>Les outils à la souris se trouvent dans le ruban, en haut de la fenêtre. Les réglages plus fins sont sous l'aperçu. L'image enregistrée sera orientée comme celle que vous voyez.</p>
 <img src="captures/centre.jpg" width="1650" height="1080" alt="Choix du centre de l'image, avec les traits de repère">
 <ul>
   <li><b class="bouton">Choisir le centre</b> : cliquez sur ce bouton, puis dans l'image, sur ce que vous voulez placer au milieu.</li>
-  <li><b class="bouton">Suivre un mur</b> : cliquez sur ce bouton, puis tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau. Le programme le remet bien droit. Si d'autres murs penchent encore, tracez une deuxième ligne, loin de la première.</li>
+  <li><b class="bouton">Redresser les murs</b> : cliquez sur ce bouton, puis tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau. Le programme le remet bien droit. Si d'autres murs penchent encore, tracez une deuxième ligne, loin de la première.</li>
   <li><b class="bouton">↺</b> <b class="bouton">↻</b> penchent l'image, pour redresser un horizon de travers.</li>
   <li><b class="bouton">▲</b> <b class="bouton">▼</b> font monter ou descendre l'image.</li>
   <li>La liste à côté des flèches règle l'effet de chaque clic, de 0,2° pour un ajustement fin à 90° pour une image couchée.</li>
@@ -248,12 +249,12 @@
 <p><b class="bouton">Retirer la dernière retouche</b> remet l'image comme avant.</p>
 <p class="note">Cela marche très bien sur un parquet, un ciel, de l'herbe ou un mur. Pour une personne devant un décor compliqué, essayez d'abord <a href="#masques">Effacer un passant</a>.</p>
 
-<h2 id="sol">Retoucher le sol</h2>
-<p>Sur une photo sphérique, le trépied ou vos pieds se voient souvent au sol. Si aucune photo ne montre le sol sans eux, effacez-les dans votre logiciel de retouche habituel.</p>
+<h2 id="sol">Retoucher le nadir</h2>
+<p>Le nadir est ce qui se trouve juste sous l'appareil. Sur une photo sphérique, le trépied ou vos pieds se voient souvent au sol. Si aucune photo ne montre le sol sans eux, effacez-les dans votre logiciel de retouche habituel.</p>
 <ol>
-  <li>Dans le menu <b class="bouton">Options</b>, ouvrez <b class="bouton">Retouche du sol</b>, puis cliquez sur <b class="bouton">Extraire le sol…</b>. Vous obtenez une image du sol vu d'en haut, sans déformation.</li>
+  <li>Dans le ruban, ouvrez <b class="bouton">Retouche du nadir</b>, puis cliquez sur <b class="bouton">Extraire le nadir…</b>. Vous obtenez une image du sol vu d'en haut, sans déformation.</li>
   <li>Retouchez cette image dans votre logiciel, puis enregistrez-la. Ne la recadrez pas et ne la tournez pas.</li>
-  <li>Dans le même menu, cliquez sur <b class="bouton">Remettre le sol retouché…</b> et choisissez votre image.</li>
+  <li>Au même endroit, cliquez sur <b class="bouton">Remettre le nadir retouché…</b> et choisissez votre image.</li>
 </ol>
 <p><b class="bouton">Retirer la retouche</b> remet le sol d'origine.</p>
 <p class="note">Gardez l'image retouchée tant que vous travaillez sur ce panorama : le programme la relit au moment d'enregistrer.</p>
@@ -362,7 +363,7 @@
 <h3>Il reste un trou noir au milieu de l'image</h3>
 <p>Le programme bouche seul les fentes étroites. Un trou plus large signifie qu'une photo manque ou n'a pas été raccordée : reportez-vous à <a href="#points">Photos non raccordées</a>.</p>
 <h3>Le panorama est penché ou couché</h3>
-<p>Dans la rubrique <a href="#centre">Centre et horizon</a>, le plus simple est <b class="bouton">Suivre un mur</b>. Si l'image est couchée, tournez-la d'abord de 90° avec les flèches.</p>
+<p>Dans la rubrique <a href="#centre">Centre et horizon</a>, le plus simple est <b class="bouton">Redresser les murs</b>. Si l'image est couchée, tournez-la d'abord de 90° avec les flèches.</p>
 <h3>Le programme se ferme tout seul</h3>
 <p>La version 1.0.0 pouvait s'arrêter quand on déposait les photos d'une sphère en mode « Panorama simple ». Installez la <a href="https://github.com/llang57/panoCreator/releases/latest">dernière version</a>. Si cela arrive encore, décochez « Utiliser la carte graphique » dans le menu Options avant d'ajouter vos photos, et prévenez-nous.</p>
 <h3>Votre problème n'est pas dans cette liste</h3>

@@ -53,6 +53,9 @@ Le mode d'emploi illustré s'ouvre dans le programme avec le menu « Aide » ou 
 2. Le type d'image (panorama ou photo 360°) est reconnu, et l'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
 3. Cliquez sur « Enregistrer le panorama… », réglez au besoin le fichier : l'assemblage est refait en pleine résolution.
 
+Le ruban, sous le menu, donne accès aux outils les plus utiles ; chacun s'explique quand la souris passe dessus. Le menu contient les
+mêmes commandes et les autres. Dans une fenêtre étroite, les flèches au bout du ruban montrent la suite.
+
 ![Panorama simple assemblé à partir de cinq photos](docs/captures/panorama-simple.jpg)
 
 La molette agrandit l'aperçu sous la souris, jusqu'à voir ses pixels ; faites glisser pour vous déplacer. Le zoom ne change
@@ -90,7 +93,7 @@ est supposée couvrir 50° de haut.
 
 ## Choisir le centre et l'orientation
 
-Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement reprend l'image affichée.
+Les outils à la souris se trouvent dans le ruban, les réglages fins sous l'aperçu, dans les deux modes. L'enregistrement reprend l'image affichée.
 
 ![Le portail placé au centre, avec les traits de repère](docs/captures/centre.jpg)
 
@@ -100,7 +103,7 @@ Les commandes se trouvent sous l'aperçu, dans les deux modes. L'enregistrement 
 - **Redresser** : ↺ et ↻ penchent l'image, ▲ et ▼ la font monter ou descendre. La liste voisine
   règle l'angle de chaque clic, de 0,2° à 90°. Pendant le choix du centre, deux traits repèrent le
   milieu de l'image et aident à juger l'horizon.
-- **Suivre un mur** : activez ce bouton, puis tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau. Il est remis
+- **Redresser les murs** : activez ce bouton, puis tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau. Il est remis
   d'aplomb. Une seconde ligne, loin de la première, règle aussi l'inclinaison en avant ou en arrière. L'horizon redevient droit.
 - **Tourner à la souris** : activez ce bouton, puis faites glisser l'image, qui suit le geste. En largeur, il change le
   centre ; en hauteur, il monte ou descend l'image ; avec le bouton droit ou Maj, il la penche. Une planète tourne sur
@@ -187,12 +190,13 @@ mur, moins sur un décor chargé : quand une autre photo montre l'endroit sans l
 l'orientation et la projection, servent à l'enregistrement et sont gardées dans le projet. Une zone ne dépasse pas 80° de large, et l'outil n'est
 pas proposé pour les documents et les surfaces plates.
 
-## Retoucher le sol
+## Retoucher le nadir
 
-Pour effacer un trépied d'une photo sphérique dans un logiciel de retouche, le menu Options > « Retouche du sol » propose :
+Le nadir est ce qui se trouve sous l'appareil. Pour y effacer un trépied dans un logiciel de retouche, « Retouche du nadir », dans le
+ruban et le menu Options, propose :
 
-- **Extraire le sol…** : enregistre le sol vu d'en haut, à plat, comme une photo ordinaire (90° de champ) ;
-- **Remettre le sol retouché…** : replace l'image dans le panorama, ses bords fondus. Gardez-la carrée et entière ;
+- **Extraire le nadir…** : enregistre le sol vu d'en haut, à plat, comme une photo ordinaire (90° de champ) ;
+- **Remettre le nadir retouché…** : replace l'image dans le panorama, ses bords fondus. Gardez-la carrée et entière ;
   sa taille peut changer ;
 - **Retirer la retouche**.
 
@@ -434,6 +438,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 |---|---|
 | `Launcher`, `PanoApp`, `MainView`, `MainController` | Démarrage, interface, tâches de fond |
 | `Icone` | Icône des fenêtres |
+| `Ruban` | Boutons sous le menu, reliés à ses commandes, et leurs icônes |
 | `Assemblage` | Calcul de l'aperçu et des fichiers à partir des choix de l'utilisateur, sans interface |
 | `Couleurs`, `FenetreCouleurs` | Luminosité, contraste, chaleur et saturation de l'image finie |
 | `Historique` | Étapes à annuler et à rétablir |
@@ -483,3 +488,6 @@ PanoCreator est distribué sous [licence MIT](LICENSE). Les bibliothèques qu'il
 
 Les captures d'écran utilisent des vues extraites du panorama
 [Old Hall](https://polyhaven.com/a/old_hall) de Sergej Majboroda, publié par Poly Haven sous licence CC0.
+
+Les icônes du ruban viennent de [Material Design](https://github.com/google/material-design-icons), de Google, sous licence Apache 2.0,
+comme celles d'editeurPanovisu. Trois ont été dessinées dans le même style.

@@ -199,7 +199,10 @@ class FenetreTest {
             int[] intacte = surFenetre(() -> pixels(vue));
             surFenetre(() -> {
                 assertTrue(vue.orientation.isVisible());
-                vue.defaut.fire();
+                vue.centrer.fire();
+                assertTrue(vue.centrer.isSelected());
+                vue.effacer.fire();
+                assertTrue(vue.effacer.isSelected() && !vue.centrer.isSelected(), "un seul outil à la fois");
                 assertTrue(vue.recouvrement.isVisible() && !vue.orientation.isVisible());
                 assertTrue(vue.ailleurs.isDisabled());
                 entourer(vue.apercu, vue.apercu.getWidth() / 2, vue.apercu.getHeight() / 2, 25);
@@ -259,7 +262,11 @@ class FenetreTest {
                 assertTrue(vue.ailleurs.isDisabled(), "il n'y a plus de retouche");
                 assertArrayEquals(intacte, pixels(vue));
                 assertFalse(Arrays.equals(intacte, premiere));
-                vue.terminerDefauts.fire();
+                vue.tourner.fire();
+                assertTrue(!vue.effacer.isSelected() && vue.orientation.isVisible());
+                vue.tourner.fire();
+                vue.effacer.fire();
+                vue.effacer.fire();
                 assertTrue(vue.orientation.isVisible() && !vue.recouvrement.isVisible());
                 return null;
             });

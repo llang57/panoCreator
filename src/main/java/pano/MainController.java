@@ -796,7 +796,7 @@ class MainController {
     private void reposerOutils(ToggleButton garde) {
         for (ToggleButton b : List.of(vue.centrer, vue.tourner, vue.suivre)) if (b != garde) b.setSelected(false);
         murs.clear();
-        if (garde == null) entourer(false);
+        entourer(false);
     }
 
     private void montrerOutils(boolean orientable) {
@@ -1313,9 +1313,9 @@ class MainController {
 
     private void extraireSol() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Enregistrer l'image du sol");
+        dialogue.setTitle("Enregistrer l'image du nadir");
         dialogue.setInitialDirectory(dossierInitial());
-        dialogue.setInitialFileName("sol.png");
+        dialogue.setInitialFileName("nadir.png");
         dialogue.getExtensionFilters().addAll(new FileChooser.ExtensionFilter("Image PNG", "*.png"), new FileChooser.ExtensionFilter("Image TIFF", "*.tif"));
         File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
         if (fichier != null) extraireSol(fichier.toPath());
@@ -1332,7 +1332,7 @@ class MainController {
 
     private void remettreSol() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Choisissez l'image du sol retouchée");
+        dialogue.setTitle("Choisissez l'image du nadir retouchée");
         dialogue.setInitialDirectory(dossierInitial());
         dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter("Images", "*.png", "*.tif", "*.tiff", "*.jpg", "*.jpeg"));
         File fichier = dialogue.showOpenDialog(vue.getScene().getWindow());

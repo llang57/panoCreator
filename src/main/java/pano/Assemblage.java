@@ -563,7 +563,7 @@ class Assemblage {
         Mat image = images.charger(fichier);
         if (Math.abs((double) image.cols() / image.rows() - 1) > 0.005) {
             image.close();
-            throw new IOException("L'image du sol doit rester carrée : ne la recadrez pas (" + fichier + ").");
+            throw new IOException("L'image du nadir doit rester carrée : ne la recadrez pas (" + fichier + ").");
         }
         return image;
     }
@@ -584,7 +584,7 @@ class Assemblage {
             try (Mat image = place.extraire(brut, calee.cadrage, Retouche.cote(brut.image().cols()))) {
                 images.enregistrer(image, destination);
                 return "Sol enregistré : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels). Retouchez cette image sans la "
-                        + "recadrer, puis choisissez « Remettre le sol retouché… ».";
+                        + "recadrer, puis choisissez « Remettre le nadir retouché… ».";
             }
         }
     }

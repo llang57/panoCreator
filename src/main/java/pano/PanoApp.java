@@ -29,7 +29,7 @@ public class PanoApp extends Application {
         });
         fenetre.titleProperty().bind(controleur.nomProjet.map(nom -> nom.isEmpty() ? "Pano Creator" : nom + " - Pano Creator"));
         fenetre.setMinWidth(1020);
-        fenetre.setMinHeight(520);
+        fenetre.setMinHeight(620);
         fenetre.setScene(scene);
         // Fermer pendant l'enregistrement laisserait un fichier incomplet ou absent ; et un travail à la main se conserve.
         fenetre.setOnCloseRequest(e -> {

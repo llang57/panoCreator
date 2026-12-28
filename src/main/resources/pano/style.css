@@ -1,5 +1,14 @@
 .fenetre { -fx-padding: 16; -fx-font-size: 14px; -fx-background-color: #f4f5f7; }
 .menu-bar { -fx-background-color: transparent; -fx-padding: 0; }
+.ruban { -fx-background-color: #ffffff; -fx-background-radius: 8; -fx-padding: 3 6; -fx-spacing: 2; }
+.outil { -fx-background-color: transparent; -fx-background-radius: 6; -fx-padding: 4 5 2 5; -fx-font-size: 12px; -fx-graphic-text-gap: 1; -fx-text-fill: #1f2937; }
+.outil:hover { -fx-background-color: #e8edf6; }
+.outil:armed, .outil:selected, .outil:showing { -fx-background-color: #d3e0fb; }
+.outil:focus-visible { -fx-border-color: #1d4ed8; -fx-border-radius: 6; }
+.outil > .label { -fx-text-fill: #1f2937; -fx-padding: 0; }
+.outil > .arrow-button { -fx-padding: 0 0 0 3; }
+.icone { -fx-fill: #333333; }
+.outil:selected .icone { -fx-fill: #1d4ed8; }
 .bande, .bande > .viewport { -fx-background-color: transparent; }
 .apercu { -fx-background-color: #e4e7ec; -fx-background-radius: 8; }
 .fenetre > .apercu { -fx-border-color: transparent; -fx-border-width: 12 0 12 0; -fx-background-insets: 12 0 12 0; }
