@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -191,6 +192,52 @@ class FenetreTest {
                 assertEquals(0, controleur.fenetreCouleurs.saturation.getValue());
                 assertFalse(gris(milieu(vue)));
                 controleur.fenetreCouleurs.hide();
+                return null;
+            });
+            // Défaut entouré à la souris, recopié d'ailleurs, puis retiré.
+            Path retouchee = dossier.resolve("retouchee.png");
+            int[] intacte = surFenetre(() -> pixels(vue));
+            surFenetre(() -> {
+                assertTrue(vue.orientation.isVisible());
+                vue.defaut.fire();
+                assertTrue(vue.recouvrement.isVisible() && !vue.orientation.isVisible());
+                assertTrue(vue.ailleurs.isDisabled());
+                entourer(vue.apercu, vue.apercu.getWidth() / 2, vue.apercu.getHeight() / 2, 25);
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            int[] premiere = surFenetre(() -> {
+                assertFalse(vue.statut.getText().contains("entourés"), vue.statut.getText());
+                int[] m = pixels(vue);
+                vue.ailleurs.fire();
+                return m;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertFalse(Arrays.equals(premiere, pixels(vue)));
+                controleur.exporter(retouchee);
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            assertTrue(Files.exists(retouchee), surFenetre(vue.statut::getText));
+            surFenetre(() -> {
+                vue.annuler.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertArrayEquals(premiere, pixels(vue), "le premier essai revient à l'identique");
+                vue.annuler.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertTrue(vue.ailleurs.isDisabled(), "il n'y a plus de retouche");
+                assertArrayEquals(intacte, pixels(vue));
+                assertFalse(Arrays.equals(intacte, premiere));
+                vue.terminerDefauts.fire();
+                assertTrue(vue.orientation.isVisible() && !vue.recouvrement.isVisible());
                 return null;
             });
             // Une photo retirée revient avec ses réglages.
@@ -473,9 +520,24 @@ class FenetreTest {
         }
     }
 
+    private static void entourer(Node cible, double x, double y, double rayon) {
+        souris(cible, MouseEvent.MOUSE_PRESSED, x + rayon, y);
+        for (int i = 1; i < 30; i++)
+            souris(cible, MouseEvent.MOUSE_DRAGGED, x + rayon * Math.cos(i * Math.PI / 15), y + rayon * Math.sin(i * Math.PI / 15));
+        souris(cible, MouseEvent.MOUSE_RELEASED, x + rayon, y);
+    }
+
     private static int milieu(MainView vue) {
         var image = vue.apercu.getImage();
         return image.getPixelReader().getArgb((int) image.getWidth() / 2, (int) image.getHeight() / 2);
+    }
+
+    private static int[] pixels(MainView vue) {
+        var image = vue.apercu.getImage();
+        int l = (int) image.getWidth(), h = (int) image.getHeight();
+        int[] p = new int[l * h];
+        image.getPixelReader().getPixels(0, 0, l, h, javafx.scene.image.PixelFormat.getIntArgbInstance(), p, 0, l);
+        return p;
     }
 
     private static boolean gris(int argb) {

@@ -80,6 +80,7 @@ class MainController {
     private Couleurs couleurs = Couleurs.NEUTRE;
     FenetreCouleurs fenetreCouleurs;
     private final List<double[]> murs = new ArrayList<>();     // suivis à la souris depuis que l'outil est choisi
+    private final List<Tampon> tampons = new ArrayList<>();   // défauts recouverts
     private Retouche retouche;                            // du sol ; null si on n'y a pas touché
     FenetreLots fenetreLots;
     private volatile boolean arretLots;
@@ -166,11 +167,22 @@ class MainController {
         });
         vue.apercu.ligne = this::suivreMur;
         vue.couleurs.setOnAction(e -> ouvrirCouleurs());
+        vue.defaut.setOnAction(e -> {
+            reposerOutils(null);
+            entourer(true);
+            if (sphere == null) rendreOrientable();
+        });
+        vue.terminerDefauts.setOnAction(e -> entourer(false));
+        vue.ailleurs.setOnAction(e -> changerTampon(tampons.getLast().ailleurs()));
+        vue.oterDefaut.setOnAction(e -> changerTampon(null));
+        vue.apercu.boucle = this::recouvrir;
         vue.apercu.glissement = this::glisser;
         vue.annuler.setOnAction(e -> annuler());
         vue.retablir.setOnAction(e -> retablir());
         attenteHistorique.setOnFinished(e -> noterEtape());
         vue.pointer = (u, v) -> {
+            if (vue.apercu.entourant.get() && !tampons.isEmpty() && sphere != null && !exportEnCours)
+                changerTampon(tampons.getLast().copier(apercu.pivot().vise(sphere.cadrage(), new double[]{u, v})));
             if (!vue.centrer.isSelected() || sphere == null || vue.orientation.isDisabled()) return;
             double[] point = sphere.projection().versRendu(cadreApercu[0] + cadreApercu[2] * u, cadreApercu[1] + cadreApercu[3] * v);
             cadrer(sphere.cadrage().centrer(point[0], point[1], vue.horizonDroit.isSelected()));
@@ -364,6 +376,7 @@ class MainController {
         projectionSphere = ProjectionSortie.EQUIRECTANGULAIRE;
         reglages.clear();
         choisirCouleurs(Couleurs.NEUTRE);
+        tampons.clear();
         reposerOutils(null);
         vue.reinitialiserTons();
         if (fenetrePoints != null) fenetrePoints.close();
@@ -384,7 +397,7 @@ class MainController {
         return new Projet(photos.stream().map(p -> new Projet.Reference(p.fichier(), p.partie())).toList(), vue.type.getValue(),
                 List.copyOf(points), List.copyOf(pointsEcartes), Set.copyOf(exclues), Map.copyOf(positions), Map.copyOf(masques), objectifs, cadrage, reperes, orientable,
                 projectionPanorama, projectionSphere, Map.copyOf(reglages), vue.tons(), vue.recadrer.isSelected(),
-                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche, couleurs);
+                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche, couleurs, List.copyOf(tampons));
     }
 
     /** Vrai s'il y a quelque chose à perdre : on ne demande rien à qui a seulement assemblé des photos. */
@@ -392,7 +405,7 @@ class MainController {
         if (photos.isEmpty()) return false;
         if (projetEnregistre == null)
             return !points.isEmpty() || !pointsEcartes.isEmpty() || !exclues.isEmpty() || !positions.isEmpty() || !masques.isEmpty() || cadrage != Cadrage.NEUTRE
-                    || !couleurs.neutre() || retouche != null && retouche.posee();
+                    || !couleurs.neutre() || !tampons.isEmpty() || retouche != null && retouche.posee();
         return orientations != orientationsEnregistrees || !projet().empreinte().equals(projetEnregistre);
     }
 
@@ -546,6 +559,8 @@ class MainController {
         positions.putAll(p.positions());
         masques.putAll(p.masques());
         choisirCouleurs(p.couleurs());
+        tampons.clear();
+        tampons.addAll(p.tampons());
         for (Photo photo : lues) objectifsChoisis.remove(photo.optique());
         objectifsChoisis.putAll(p.objectifs());
     }
@@ -596,6 +611,8 @@ class MainController {
             double[] pivot = Assemblage.pivot(p.reperes(), sphere.photos(), sphere.base(), positions.keySet());
             cadrage = Assemblage.reancrer(p.cadrage(), pivot);
             retouche = Assemblage.reancrer(retouche, pivot);
+            tampons.clear();
+            tampons.addAll(Assemblage.reancrer(p.tampons(), pivot));
             reperes = affiches;
         }
         proposerProjections();
@@ -621,14 +638,14 @@ class MainController {
         if (utiles().size() < 2) {
             detacherProgression();
             vue.melangeur.setVisible(false);
-            vue.orientation.setVisible(false);
+            montrerOutils(false);
             vue.afficherStatut((photos.size() >= 2 ? "Gardez au moins deux photos cochées." : photos.isEmpty()
                     ? "Ajoutez au moins deux photos qui se chevauchent."
                     : "Ajoutez encore au moins une photo.") + avertissementImport, !avertissementImport.isEmpty());
             return;
         }
 
-        vue.orientation.setVisible(!vue.enPlat.get());
+        montrerOutils(!vue.enPlat.get());
         MainView.Type type = vue.type.getValue();
         if (type != MainView.Type.AUTO) vue.enSphere.set(type == MainView.Type.SPHERE);
         Assemblage.Demande demande = demande();
@@ -669,16 +686,19 @@ class MainController {
         boolean enSphere = photo360();
         vue.enSphere.set(enSphere);
         vue.enPlat.set(apercu.plat() != null);
-        vue.orientation.setVisible(apercu.plat() == null);
+        montrerOutils(apercu.plat() == null);
         cadreApercu = apercu.cadre();
         taillePleine = apercu.pleine();
         etendue = apercu.etendue();
         proposerProjections();
         reperes = sphere == null ? Map.of() : Assemblage.rotations(sphere.photos(), sphere.base());
+        // Le calcul a trouvé l'endroit à copier ; un défaut entouré entre-temps attend le suivant.
+        if (sphere != null) tampons.replaceAll(t -> sphere.tampons().contains(t) ? sphere.tampons().get(sphere.tampons().indexOf(t)) : t);
         vue.melangeur.setVisible(sphere != null && !sphere.calage().piles().isEmpty());
         Set<String> placees = apercu.utilisees().stream().map(i -> selection.get(i).id()).collect(Collectors.toSet());
         actualiserPoints(placees);
         montrerApercu(true);
+        montrerTampon();
         String ecartees = Assemblage.nomsEcartes(selection, apercu.utilisees());
         String reconnu = vue.type.getValue() != MainView.Type.AUTO ? ""
                 : enSphere ? "Photo sphérique 360° reconnue. " : apercu.plat() != null ? "Surface plate reconnue. " : "Panorama simple reconnu. ";
@@ -714,7 +734,57 @@ class MainController {
     private void reposerOutils(ToggleButton garde) {
         for (ToggleButton b : List.of(vue.centrer, vue.tourner, vue.suivre)) if (b != garde) b.setSelected(false);
         murs.clear();
+        if (garde == null) entourer(false);
     }
+
+    private void montrerOutils(boolean orientable) {
+        vue.orientation.setVisible(orientable && !vue.apercu.entourant.get());
+        vue.recouvrement.setVisible(orientable && vue.apercu.entourant.get());
+    }
+
+    // ---- Défauts recouverts ----
+
+    private void entourer(boolean oui) {
+        vue.apercu.entourant.set(oui);
+        if (vue.orientation.isVisible() || vue.recouvrement.isVisible()) montrerOutils(true);
+        montrerTampon();
+    }
+
+    private void recouvrir(List<double[]> tour) {
+        if (sphere == null || apercu.pivot() == null || exportEnCours) return;
+        Tampon t = Tampon.entourer(tour.stream().map(p -> apercu.pivot().vise(sphere.cadrage(), p)).toList());
+        if (t == null) {
+            annoncer("Cette zone est trop grande : entourez le défaut de plus près, ou recouvrez-le en plusieurs fois.", true);
+            return;
+        }
+        tampons.add(t);
+        reglagesModifies();
+    }
+
+    /** Remplace la dernière retouche, ou la retire si {@code nouveau} est null. */
+    private void changerTampon(Tampon nouveau) {
+        tampons.removeLast();
+        if (nouveau != null) tampons.add(nouveau);
+        reglagesModifies();
+        montrerTampon();
+    }
+
+    private void montrerTampon() {
+        if (!vue.apercu.entourant.get() || tampons.isEmpty() || sphere == null || apercu.pivot() == null) {
+            vue.apercu.montrerZones(List.of(), List.of());
+            return;
+        }
+        Tampon t = tampons.getLast();
+        vue.apercu.montrerZones(placer(t.contour()), t.origine() == null ? List.of() : placer(t.origine()));
+    }
+
+    private List<double[]> placer(double[][] directions) {
+        List<double[]> points = new ArrayList<>();
+        for (double[] d : directions) points.add(apercu.pivot().place(sphere.cadrage(), d));
+        return points;
+    }
+
+    // ---- Murs suivis à la souris ----
 
     private void suivreMur(double[] a, double[] b) {
         if (sphere == null || apercu.pivot() == null || vue.orientation.isDisabled() || !reglageAJour()) return;
@@ -814,7 +884,7 @@ class MainController {
 
     /** Faux tant que l'aperçu ne correspond pas aux curseurs, à l'orientation et à la projection. */
     private boolean reglageAJour() {
-        return sphere == null || sphere.cadrage() == cadrage && (sphere.simple() || Retouche.memeImage(sphere.retouche(), retouche)) && sphere.base().masques().equals(Assemblage.masques(masques, sphere.photos())) && sphere.projection().equals(regler(projection()))
+        return sphere == null || sphere.cadrage() == cadrage && sphere.tampons().equals(tampons) && (sphere.simple() || Retouche.memeImage(sphere.retouche(), retouche)) && sphere.base().masques().equals(Assemblage.masques(masques, sphere.photos())) && sphere.projection().equals(regler(projection()))
                 && (sphere.base().piles().isEmpty() || sphere.base().tons().equals(vue.tons()));
     }
 
@@ -1317,6 +1387,10 @@ class MainController {
         if (fenetreMasques != null && (exportEnCours || vue.enPlat.get())) fenetreMasques.close();
         vue.couleurs.setDisable(exportEnCours || vue.apercu.getImage() == null);
         if (fenetreCouleurs != null) fenetreCouleurs.getScene().getRoot().setDisable(vue.couleurs.isDisable());
+        vue.defaut.setDisable(vue.couleurs.isDisable() || vue.enPlat.get());
+        vue.recouvrement.setDisable(vue.couleurs.isDisable());
+        vue.ailleurs.setDisable(tampons.isEmpty());
+        vue.oterDefaut.setDisable(tampons.isEmpty());
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
         vue.objectifs.setDisable(exportEnCours || photos.stream().noneMatch(p -> p.partie() == Photo.Partie.ENTIERE));
         if (fenetreObjectifs != null && (exportEnCours || photos.isEmpty())) fenetreObjectifs.hide();

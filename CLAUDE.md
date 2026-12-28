@@ -65,6 +65,8 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
   nouveau calage.
 - `Retouche` : le sol est repéré dans le repère de base, donc insensible à `Cadrage`. Posée sur le rendu équirectangulaire, avant
   `MiseAPlat`, à l'aperçu comme à l'export.
+- `Tampon` : contour et copie dans le repère de base, posés après le sol et avant `MiseAPlat`. L'endroit à copier est cherché une seule
+  fois, sur l'aperçu (`Assemblage.rendre`) : l'export reprend celui qui a été trouvé. Égalité sur la clé et l'essai seulement.
 - `Pivot` : ne fait que simuler le geste sur un petit rendu ; au relâchement, l'image est refaite avec le `Cadrage` obtenu. Les deux
   doivent coïncider.
 - `Historique` : une étape est un `Projet` immuable et ses photos. Les étapes sont notées par `actualiserBoutons`, si

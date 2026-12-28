@@ -34,6 +34,7 @@ import java.util.zip.Inflater;
  * @param objectifs réponses de l'utilisateur, par {@link Photo#optique}
  * @param retouche  du sol, null s'il n'y en a pas ; {@link #lire} n'en charge pas l'image
  * @param couleurs  retouche des couleurs de l'image finie
+ * @param tampons   défauts recouverts, dans l'ordre
  * @param reperes   orientation des photos au moment où {@code cadrage} a été choisi
  */
 record Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
@@ -41,7 +42,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
               Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
               boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
               Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche,
-              Couleurs couleurs) {
+              Couleurs couleurs, List<Tampon> tampons) {
 
     Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
            Set<String> exclues, Map<String, Position> positions,
@@ -49,7 +50,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
            boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
            Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche) {
         this(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, Couleurs.NEUTRE);
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, Couleurs.NEUTRE, List.of());
     }
 
     static final String EXTENSION = "pano";
@@ -79,7 +80,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
     boolean memesChoix(Projet p) {
         return memeCalage(p.avecOrientable(orientable)) && masques.equals(p.masques) && projectionPanorama == p.projectionPanorama
                 && projectionSphere == p.projectionSphere && reglages.equals(p.reglages) && tons.equals(p.tons)
-                && Retouche.memeImage(retouche, p.retouche) && couleurs.equals(p.couleurs);
+                && Retouche.memeImage(retouche, p.retouche) && couleurs.equals(p.couleurs) && tampons.equals(p.tampons);
     }
 
     /** Vrai si les photos se raccordent de la même façon : le calage de l'un sert pour l'autre. */
@@ -90,17 +91,17 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
 
     private Projet avecOrientable(boolean autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, autre, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, couleurs);
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, couleurs, tampons);
     }
 
     Projet avec(Retouche autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, autre, couleurs);
+                projectionSphere, reglages, tons, recadrer, enregistrement, autre, couleurs, tampons);
     }
 
     Projet avec(Couleurs autres) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, autres);
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, autres, tampons);
     }
 
     /** Assemblage automatique, sans aucun choix de l'utilisateur. */
@@ -113,7 +114,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
     /** De quoi savoir si le travail a changé. L'orientation n'y est pas : un nouveau calage la réécrit autrement. */
     Properties empreinte() {
         Properties p = proprietes(null);
-        p.keySet().removeIf(k -> k.toString().matches("(cadrage|reperes|enregistrement|orientable|sol.rotation).*"));
+        p.keySet().removeIf(k -> k.toString().matches("(cadrage|reperes|enregistrement|orientable|sol.rotation|tampon\\.).*"));
         return p;
     }
 
@@ -161,6 +162,14 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         if (retouche != null) {
             p.setProperty("sol.rotation", nombres(retouche.rotation()));
             if (retouche.posee()) situer(p, "sol", retouche.fichier(), dossier);
+        }
+        // Les zones suivent le repère du calage, comme le cadrage : seule cette ligne dit si l'utilisateur y a touché.
+        p.setProperty("tampons", String.join(" ", tampons.stream().map(t -> String.valueOf(t.essai())).toList()));
+        for (int i = 0; i < tampons.size(); i++) {
+            Tampon t = tampons.get(i);
+            p.setProperty("tampon." + i + ".contour", nombres(Arrays.stream(t.contour()).flatMapToDouble(Arrays::stream).map(v -> Math.round(v * 1e7) / 1e7).toArray()));
+            if (t.visee() != null) p.setProperty("tampon." + i + ".visee", nombres(t.visee()));
+            if (t.deplacement() != null) p.setProperty("tampon." + i + ".deplacement", nombres(t.deplacement()));
         }
         Enregistrement e = enregistrement;
         p.setProperty("enregistrement.format", e.format().name());
@@ -259,7 +268,22 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
                         new Enregistrement.Limites(c[0], c[1], c[2], c[3]), !"false".equals(p.getProperty("enregistrement.informations"))),
                 !p.containsKey("sol.rotation") ? null : new Retouche(!p.containsKey("sol.fichier") ? null
                         : retrouver(p.getProperty("sol.fichier"), p.getProperty("sol.relatif"), dossier), nombres(p, "sol.rotation", 9), null),
-                p.containsKey("couleurs") ? Couleurs.de(nombres(p, "couleurs", 4)) : Couleurs.NEUTRE);
+                p.containsKey("couleurs") ? Couleurs.de(nombres(p, "couleurs", 4)) : Couleurs.NEUTRE, tampons(p));
+    }
+
+    private static List<Tampon> tampons(Properties p) {
+        List<Tampon> tampons = new ArrayList<>();
+        String[] essais = p.getProperty("tampons", "").split(" ");
+        for (int i = 0; i < essais.length && !essais[i].isEmpty(); i++) {
+            String cle = "tampon." + i;
+            double[] v = nombres(p, cle + ".contour", texte(p, cle + ".contour").split(" ").length);
+            if (v.length < 9 || v.length % 3 != 0 || v.length > 3000) throw new IllegalArgumentException(cle);
+            double[][] contour = new double[v.length / 3][];
+            for (int k = 0; k < contour.length; k++) contour[k] = Rotation.unitaire(Arrays.copyOfRange(v, 3 * k, 3 * k + 3));
+            tampons.add(Tampon.relire(Integer.parseInt(essais[i]), contour, p.containsKey(cle + ".visee") ? nombres(p, cle + ".visee", 3) : null,
+                    p.containsKey(cle + ".deplacement") ? nombres(p, cle + ".deplacement", 9) : null));
+        }
+        return tampons;
     }
 
     /** À sa place d'après le projet, puis à son ancienne adresse, puis à côté du projet. */

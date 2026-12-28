@@ -46,6 +46,11 @@ class MainView extends BorderPane {
     final MenuItem points = new MenuItem("Points de contrôle…");
     final MenuItem masques = new MenuItem("Masques…");
     final MenuItem couleurs = new MenuItem("Couleurs…");
+    final MenuItem defaut = new MenuItem("Effacer un défaut…");
+    /** Remplace la barre d'orientation pendant qu'on entoure des défauts. */
+    final HBox recouvrement = new HBox(10);
+    final Button ailleurs = new Button("Copier un autre endroit"), oterDefaut = new Button("Retirer la dernière retouche"),
+            terminerDefauts = new Button("Terminer");
     final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
     final ChoiceBox<Type> type = new ChoiceBox<>();
     final ChoiceBox<ProjectionSortie> projection = new ChoiceBox<>();
@@ -120,7 +125,7 @@ class MainView extends BorderPane {
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
                 new Menu("Édition", null, annuler, retablir),
-                new Menu("Options", null, couleurs, masques, points, sol, objectifs, recadrer, carteGraphique),
+                new Menu("Options", null, couleurs, defaut, masques, points, sol, objectifs, recadrer, carteGraphique),
                 new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);
@@ -216,7 +221,17 @@ class MainView extends BorderPane {
         melangeur.setVisible(false);                  // utile seulement si des expositions sont fusionnées
         melangeur.managedProperty().bind(melangeur.visibleProperty());
         preparerOrientation();
-        setBottom(new VBox(10, orientation, melangeur, bas));
+        Label consigne = new Label("Entourez un défaut avec la souris : il est recouvert par un endroit voisin. Si le résultat ne convient pas, "
+                + "cliquez sur l'endroit à copier. Molette : zoom. Bouton droit : déplacer.");
+        consigne.setWrapText(true);
+        consigne.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(consigne, Priority.ALWAYS);
+        for (Button b : new Button[]{ailleurs, oterDefaut, terminerDefauts}) b.setMinWidth(Region.USE_PREF_SIZE);
+        recouvrement.getChildren().setAll(consigne, ailleurs, oterDefaut, terminerDefauts);
+        recouvrement.setAlignment(Pos.CENTER_LEFT);
+        recouvrement.setVisible(false);
+        recouvrement.managedProperty().bind(recouvrement.visibleProperty());
+        setBottom(new VBox(10, orientation, recouvrement, melangeur, bas));
     }
 
     private void preparerOrientation() {

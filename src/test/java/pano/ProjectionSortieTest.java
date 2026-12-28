@@ -130,4 +130,17 @@ class ProjectionSortieTest {
             assertEquals(r.masque().total(), countNonZero(r.masque()));
         }
     }
+
+    @Test
+    void retrouveLePointDeLImage() {
+        for (ProjectionSortie p : ProjectionSortie.values()) {
+            MiseAPlat m = new MiseAPlat(p);
+            for (double u = 0.07; u < 1; u += 0.11)
+                for (double v = 0.09; v < 1; v += 0.13) {
+                    double[] r = m.versRendu(u, v);
+                    assertArrayEquals(new double[]{u, v}, m.versImage((r[0] - 0.5) * 2 * Math.PI, (r[1] - 0.5) * Math.PI), 1e-9, p + " en " + u + " " + v);
+                }
+        }
+        assertNull(new MiseAPlat(ProjectionSortie.PLANE).versImage(Math.PI, 0));
+    }
 }

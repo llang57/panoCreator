@@ -39,3 +39,5 @@
 .table-view:focused .table-row-cell:selected .table-cell { -fx-text-fill: white; }
 .discret { -fx-text-fill: #4b5563; -fx-font-size: 12px; }
 .tracee { -fx-stroke: #fbbf24; -fx-stroke-width: 3; -fx-effect: dropshadow(gaussian, black, 3, 0.6, 0, 0); }
+.zone { -fx-stroke: #fbbf24; -fx-stroke-width: 2; -fx-fill: transparent; }
+.origine { -fx-stroke: #22d3ee; -fx-stroke-width: 2; -fx-stroke-dash-array: 6 4; -fx-fill: transparent; }

@@ -38,12 +38,24 @@ record Pivot(Panorama.Niveau rendu, MiseAPlat projection, double[] cadre) {
      * normal dans le repère du calage ; null si la ligne est trop courte ou plus couchée que droite.
      */
     double[] mur(Cadrage cadrage, double[] a, double[] b) {
-        double[] p = vecteur(direction(a)), q = vecteur(direction(b)), n = Rotation.vectoriel(p, q);
+        double[] n = Rotation.vectoriel(vecteur(direction(a)), vecteur(direction(b)));
         double taille = Math.sqrt(Rotation.scalaire(n, n));
         if (taille < Math.sin(Math.toRadians(2))) return null;
         double[] repere = Rotation.appliquer(Rotation.transposee(cadrage.rotation()), n);
         double[] verticale = Rotation.appliquer(Rotation.transposee(cadrage.niveau()), new double[]{0, 1, 0});
         return Math.abs(Rotation.scalaire(repere, verticale)) > taille * Math.sqrt(0.5) ? null : repere;
+    }
+
+    /** Direction, dans le repère du calage, de ce qu'on voit en ce point de l'image affichée. */
+    double[] vise(Cadrage cadrage, double[] point) {
+        return Rotation.appliquer(Rotation.transposee(cadrage.rotation()), vecteur(direction(point)));
+    }
+
+    /** Point de l'image affichée où se voit cette direction du repère du calage ; null si la projection ne la montre pas. */
+    double[] place(Cadrage cadrage, double[] vise) {
+        double[] d = Rotation.appliquer(cadrage.rotation(), vise);
+        double[] p = projection.versImage(Math.atan2(d[0], d[2]), Math.asin(Math.clamp(d[1], -1, 1)));
+        return p == null ? null : new double[]{(p[0] - cadre[0]) / cadre[2], (p[1] - cadre[1]) / cadre[3]};
     }
 
     private static double[] vecteur(double[] d) {

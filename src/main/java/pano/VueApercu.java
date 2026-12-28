@@ -10,8 +10,15 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import javafx.scene.shape.Line;
+import javafx.scene.shape.LineTo;
+import javafx.scene.shape.MoveTo;
+import javafx.scene.shape.Path;
+import javafx.scene.shape.Polyline;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /** Aperçu du panorama, zoomable, avec les traits du centre et de l'horizon pendant le choix du centre. */
 class VueApercu extends VueZoom {
@@ -31,6 +38,15 @@ class VueApercu extends VueZoom {
     BiConsumer<double[], double[]> ligne = (a, b) -> { };
     private final Line tracee = new Line();
     private boolean enTrace;
+
+    /** Vrai quand la souris entoure un défaut. */
+    final BooleanProperty entourant = new SimpleBooleanProperty();
+    /** Reçoit le tour dessiné, dans l'image, de 0 à 1. */
+    Consumer<List<double[]>> boucle = points -> { };
+    private final Polyline tour = new Polyline();
+    private boolean enTour;
+    private final Path zone = new Path(), origine = new Path();
+    private List<double[]> tourZone = List.of(), tourOrigine = List.of();
 
     interface Glissement {
         /** @param a position de départ dans l'image, de 0 à 1 ; {@code b} : position actuelle */
@@ -70,9 +86,17 @@ class VueApercu extends VueZoom {
         tracee.setMouseTransparent(true);
         tracee.setVisible(false);
         getChildren().add(tracee);
+        tour.getStyleClass().add("tracee");
+        zone.getStyleClass().add("zone");
+        origine.getStyleClass().add("origine");
+        for (var forme : new javafx.scene.shape.Shape[]{zone, origine, tour}) {
+            forme.setMouseTransparent(true);
+            forme.setManaged(false);
+            getChildren().add(forme);
+        }
         visibleProperty().bind(image.isNotNull());      // laisse passer les clics vers l'invite
         cursorProperty().bind(javafx.beans.binding.Bindings.createObjectBinding(
-                () -> tournant.get() ? Cursor.MOVE : visee.get() || tracant.get() ? Cursor.CROSSHAIR : entiereProperty().get() ? Cursor.DEFAULT : Cursor.OPEN_HAND, visee, tournant, tracant, entiereProperty()));
+                () -> tournant.get() ? Cursor.MOVE : visee.get() || tracant.get() || entourant.get() ? Cursor.CROSSHAIR : entiereProperty().get() ? Cursor.DEFAULT : Cursor.OPEN_HAND, visee, tournant, tracant, entourant, entiereProperty()));
     }
 
     private void preparerGestes() {
@@ -86,12 +110,18 @@ class VueApercu extends VueZoom {
             departY = e.getY();
             geste = null;
             enTrace = tracant.get() && image.get() != null && e.getButton() == javafx.scene.input.MouseButton.PRIMARY;
+            enTour = entourant.get() && image.get() != null && e.getButton() == javafx.scene.input.MouseButton.PRIMARY;
+            if (enTour) tour.getPoints().setAll(e.getX(), e.getY());
             if (enTrace) {
                 tracee.setStartX(e.getX());
                 tracee.setStartY(e.getY());
             }
         });
         setOnMouseDragged(e -> {
+            if (enTour) {
+                tour.getPoints().addAll(e.getX(), e.getY());
+                return;
+            }
             if (enTrace) {
                 tracee.setEndX(e.getX());
                 tracee.setEndY(e.getY());
@@ -115,7 +145,42 @@ class VueApercu extends VueZoom {
             if (enTrace && tracee.isVisible()) ligne.accept(position(departX, departY), position(e.getX(), e.getY()));
             tracee.setVisible(false);
             enTrace = false;
+            if (enTour) finirTour();
         });
+    }
+
+    private void finirTour() {
+        enTour = false;
+        List<double[]> points = new ArrayList<>();
+        var b = tour.getBoundsInLocal();
+        for (int i = 0; i + 1 < tour.getPoints().size(); i += 2) {
+            double[] p = position(tour.getPoints().get(i), tour.getPoints().get(i + 1));
+            points.add(new double[]{Math.clamp(p[0], 0, 1), Math.clamp(p[1], 0, 1)});
+        }
+        tour.getPoints().clear();
+        if (points.size() >= 4 && Math.max(b.getWidth(), b.getHeight()) > 8) boucle.accept(points);
+    }
+
+    /** Montre le dernier défaut entouré et l'endroit copié ; points de l'image, de 0 à 1, null hors de l'image. */
+    void montrerZones(List<double[]> defaut, List<double[]> copie) {
+        tourZone = defaut;
+        tourOrigine = copie;
+        requestLayout();
+    }
+
+    private void tracer(Path chemin, List<double[]> points) {
+        chemin.getElements().clear();
+        double[] avant = null;
+        for (int i = 0; i <= points.size() && !points.isEmpty(); i++) {
+            double[] p = points.get(i % points.size());
+            if (p != null) {
+                double px = x + p[0] * image.get().getWidth() * echelle, py = y + p[1] * image.get().getHeight() * echelle;
+                // D'un bord à l'autre d'une photo 360°, le tour continue de l'autre côté.
+                boolean suite = avant != null && Math.abs(avant[0] - p[0]) < 0.5;
+                chemin.getElements().add(suite ? new LineTo(px, py) : new MoveTo(px, py));
+            }
+            avant = p;
+        }
     }
 
     private double[] position(double sx, double sy) {
@@ -164,6 +229,8 @@ class VueApercu extends VueZoom {
         simulation.setFitWidth(l);
         simulation.setFitHeight(h);
         simulation.relocate(x, y);
+        tracer(zone, tourZone);
+        tracer(origine, tourOrigine);
         vertical.setStartX(x + l / 2);
         vertical.setEndX(x + l / 2);
         vertical.setStartY(y);

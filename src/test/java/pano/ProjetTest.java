@@ -30,7 +30,14 @@ class ProjetTest {
                 ProjectionSortie.POUR_PANORAMA.getLast(), ProjectionSortie.POUR_SPHERE.getLast(), Map.of(ProjectionSortie.PANINI, 140.0),
                 new Tons(0.5, -0.25, 1), false, new Enregistrement(Enregistrement.Format.TIFF, 80, Enregistrement.Compression.FORTE, false,
                 Enregistrement.Taille.LIBRE, 1234, new Enregistrement.Limites(0.1, 0.2, 0.8, 0.9)),
-                new Retouche(b, Rotation.exponentielle(1, 0.5, 0), null), new Couleurs(0.1, -0.2, 1, 0));
+                new Retouche(b, Rotation.exponentielle(1, 0.5, 0), null), new Couleurs(0.1, -0.2, 1, 0),
+                List.of(tampon(), tampon().ailleurs().copier(new double[]{0, 0, 1})));
+    }
+
+    private static Tampon tampon() {
+        List<double[]> tour = new java.util.ArrayList<>();
+        for (int i = 0; i < 30; i++) tour.add(Rotation.unitaire(new double[]{0.1 * Math.cos(i * Math.PI / 15), 0.2 + 0.1 * Math.sin(i * Math.PI / 15), 1}));
+        return Tampon.entourer(tour);
     }
 
     @Test
@@ -50,6 +57,12 @@ class ProjetTest {
         assertEquals(p.reglages(), lu.reglages());
         assertEquals(p.tons(), lu.tons());
         assertEquals(p.couleurs(), lu.couleurs());
+        assertEquals(2, lu.tampons().size());
+        for (int i = 0; i < 2; i++) {
+            assertEquals(p.tampons().get(i).essai(), lu.tampons().get(i).essai());
+            assertArrayEquals(p.tampons().get(i).centre(), lu.tampons().get(i).centre(), 1e-6);
+            assertArrayEquals(p.tampons().get(i).visee(), lu.tampons().get(i).visee());
+        }
         assertEquals(p.enregistrement(), lu.enregistrement());
         assertEquals(p.projectionSphere(), lu.projectionSphere());
         assertEquals(p.projectionPanorama(), lu.projectionPanorama());
@@ -106,7 +119,8 @@ class ProjetTest {
         String bon = Files.readString(fichier);
         for (String mauvais : List.of("", "bonjour", bon.substring(0, bon.length() / 2),
                 bon.replaceFirst("(?m)^masque.2=.*$", "masque.2=9 9 AAAA"), bon.replaceFirst("(?m)^point.0=\\d", "point.0=7"),
-                bon.replaceFirst("(?m)^tons=.*$", "tons=NaN 0 0"))) {
+                bon.replaceFirst("(?m)^tons=.*$", "tons=NaN 0 0"),
+                bon.replaceFirst("(?m)^tampon.0.contour=.*$", "tampon.0.contour=1 0 0 0 1 0 -1 0 0"))) {
             Files.writeString(fichier, mauvais);
             assertTrue(assertThrows(IOException.class, () -> Projet.lire(fichier)).getMessage().contains("abîmé"), mauvais);
         }

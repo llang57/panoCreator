@@ -123,6 +123,11 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
 
     /** Vrai si l'image montre cette direction, dans les limites de la projection. */
     boolean montre(double lon, double lat) {
+        return planete() || directe() || versImage(lon, lat) != null;
+    }
+
+    /** Point (u, v) de l'image entière, de 0 à 1, qui montre cette direction ; null si elle est hors de l'image. */
+    double[] versImage(double lon, double lat) {
         double x, y;
         switch (type) {
             case CYLINDRIQUE -> {
@@ -130,21 +135,29 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
                 y = Math.tan(lat);
             }
             case PANINI -> {
-                if (Math.abs(lon) > lonMaxPanini() + 1e-9) return false;
+                if (Math.abs(lon) > lonMaxPanini() + 1e-9) return null;
                 double s = (recul() + 1) / (recul() + Math.cos(lon));
                 x = s * Math.sin(lon);
                 y = s * Math.tan(lat);
             }
             case PLANE -> {
-                if (Math.cos(lon) <= 0) return false;
+                if (Math.cos(lon) <= 0) return null;
                 x = Math.tan(lon);
                 y = Math.tan(lat) / Math.cos(lon);
             }
+            case PLANETE, TUNNEL -> {
+                boolean sol = type == ProjectionSortie.PLANETE;
+                double r = 2 * Math.tan((Math.PI / 2 + (sol ? -lat : lat)) / 2);
+                x = r * Math.sin(lon);
+                y = r * Math.cos(lon) * (sol ? -1 : 1);
+            }
             default -> {
-                return true;
+                x = lon;
+                y = lat;
             }
         }
-        return Math.abs(x) <= demiLargeur() + 1e-9 && Math.abs(y) <= demiHauteur();
+        return Math.abs(x) <= demiLargeur() + 1e-9 && Math.abs(y) <= demiHauteur()
+                ? new double[]{(x / demiLargeur() + 1) / 2, (y / demiHauteur() + 1) / 2} : null;
     }
 
     /** Position dans le rendu équirectangulaire, de 0 à 1, du point (u, v) de l'image entière, de 0 à 1. */

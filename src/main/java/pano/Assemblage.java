@@ -96,23 +96,30 @@ class Assemblage {
      * @param calage le même, tourné selon {@code cadrage}
      * @param simple panorama partiel à découper, et non photo 360°
      * @param retouche du sol, dans le repère de {@code base} ; null s'il n'y en a pas
+     * @param tampons  défauts recouverts, dans le même repère
      */
     record Sphere(List<Photo> photos, SphereStitcher.Calage base, SphereStitcher.Calage calage, Cadrage cadrage,
-                          MiseAPlat projection, List<PointControle> points, boolean simple, boolean recadrer, Retouche retouche) {
+                          MiseAPlat projection, List<PointControle> points, boolean simple, boolean recadrer, Retouche retouche, List<Tampon> tampons) {
 
         Sphere(List<Photo> photos, SphereStitcher.Calage base, Cadrage cadrage, MiseAPlat projection,
-               List<PointControle> points, boolean simple, boolean recadrer, Retouche retouche) {
+               List<PointControle> points, boolean simple, boolean recadrer, Retouche retouche, List<Tampon> tampons) {
             this(photos, base, cadrage == Cadrage.NEUTRE ? base : SphereStitcher.orienter(base, cadrage.rotation()),
-                    cadrage, projection, points, simple, recadrer, retouche);
+                    cadrage, projection, points, simple, recadrer, retouche, tampons);
         }
 
         Sphere avec(MiseAPlat autre) {
-            return new Sphere(photos, base, calage, cadrage, autre, points, simple, recadrer, retouche);
+            return new Sphere(photos, base, calage, cadrage, autre, points, simple, recadrer, retouche, tampons);
         }
 
-        /** Pose la retouche du sol, s'il y en a une ; {@code image} la fournit à la bonne taille. */
+        Sphere avec(List<Tampon> autres) {
+            return new Sphere(photos, base, calage, cadrage, projection, points, simple, recadrer, retouche, autres);
+        }
+
+        /** Pose la retouche du sol, que {@code image} fournit à la bonne taille, puis recouvre les défauts ; null sans retouche. */
         RenduSpherique.Resultat retoucher(RenduSpherique.Resultat rendu, Mat image) {
-            return image == null ? rendu : retouche.poser(rendu, cadrage, image);
+            var pose = image == null ? rendu : retouche.poser(rendu, cadrage, image);
+            Tampon.poser(pose, cadrage, tampons);
+            return pose;
         }
 
         boolean retouchee() {
@@ -148,7 +155,7 @@ class Assemblage {
         AlignementSpherique.Resultat essai = p.type() == MainView.Type.AUTO ? essayer(d, indices, suivi) : null;
         if (essai != null && SphereStitcher.couvreSphere(essai, d.photos.stream().map(Photo::reduite).toList())) return apercuSpherique(d, indices, suivi);
         boolean oriente = p.orientable() || p.cadrage() != Cadrage.NEUTRE || !d.regler(p.projectionPanorama()).directe()
-                || !masques(p.masques(), d.photos).isEmpty() || !d.points().isEmpty() || !d.ecartes().isEmpty();
+                || !masques(p.masques(), d.photos).isEmpty() || !p.tampons().isEmpty() || !d.points().isEmpty() || !d.ecartes().isEmpty();
         String conseil = "";
         if (essai != null && !oriente) {
             var plat = calerPlat(d, suivi);
@@ -168,7 +175,7 @@ class Assemblage {
             int[] pleine = {(int) (echelle * resultat.image().cols()), (int) (echelle * resultat.image().rows())};
             return new Apercu(affichable(resultat.image()), detaillee(resultat.image()), resultat.utilisees(), null, null, pleine, 360,
                     "Le panorama est prêt à être enregistré." + conseil
-                    + (oriente ? " Son orientation, sa projection, ses masques et ses points sont sans effet : le calage précis de ces photos a échoué." : ""), null);
+                    + (oriente ? " Son orientation, sa projection, ses masques, ses points et ses défauts recouverts sont sans effet : le calage précis de ces photos a échoué." : ""), null);
         }
     }
 
@@ -179,7 +186,7 @@ class Assemblage {
         List<Mat> reduites = actuelle.photos.stream().map(Photo::reduite).toList();
         var base = SphereStitcher.masquer(SphereStitcher.doser(actuelle.base, reduites, p.tons()), masques(p.masques(), actuelle.photos), suivi);
         return rendre(new Sphere(actuelle.photos, base, p.cadrage(),
-                d.regler(actuelle.simple ? p.projectionPanorama() : p.projectionSphere()), actuelle.points, actuelle.simple, actuelle.recadrer, p.retouche()), suivi);
+                d.regler(actuelle.simple ? p.projectionPanorama() : p.projectionSphere()), actuelle.points, actuelle.simple, actuelle.recadrer, p.retouche(), p.tampons()), suivi);
     }
 
     /** Calage servant à reconnaître le type d'image ; null s'il échoue. */
@@ -261,12 +268,14 @@ class Assemblage {
         calage = SphereStitcher.masquer(SphereStitcher.doser(calage, reduites, p.tons()), masques(p.masques(), selection), (m, f) -> suivi.etape(m, 0.8));
         double[] pivot = pivot(p.reperes(), selection, calage, p.positions().keySet());
         return rendre(new Sphere(selection, calage, reancrer(p.cadrage(), pivot),
-                d.regler(p.projectionSphere()), d.points(), false, false, reancrer(p.retouche(), pivot)), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
+                d.regler(p.projectionSphere()), d.points(), false, false, reancrer(p.retouche(), pivot), reancrer(p.tampons(), pivot)), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
     }
 
-    Apercu rendre(Sphere sphere, Suivi suivi) throws IOException {
-        var calage = sphere.calage;
-        var rendu = sphere.retoucher(spherique.apercu(calage, LARGEUR_APERCU, suivi), sphere.solReduit());
+    Apercu rendre(Sphere demandee, Suivi suivi) throws IOException {
+        var calage = demandee.calage;
+        var rendu = demandee.avec(List.of()).retoucher(spherique.apercu(calage, LARGEUR_APERCU, suivi), demandee.solReduit());
+        // L'endroit à copier est cherché une fois pour toutes ici : l'enregistrement le reprendra.
+        Sphere sphere = demandee.avec(Tampon.poser(rendu, demandee.cadrage, demandee.tampons));
         double perte = sphere.projection.perte(rendu.masque()), etendue = MiseAPlat.etendue(rendu.masque());
         int[] entiere = sphere.projection.taille(SphereStitcher.largeurExport(calage, tailles(sphere.photos)));
         Panorama.Niveau petit;
@@ -281,6 +290,8 @@ class Assemblage {
                     new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, etendue,
                     message(sphere, projete.couverture(), perte) + bouches(projete) + (SphereStitcher.nonRemplace(sphere.base) < 1e-4 ? ""
                             : " " + RESTE)
+                            + (sphere.tampons.stream().allMatch(t -> t.deplacement() != null) ? ""
+                            : " Rien ne ressemble au tour d'un des défauts entourés : cliquez sur l'endroit à copier.")
                             + " " + optiques(calage), new Pivot(petit, sphere.projection, cadre));
         }
     }
@@ -315,8 +326,9 @@ class Assemblage {
             return null;                              // le Stitcher donnera sa propre explication
         }
         calage = SphereStitcher.masquer(SphereStitcher.doser(calage, reduites, p.tons()), masques(p.masques(), selection), (m, f) -> suivi.etape(m, 0.8));
-        return rendre(new Sphere(selection, calage, reancrer(p.cadrage(), pivot(p.reperes(), selection, calage, Set.of())),
-                d.regler(p.projectionPanorama()), d.points(), true, p.recadrer(), null), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
+        double[] pivot = pivot(p.reperes(), selection, calage, Set.of());
+        return rendre(new Sphere(selection, calage, reancrer(p.cadrage(), pivot),
+                d.regler(p.projectionPanorama()), d.points(), true, p.recadrer(), null, reancrer(p.tampons(), pivot)), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
     }
 
     /** Proche de la taille d'affichage : JavaFX réduit mal les grandes images, qui paraîtraient trop dures. */
@@ -368,6 +380,10 @@ class Assemblage {
 
     static Retouche reancrer(Retouche retouche, double[] pivot) {
         return retouche == null || pivot == null ? retouche : retouche.apres(pivot);
+    }
+
+    static List<Tampon> reancrer(List<Tampon> tampons, double[] pivot) {
+        return pivot == null ? tampons : tampons.stream().map(t -> t.apres(pivot)).toList();
     }
 
     /** Objectif présumé de chaque groupe, dans l'ordre de {@link #groupes} : la réponse de l'utilisateur, sinon l'EXIF. */
@@ -499,8 +515,9 @@ class Assemblage {
     private RenduSpherique.Resultat dessiner(Sphere calee, boolean fin, Suivi suivi) throws IOException {
         var brut = spherique.dessiner(i -> images.charger(calee.photos.get(i)), tailles(calee.photos), calee.calage,
                 SphereStitcher.largeurMaxExport(), fin, suivi);
-        if (!calee.retouchee()) return brut;
-        suivi.etape("Retouche du sol…", 0.92);
+        if (!calee.retouchee() && calee.tampons.isEmpty()) return brut;
+        suivi.etape("Retouches…", 0.92);
+        if (!calee.retouchee()) return calee.retoucher(brut, null);
         try (Mat sol = lireSol(calee.retouche.fichier())) {
             return calee.retoucher(brut, sol);
         }

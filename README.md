@@ -113,7 +113,7 @@ bord donne donc une image plus étroite. L'orientation est conservée si vous aj
 ## Annuler et rétablir
 
 Le menu « Édition » (Ctrl+Z et Ctrl+Y) revient sur les cinquante derniers changements : photos ajoutées ou retirées, centre,
-photos écartées, projection, tons, couleurs, points, masques, objectif, retouche du sol. L'historique repart de zéro à l'ouverture d'un projet.
+photos écartées, projection, tons, couleurs, points, masques, objectif, retouches. L'historique repart de zéro à l'ouverture d'un projet.
 
 ## Choisir la projection
 
@@ -169,6 +169,19 @@ suit chaque trait, sans recaler les photos.
 
 Effacer demande qu'une autre photo montre le même endroit sans l'objet. Sinon il reste dans l'image, et le programme le
 signale. Les expositions d'une même vue ne forment qu'une image : peindre sur l'une vaut pour toutes.
+
+## Effacer un défaut sans autre logiciel
+
+« Effacer un défaut… », dans le menu Options, recouvre un petit défaut (câble, tache, reflet, trépied) avec un endroit voisin :
+
+- entourez-le avec la souris : le programme cherche l'endroit qui ressemble le plus à son pourtour, le recopie et accorde les couleurs ;
+- « Copier un autre endroit » essaie l'endroit suivant, un clic dans l'image choisit soi-même l'endroit à copier ;
+- « Retirer la dernière retouche » et Ctrl+Z reviennent en arrière, « Terminer » referme l'outil.
+
+Le défaut est entouré en jaune, l'endroit copié en pointillé bleu. Le résultat est très bon sur un parquet, un ciel, une pelouse ou un
+mur, moins sur un décor chargé : quand une autre photo montre l'endroit sans l'objet, un masque reste préférable. Les retouches suivent
+l'orientation et la projection, servent à l'enregistrement et sont gardées dans le projet. Une zone ne dépasse pas 80° de large, et l'outil n'est
+pas proposé pour les documents et les surfaces plates.
 
 ## Retoucher le sol
 
@@ -407,6 +420,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Historique` | Étapes à annuler et à rétablir |
 | `Lots`, `FenetreLots` | Traitement par lots : choix des panoramas, noms des fichiers, fenêtre |
 | `PageWeb` | Page web autonome (`resources/pano/page.html`) |
+| `Tampon` | Défaut entouré, recouvert par un endroit voisin |
 | `Retouche` | Sol extrait à plat, puis remis dans la sphère |
 | `PanoramaStitcher` | Panorama simple (`Stitcher` d'OpenCV) et recadrage |
 | `MosaiquePlate` | Surfaces plates : perspectives, ajustement global et rendu |
