@@ -67,6 +67,24 @@ class ProjetTest {
         }
     }
 
+    /** Les programmes 1.5 et plus anciens doivent refuser proprement ce qu'ils ne savent pas faire, et rien d'autre. */
+    @Test
+    void annonceUneSurfacePlate(@TempDir Path dossier) throws Exception {
+        Path fichier = dossier.resolve("p.pano");
+        exemple(dossier).ecrire(fichier);
+        String texte = Files.readString(fichier);
+        assertTrue(texte.contains("version=1"));
+        Files.writeString(fichier, texte.replaceFirst("(?m)^type=.*$", "type=PLAT").replaceFirst("(?m)^enregistrement.informations=.*$", "enregistrement.informations=false"));
+        Projet plat = Projet.lire(fichier);
+        assertEquals(MainView.Type.PLAT, plat.type());
+        assertFalse(plat.enregistrement().informations());
+        plat.ecrire(fichier);
+        assertTrue(Files.readString(fichier).contains("version=2"));
+        assertFalse(Projet.lire(fichier).enregistrement().informations());
+        Files.writeString(fichier, texte.replaceFirst("(?m)^enregistrement.informations=.*$", ""));
+        assertTrue(Projet.lire(fichier).enregistrement().informations());
+    }
+
     @Test
     void suitLesPhotosDeplacees(@TempDir Path racine) throws Exception {
         Path avant = Files.createDirectories(racine.resolve("avant/photos"));
@@ -93,7 +111,7 @@ class ProjetTest {
         }
         Files.write(fichier, new byte[]{(byte) 0xFF, (byte) 0xD8, 1, 2});
         assertThrows(IOException.class, () -> Projet.lire(fichier));
-        Files.writeString(fichier, bon.replace("version=1", "version=2"));
+        Files.writeString(fichier, bon.replace("version=1", "version=3"));
         assertTrue(assertThrows(IOException.class, () -> Projet.lire(fichier)).getMessage().contains("plus récente"));
     }
 }

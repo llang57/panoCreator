@@ -75,6 +75,12 @@ class AlignementSpherique {
             this.repetitions = repetitions;
         }
 
+        /** Calage des mêmes photos comme si elles montraient une surface plate ; null s'il échoue. */
+        MosaiquePlate.Calage aPlat() {
+            return MosaiquePlate.caler(groupes.length, paires.stream().map(Paire::couples).toList(),
+                    paires.stream().map(p -> new int[]{p.i, p.j}).toList());
+        }
+
         /** Les mêmes ressemblances, sans celles que l'utilisateur a supprimées. */
         Detection sans(List<Manuel> ecartes) {
             if (ecartes.isEmpty()) return this;

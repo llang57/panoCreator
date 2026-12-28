@@ -12,6 +12,7 @@ import javafx.scene.control.Slider;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -33,7 +34,7 @@ class FenetreEnregistrement extends Stage {
     final ComboBox<Enregistrement.Format> format = new ComboBox<>();
     final Slider qualite = new Slider(50, 100, 95);
     final ComboBox<Enregistrement.Compression> compression = new ComboBox<>();
-    final CheckBox seizeBits = new CheckBox("16 bits par couleur");
+    final CheckBox seizeBits = new CheckBox("16 bits par couleur"), informations = new CheckBox("Garder la date, l'appareil et le lieu des photos");
     final ComboBox<Enregistrement.Taille> taille = new ComboBox<>();
     final TextField largeur = new TextField();
     final Button valider = new Button("Choisir le nom et enregistrer…");
@@ -68,6 +69,8 @@ class FenetreEnregistrement extends Stage {
         qualite.setValue(depart.qualite());
         qualite.setBlockIncrement(5);
         seizeBits.setSelected(depart.seizeBits());
+        informations.setSelected(depart.informations());
+        informations.setTooltip(new Tooltip("Décochez avant de partager une image prise chez vous : le lieu peut y figurer."));
         taille.getItems().setAll(Enregistrement.Taille.values());
         taille.setValue(depart.taille());
         largeur.setPrefColumnCount(6);
@@ -104,7 +107,7 @@ class FenetreEnregistrement extends Stage {
         avis.setWrapText(true);
         avis.setText("Pour une visionneuse 360°, choisissez JPEG.");
         montrerSi(avis, jpeg.not().and(Bindings.createBooleanBinding(() -> vue360)));
-        VBox options = new VBox(12, champ("Type de fichier", format, format), choixQualite, choixCompression, seizeBits,
+        VBox options = new VBox(12, champ("Type de fichier", format, format), choixQualite, choixCompression, seizeBits, informations,
                 champ("Taille de l'image", taille, taille), ligneLargeur, new VBox(6, titreMarges, marges, entiere), resume, avis);
         options.setPrefWidth(330);
         options.setMinWidth(330);
@@ -161,7 +164,7 @@ class FenetreEnregistrement extends Stage {
             if (!chiffres.matches("\\d{1,6}") || (voulue = Integer.parseInt(chiffres)) < 16) return null;
         }
         return new Enregistrement(format.getValue(), (int) Math.round(qualite.getValue()), compression.getValue(),
-                seizeBits.isSelected(), taille.getValue(), voulue, cadre.limites.get());
+                seizeBits.isSelected(), taille.getValue(), voulue, cadre.limites.get(), informations.isSelected());
     }
 
     private void resumer() {

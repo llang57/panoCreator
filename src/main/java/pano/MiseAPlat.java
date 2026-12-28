@@ -218,7 +218,7 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
                     remap(rendu.masque(), masque.rowRange(bande), mx, my, INTER_NEAREST, BORDER_WRAP, Scalar.BLACK);
                 }
             }
-            return new RenduSpherique.Resultat(image, masque, rendu.couverture());
+            return new RenduSpherique.Resultat(image, masque, rendu.couverture(), rendu.bouches());
         }
     }
 }

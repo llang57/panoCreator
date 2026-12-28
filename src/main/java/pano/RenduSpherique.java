@@ -44,8 +44,13 @@ class RenduSpherique {
     /**
      * @param masque     255 là où une photo est présente, 0 ailleurs
      * @param couverture part de la sphère couverte par les photos, entre 0 et 1
+     * @param bouches    nombre de fentes comblées entre les photos
      */
-    record Resultat(Mat image, Mat masque, double couverture) implements AutoCloseable {
+    record Resultat(Mat image, Mat masque, double couverture, int bouches) implements AutoCloseable {
+        Resultat(Mat image, Mat masque, double couverture) {
+            this(image, masque, couverture, 0);
+        }
+
         @Override
         public void close() {
             image.close();
@@ -106,7 +111,22 @@ class RenduSpherique {
             new Mat(fusionnee, new Rect(DEBORD, 0, largeur, hauteur))
                     .convertTo(resultat, fin ? CV_16U : CV_8U, (fin ? 65535.0 / 255 : 1) / PRECISION, 0);
         }
-        return new Resultat(resultat, presence, couverture);
+        int bouches = Bouchage.boucher(resultat, presence, true);
+        return new Resultat(resultat, presence, bouches == 0 ? couverture : couverture(presence), bouches);
+    }
+
+    /** Part de la sphère où le masque est plein. */
+    static double couverture(Mat masque) {
+        int l = masque.cols(), h = masque.rows();
+        double pleins = 0, total = 0;
+        for (int y = 0; y < h; y++) {
+            double poids = Math.cos(((y + 0.5) / h - 0.5) * Math.PI);
+            total += poids;
+            try (Mat ligne = masque.row(y)) {
+                pleins += poids * countNonZero(ligne) / l;
+            }
+        }
+        return pleins / total;
     }
 
     /**
@@ -225,6 +245,7 @@ class RenduSpherique {
         float echelle = PRECISION * (profonde ? 255f / 65535 : 1);
         double v1 = exposition.vignettage(indice)[0], v2 = exposition.vignettage(indice)[1];
 
+        boolean[] vues = new boolean[h];
         int tranches = (h + TRANCHE - 1) / TRANCHE;
         IntStream.range(0, tranches).parallel().forEach(t -> {
             int debut = t * TRANCHE, lignes = Math.min(TRANCHE, h - debut);
@@ -264,16 +285,35 @@ class RenduSpherique {
                                     : (short) Math.min(255 * PRECISION, valeur * echelle * k * gain[c] + 0.5f);
                         }
                     }
-                    prolonger(sortie, correction, y * l, l);
+                    vues[debut + y] = prolonger(sortie, correction, y * l, l);
                     pixels.put((debut + y) * 3 * l, sortie);
                 }
             }
         });
+        prolonger(pixels, vues, 3 * l);
         fusion.feed(image, masque, new Point(cadre[0], cadre[1]));
     }
 
-    /** Hors de la photo, répète le pixel valide le plus proche de la ligne : évite un halo noir à la fusion. */
-    private static void prolonger(short[] ligne, float[] correction, int decalage, int l) {
+    /** De même pour les lignes entièrement hors de la photo : elles reprennent la plus proche qui ne l'est pas. */
+    private static void prolonger(ShortBuffer pixels, boolean[] vues, int longueur) {
+        int[] proche = new int[vues.length];
+        for (int y = 0, d = -1; y < vues.length; y++) proche[y] = vues[y] ? d = y : d;
+        for (int y = vues.length - 1, d = -1; y >= 0; y--) {
+            if (vues[y]) d = y;
+            else if (d >= 0 && (proche[y] < 0 || d - y < y - proche[y])) proche[y] = d;
+        }
+        IntStream.range(0, vues.length).parallel().filter(y -> !vues[y] && proche[y] >= 0).forEach(y -> {
+            short[] ligne = new short[longueur];
+            pixels.get(proche[y] * longueur, ligne);
+            pixels.put(y * longueur, ligne);
+        });
+    }
+
+    /**
+     * Hors de la photo, répète le pixel valide le plus proche de la ligne : évite un halo à la fusion.
+     * Renvoie faux si la ligne n'en a aucun.
+     */
+    private static boolean prolonger(short[] ligne, float[] correction, int decalage, int l) {
         int dernier = -1;
         for (int x = 0; x < l; x++) {
             if (correction[decalage + x] >= 0) {
@@ -281,5 +321,6 @@ class RenduSpherique {
                 dernier = x;
             } else if (dernier >= 0) System.arraycopy(ligne, 3 * dernier, ligne, 3 * x, 3);
         }
+        return dernier >= 0;
     }
 }

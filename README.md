@@ -67,6 +67,18 @@ un tiers de zone commune entre deux photos.
 En mode « Panorama simple », les photos prises au fisheye sont reconnues et redressées
 automatiquement.
 
+## Documents, cartes et murs
+
+Une affiche, un plan ou une fresque se photographie en se déplaçant devant, et non en pivotant. Ce cas est reconnu à partir de trois
+photos quand il est net ; sinon, choisissez « Document ou mur, à plat ». Chaque photo est redressée, l'image finale est
+vue de face. La surface doit être vraiment plate, et les photos se chevaucher d'un tiers. L'orientation, les projections, les masques
+et la visionneuse ne concernent pas ce mode.
+
+## Petits trous
+
+Une fente laissée entre les photos (moins de 2° de large dans une sphère) est bouchée en prolongeant ce qui l'entoure, et le
+programme le signale. Un trou plus grand reste noir : il manque une photo.
+
 ## Regarder un panorama
 
 « Visualiser le résultat » (F5), dans le menu Fichier, montre le panorama en cours de l'intérieur, sans attendre
@@ -180,6 +192,8 @@ programme propose d'enregistrer un travail fait à la main.
 - **Type** : JPEG, TIFF ou PNG.
 - **Compression** : qualité du JPEG, de 50 à 100 ; pour le TIFF (aucune, LZW, Deflate) et le PNG, sans perte.
 - **16 bits par couleur**, en TIFF et en PNG, si une photo a plus de 8 bits.
+- **Garder la date, l'appareil et le lieu des photos** : reporte dans le fichier ce que les photos ont en commun (EXIF).
+  Décochez pour ne pas publier un lieu. Une page web n'en contient jamais.
 - **Taille** : réelle, 8192, 3840 ou 1920 pixels pour le plus grand côté, ou largeur au choix. Jamais d'agrandissement.
 
 ![La fenêtre d'enregistrement](docs/captures/enregistrement.jpg)
@@ -351,9 +365,10 @@ Les HEIC sont remis dans le bon sens et leurs couleurs Display P3 (iPhone) conve
 l'image principale est lue : ni la vidéo d'une Live Photo, ni la carte de profondeur, ni le supplément
 HDR. Les HIF enregistrés en HDR (HLG ou PQ) s'ouvrent, mais paraissent ternes.
 
+Les JPEG, PNG, TIFF et WebP qui portent un autre profil de couleur (Adobe RGB, Display P3…) sont eux aussi convertis en sRVB.
+
 Non pris en charge : AVIF, RAW des appareils sortis après 2023 environ (limite de la version de LibRaw
-disponible) et DNG compressés avec perte. Hors HEIC, les profils de couleur sont ignorés : exportez vos
-TIFF en sRVB. Les photos ignorées sont toujours signalées.
+disponible) et DNG compressés avec perte. Les photos ignorées sont toujours signalées.
 
 ## Créer un exécutable Windows sur son poste
 
@@ -385,6 +400,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `PageWeb` | Page web autonome (`resources/pano/page.html`) |
 | `Retouche` | Sol extrait à plat, puis remis dans la sphère |
 | `PanoramaStitcher` | Panorama simple (`Stitcher` d'OpenCV) et recadrage |
+| `MosaiquePlate` | Surfaces plates : perspectives, ajustement global et rendu |
+| `Bouchage` | Fentes laissées entre les photos |
 | `SphereStitcher` | Enchaînement des étapes d'une sphère |
 | `AlignementSpherique` | Points SIFT, choix de l'optique, rotations, ajustement global |
 | `Objectif`, `Projection`, `Rotation` | Modèle optique et géométrie |
@@ -411,6 +428,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `BibliothequesNatives` | Chargement d'OpenCV, LibRaw et FFmpeg selon le système ; contrôle par `PanoCreator --verifier` |
 | `LecteurRaw` | Développement des RAW (LibRaw) |
 | `LecteurHeic` | Lecture des HEIC et HIF (FFmpeg) |
+| `Prise` | Date, appareil et lieu : lecture dans les photos, écriture dans le résultat |
+| `ProfilCouleur` | Conversion des photos en sRVB d'après leur profil |
 | `ImageService`, `Photo` | Lecture, écriture, métadonnées 360°, miniatures |
 
 ## Licence

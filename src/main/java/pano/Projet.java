@@ -42,7 +42,8 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
               Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche) {
 
     static final String EXTENSION = "pano";
-    private static final int VERSION = 1;
+    /** Un projet n'annonce la version 2 que s'il décrit une surface plate, inconnue des programmes 1.5 et plus anciens. */
+    private static final int VERSION = 2;
 
     record Reference(Path fichier, Photo.Partie partie) {
         String id() {
@@ -102,7 +103,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
 
     private Properties proprietes(Path dossier) {
         Properties p = new Properties();
-        p.setProperty("version", String.valueOf(VERSION));
+        p.setProperty("version", type == MainView.Type.PLAT ? "2" : "1");
         Map<String, Integer> rangs = new HashMap<>();
         for (int i = 0; i < photos.size(); i++) {
             Reference r = photos.get(i);
@@ -151,6 +152,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         p.setProperty("enregistrement.seizeBits", String.valueOf(e.seizeBits()));
         p.setProperty("enregistrement.taille", e.taille().name());
         p.setProperty("enregistrement.largeur", String.valueOf(e.largeur()));
+        p.setProperty("enregistrement.informations", String.valueOf(e.informations()));
         p.setProperty("enregistrement.limites", nombres(e.limites().gauche(), e.limites().haut(), e.limites().droite(), e.limites().bas()));
         return p;
     }
@@ -237,7 +239,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
                         Math.clamp(entier(p, "enregistrement.qualite"), 1, 100),
                         Enregistrement.Compression.valueOf(texte(p, "enregistrement.compression")), vrai(p, "enregistrement.seizeBits"),
                         Enregistrement.Taille.valueOf(texte(p, "enregistrement.taille")), Math.max(0, entier(p, "enregistrement.largeur")),
-                        new Enregistrement.Limites(c[0], c[1], c[2], c[3])),
+                        new Enregistrement.Limites(c[0], c[1], c[2], c[3]), !"false".equals(p.getProperty("enregistrement.informations"))),
                 !p.containsKey("sol.rotation") ? null : new Retouche(!p.containsKey("sol.fichier") ? null
                         : retrouver(p.getProperty("sol.fichier"), p.getProperty("sol.relatif"), dossier), nombres(p, "sol.rotation", 9), null));
     }

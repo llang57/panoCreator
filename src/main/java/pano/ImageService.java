@@ -175,13 +175,17 @@ class ImageService {
         try (Mat tampon = new Mat(octets)) {
             Mat image = imdecode(tampon, IMREAD_COLOR | IMREAD_ANYDEPTH);
             if (image == null || image.empty()) throw new IOException("Image illisible : " + fichier);
-            if (image.depth() == CV_8U) return image;
+            if (image.depth() == CV_8U) {
+                ProfilCouleur.versSrvb(image, octets);
+                return image;
+            }
             double echelle = switch (image.depth()) {
                 case CV_16U -> extension(fichier).startsWith("tif") && maximum(image) <= 4095 ? 65535 / 4095.0 : 1;
                 case CV_32F, CV_64F -> 65535;     // nombres à virgule, de 0 à 1
                 default -> throw new IOException("Profondeur de couleur non prise en charge : " + fichier);
             };
             if (image.depth() != CV_16U || echelle != 1) image.convertTo(image, CV_16U, echelle, 0);
+            ProfilCouleur.versSrvb(image, octets);
             return image;
         }
     }
@@ -205,10 +209,15 @@ class ImageService {
      * @param champ inscrit dans un JPEG, null s'il est inconnu ou sans objet
      */
     void enregistrer(Mat image, Champ champ, Enregistrement choix, Path fichier) throws IOException {
-        if (choix.format() == Enregistrement.Format.JPEG) {
-            if (champ == null) Files.write(fichier, encoderJpeg(image, choix.qualite()));
-            else enregistrerJpeg(image, champ, choix.qualite(), fichier);
-        } else {
+        enregistrer(image, champ, Prise.INCONNUE, choix, fichier);
+    }
+
+    /** @param prise informations à inscrire dans le fichier */
+    void enregistrer(Mat image, Champ champ, Prise prise, Enregistrement choix, Path fichier) throws IOException {
+        // En clair, faute de balise EXIF prévue pour cela.
+        String description = champ == null ? null : String.format(Locale.ROOT, "Champ visuel : %.1f x %.1f degres", champ.horizontal(), champ.vertical());
+        if (choix.format() == Enregistrement.Format.JPEG) enregistrerJpeg(image, champ, prise.exif(description), choix.qualite(), fichier);
+        else {
             boolean png = choix.format() == Enregistrement.Format.PNG;
             try (BytePointer tampon = new BytePointer();
                  IntPointer options = new IntPointer(png ? IMWRITE_PNG_COMPRESSION : IMWRITE_TIFF_COMPRESSION,
@@ -217,19 +226,22 @@ class ImageService {
                 try (FileChannel sortie = FileChannel.open(fichier, StandardOpenOption.CREATE,
                         StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
                     ByteBuffer octets = tampon.asByteBuffer();
-                    while (octets.hasRemaining()) sortie.write(octets);
+                    if (png) {                              // juste après la signature et l'en-tête
+                        ByteBuffer[] parties = {octets.slice(0, 33), ByteBuffer.wrap(prise.pourPng(description)), octets.slice(33, octets.limit() - 33)};
+                        for (ByteBuffer partie : parties) while (partie.hasRemaining()) sortie.write(partie);
+                    } else while (octets.hasRemaining()) sortie.write(octets);
                 }
+                if (!png) prise.completerTiff(fichier, description);
             }
         }
     }
 
-    /**
-     * JPEG portant son champ visuel : en XMP « Photo Sphere » de Google, pour les visionneuses 360°,
-     * et en clair dans la description EXIF, faute de balise EXIF prévue pour cela.
-     */
-    private void enregistrerJpeg(Mat image, Champ champ, int qualite, Path fichier) throws IOException {
+    /** JPEG portant son champ visuel, s'il est connu, en XMP « Photo Sphere » de Google, pour les visionneuses 360°. */
+    private void enregistrerJpeg(Mat image, Champ champ, byte[] tiff, int qualite, Path fichier) throws IOException {
         byte[] jpeg = encoderJpeg(image, qualite);
-        byte[] xmp = ("http://ns.adobe.com/xap/1.0/\0" + """
+        List<byte[]> segments = new ArrayList<>();
+        segments.add(ByteBuffer.allocate(6 + tiff.length).put("Exif\0\0".getBytes(StandardCharsets.US_ASCII)).put(tiff).array());
+        if (champ != null) segments.add(("http://ns.adobe.com/xap/1.0/\0" + """
                 <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
                 <rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/"
                 GPano:ProjectionType="equirectangular" GPano:UsePanoramaViewer="True"
@@ -237,30 +249,17 @@ class ImageService {
                 GPano:CroppedAreaImageWidthPixels="%d" GPano:CroppedAreaImageHeightPixels="%d"
                 GPano:CroppedAreaLeftPixels="%d" GPano:CroppedAreaTopPixels="%d"/></rdf:RDF></x:xmpmeta>
                 """.formatted(champ.total(), champ.total() / 2, image.cols(), image.rows(), champ.gauche(), champ.haut()))
-                .getBytes(StandardCharsets.UTF_8);
-        byte[] exif = descriptionExif(String.format(Locale.ROOT, "Champ visuel : %.1f x %.1f degres",
-                champ.horizontal(), champ.vertical()));
+                .getBytes(StandardCharsets.UTF_8));
         // Segments APP1 placés après le marqueur de début et l'en-tête JFIF.
         int position = 2;
         if ((jpeg[2] & 0xFF) == 0xFF && (jpeg[3] & 0xFF) == 0xE0)
             position += 2 + ((jpeg[4] & 0xFF) << 8 | jpeg[5] & 0xFF);
-        ByteBuffer sortie = ByteBuffer.allocate(jpeg.length + exif.length + xmp.length + 8);
+        ByteBuffer sortie = ByteBuffer.allocate(jpeg.length + segments.stream().mapToInt(s -> s.length + 4).sum());
         sortie.put(jpeg, 0, position);
-        for (byte[] segment : new byte[][]{exif, xmp})
+        for (byte[] segment : segments)
             sortie.putShort((short) 0xFFE1).putShort((short) (segment.length + 2)).put(segment);
         sortie.put(jpeg, position, jpeg.length - position);
         Files.write(fichier, sortie.array());
-    }
-
-    /** Bloc EXIF réduit à la balise ImageDescription, limitée à l'ASCII. */
-    private static byte[] descriptionExif(String texte) {
-        byte[] ascii = (texte + "\0").getBytes(StandardCharsets.US_ASCII);
-        return ByteBuffer.allocate(6 + 8 + 2 + 12 + 4 + ascii.length)
-                .put("Exif\0\0".getBytes(StandardCharsets.US_ASCII))
-                .put((byte) 'M').put((byte) 'M').putShort((short) 42).putInt(8)          // en-tête TIFF, gros-boutiste
-                .putShort((short) 1)                                                     // une seule balise
-                .putShort((short) 0x010E).putShort((short) 2).putInt(ascii.length).putInt(26)
-                .putInt(0).put(ascii).array();
     }
 
     private byte[] encoderJpeg(Mat image, int qualite) throws IOException {

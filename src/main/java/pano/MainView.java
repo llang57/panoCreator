@@ -41,6 +41,8 @@ class MainView extends BorderPane {
     final MenuItem aPropos = new MenuItem("À propos de PanoCreator");
     /** Vrai pour une photo sphérique, choisie ou reconnue : ses options diffèrent de celles d'un panorama. */
     final BooleanProperty enSphere = new SimpleBooleanProperty();
+    /** Vrai pour une surface plate : ni orientation, ni projection, ni visite. */
+    final BooleanProperty enPlat = new SimpleBooleanProperty();
     final MenuItem points = new MenuItem("Points de contrôle…");
     final MenuItem masques = new MenuItem("Masques…");
     final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
@@ -72,7 +74,8 @@ class MainView extends BorderPane {
 
     /** Nature de l'image à produire. */
     enum Type {
-        AUTO("Automatique"), SIMPLE("Panorama simple"), SPHERE("Photo sphérique 360°");
+        AUTO("Automatique"), SIMPLE("Panorama simple"), SPHERE("Photo sphérique 360°"),
+        PLAT("Document ou mur, à plat");
 
         private final String libelle;
 
@@ -95,6 +98,8 @@ class MainView extends BorderPane {
         cube.visibleProperty().bind(enSphere);
         sol.visibleProperty().bind(enSphere);
         type.setAccessibleText("Type d'image à créer");
+        type.setTooltip(new Tooltip("Laissez « Automatique » pour un panorama. Choisissez « Document ou mur » pour une carte, une affiche ou une "
+                + "fresque photographiée en plusieurs fois, en vous déplaçant devant elle."));
         carteGraphique.setDisable(true);          // activée si une carte compatible est détectée
 
         MenuItem enregistrerMenu = new MenuItem(enregistrer.getText());
@@ -130,6 +135,10 @@ class MainView extends BorderPane {
         explication.textProperty().bind(projection.valueProperty().map(p -> p.description).orElse(""));
         projection.setTooltip(explication);
         projection.accessibleHelpProperty().bind(explication.textProperty());
+        for (Region r : new Region[]{maniere, projection}) {
+            r.visibleProperty().bind(enPlat.not());
+            r.managedProperty().bind(r.visibleProperty());
+        }
         HBox outils = new HBox(10, menus, ressort, creer, type, maniere, projection);
         outils.setAlignment(Pos.CENTER_LEFT);
 

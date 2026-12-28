@@ -604,6 +604,7 @@ class MainController {
         apercuEnCours = null;
         sphere = null;
         vue.apercu.montrer(null, null);
+        vue.enPlat.set(vue.type.getValue() == MainView.Type.PLAT);
         actualiserBoutons();
 
         if (utiles().size() < 2) {
@@ -616,7 +617,7 @@ class MainController {
             return;
         }
 
-        vue.orientation.setVisible(true);
+        vue.orientation.setVisible(!vue.enPlat.get());
         MainView.Type type = vue.type.getValue();
         if (type != MainView.Type.AUTO) vue.enSphere.set(type == MainView.Type.SPHERE);
         Assemblage.Demande demande = demande();
@@ -657,6 +658,8 @@ class MainController {
         if (fenetreMasques != null) fenetreMasques.message.setText(apercu.message().contains(Assemblage.RESTE) ? Assemblage.RESTE : "");
         boolean enSphere = photo360();
         vue.enSphere.set(enSphere);
+        vue.enPlat.set(apercu.plat() != null);
+        vue.orientation.setVisible(apercu.plat() == null);
         cadreApercu = apercu.cadre();
         taillePleine = apercu.pleine();
         etendue = apercu.etendue();
@@ -668,10 +671,10 @@ class MainController {
         vue.apercu.montrer(apercu.image(), apercu.fine());
         String ecartees = Assemblage.nomsEcartes(selection, apercu.utilisees());
         String reconnu = vue.type.getValue() != MainView.Type.AUTO ? ""
-                : enSphere ? "Photo sphérique 360° reconnue. " : "Panorama simple reconnu. ";
+                : enSphere ? "Photo sphérique 360° reconnue. " : apercu.plat() != null ? "Surface plate reconnue. " : "Panorama simple reconnu. ";
         String message = reconnu + apercu.message() + (ecartees.isEmpty() ? ""
                 : " Photos non raccordées, absentes du panorama : " + ecartees + "."
-                + " Utilisez « Points de contrôle… », dans le menu Options, pour les placer.");
+                + (apercu.plat() != null ? "" : " Utilisez « Points de contrôle… », dans le menu Options, pour les placer."));
         vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
         actualiserBoutons();
         if (!reglageAJour()) attenteReglages.playFromStart();      // réglage modifié pendant le calcul
@@ -1102,7 +1105,7 @@ class MainController {
         Sphere calee = sphere;
         boolean carte = vue.carteGraphique.isSelected();
         Enregistrement d = dernierChoix, choix = new Enregistrement(Enregistrement.Format.de(nom), d.qualite(), d.compression(), true,
-                Enregistrement.Taille.REELLE, 0, Enregistrement.Limites.ENTIERES);
+                Enregistrement.Taille.REELLE, 0, Enregistrement.Limites.ENTIERES, d.informations());
         ecrire(suivi -> assemblage.exporterCube(calee, carte, choix, nom, suivi));
     }
 
@@ -1253,10 +1256,10 @@ class MainController {
         vue.enregistrerProjetSous.setDisable(vue.enregistrerProjet.isDisable());
         vue.reglageProjection.setDisable(exportEnCours || vue.apercu.getImage() == null);
         vue.projection.setDisable(exportEnCours || vue.apercu.getImage() == null);
-        vue.points.setDisable(exportEnCours || utiles().size() < 2);
-        if (fenetrePoints != null && exportEnCours) fenetrePoints.close();
-        vue.masques.setDisable(exportEnCours || utiles().size() < 2);
-        if (fenetreMasques != null && exportEnCours) fenetreMasques.close();
+        vue.points.setDisable(exportEnCours || utiles().size() < 2 || vue.enPlat.get());
+        if (fenetrePoints != null && (exportEnCours || vue.enPlat.get())) fenetrePoints.close();
+        vue.masques.setDisable(exportEnCours || utiles().size() < 2 || vue.enPlat.get());
+        if (fenetreMasques != null && (exportEnCours || vue.enPlat.get())) fenetreMasques.close();
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
         vue.objectifs.setDisable(exportEnCours || photos.stream().noneMatch(p -> p.partie() == Photo.Partie.ENTIERE));
         if (fenetreObjectifs != null && (exportEnCours || photos.isEmpty())) fenetreObjectifs.hide();
@@ -1264,8 +1267,8 @@ class MainController {
         vue.getTop().setDisable(exportEnCours);
         vue.enregistrer.setDisable(exportEnCours || importsEnCours > 0 || vue.apercu.getImage() == null
                 || !reglageAJour());
-        vue.voir.setDisable(vue.enregistrer.isDisable());
-        vue.publier.setDisable(vue.enregistrer.isDisable());
+        vue.voir.setDisable(vue.enregistrer.isDisable() || vue.enPlat.get());
+        vue.publier.setDisable(vue.voir.isDisable());
         vue.cube.setDisable(vue.enregistrer.isDisable() || !photo360());
         vue.extraireSol.setDisable(vue.enregistrer.isDisable() || !photo360());
         vue.remettreSol.setDisable(vue.enregistrer.isDisable() || !photo360());

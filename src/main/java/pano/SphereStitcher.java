@@ -94,15 +94,18 @@ class SphereStitcher {
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
                                          List<AlignementSpherique.Manuel> ecartes, boolean carteGraphique, Suivi suivi)
             throws StitchException {
+        return new AlignementSpherique(carteGraphique).aligner(detecter(reduites, groupes, carteGraphique, suivi).sans(ecartes), indices, manuels, suivi);
+    }
+
+    AlignementSpherique.Detection detecter(List<Mat> reduites, int[] groupes, boolean carteGraphique, Suivi suivi) throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
             throw new StitchException("Trop de photos : " + RenduSpherique.PHOTOS_MAX + " au maximum.");
-        var aligneur = new AlignementSpherique(carteGraphique);
         Memoire memoire = memoires.stream().filter(m -> m.photos.equals(reduites)).findFirst().orElse(null);
-        if (memoire == null) memoire = new Memoire(List.copyOf(reduites), aligneur.detecter(reduites, groupes, suivi));
+        if (memoire == null) memoire = new Memoire(List.copyOf(reduites), new AlignementSpherique(carteGraphique).detecter(reduites, groupes, suivi));
         memoires.remove(memoire);
         memoires.addFirst(memoire);
         if (memoires.size() > MEMOIRES) memoires.removeLast();
-        return aligneur.aligner(memoire.detection.sans(ecartes), indices, manuels, suivi);
+        return memoire.detection;
     }
 
     /**

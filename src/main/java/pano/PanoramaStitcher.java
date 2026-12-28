@@ -71,6 +71,7 @@ class PanoramaStitcher {
             // Copie, et non getMat() : une vue survivant au masque ferait planter OpenCV.
             Mat masque = new Mat();
             stitcher.resultMask().copyTo(masque);
+            Bouchage.boucher(pano, masque, false);           // une fente ferait couper une grande partie de l'image
             Rect cadre = cadreUtile(masque);
             if (cadre.width() > 0 && cadre.height() > 0) {
                 pano = new Mat(pano, cadre).clone();

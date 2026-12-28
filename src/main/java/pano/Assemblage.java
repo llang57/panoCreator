@@ -80,8 +80,13 @@ class Assemblage {
      * @param pleine  taille approximative de l'image enregistrée, en pixels
      * @param etendue largeur de la vue qui contiendrait toutes les photos, en degrés
      * @param pivot   pour tourner l'aperçu à la souris ; null si le Stitcher l'a fait
+     * @param plat    calage d'une surface plate ; null pour un panorama
      */
-    record Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message, Pivot pivot) {
+    record Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message, Pivot pivot,
+                  MosaiquePlate.Calage plat) {
+        Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message, Pivot pivot) {
+            this(image, fine, utilisees, sphere, cadre, pleine, etendue, message, pivot, null);
+        }
     }
 
     /**
@@ -138,11 +143,21 @@ class Assemblage {
         CarteGraphique.activer(d.carteGraphique);
         Projet p = d.projet;
         List<IndiceObjectif> indices = indices(d.photos, p.objectifs());
-        boolean enSphere = p.type() == MainView.Type.SPHERE || p.type() == MainView.Type.AUTO
-                && (!d.positions().isEmpty() || estSphere(d, indices, suivi));
-        if (enSphere) return apercuSpherique(d, indices, suivi);
+        if (p.type() == MainView.Type.PLAT) return apercuPlat(d, calerPlat(d, suivi), suivi);
+        if (p.type() == MainView.Type.SPHERE || p.type() == MainView.Type.AUTO && !d.positions().isEmpty()) return apercuSpherique(d, indices, suivi);
+        AlignementSpherique.Resultat essai = p.type() == MainView.Type.AUTO ? essayer(d, indices, suivi) : null;
+        if (essai != null && SphereStitcher.couvreSphere(essai, d.photos.stream().map(Photo::reduite).toList())) return apercuSpherique(d, indices, suivi);
         boolean oriente = p.orientable() || p.cadrage() != Cadrage.NEUTRE || !d.regler(p.projectionPanorama()).directe()
                 || !masques(p.masques(), d.photos).isEmpty() || !d.points().isEmpty() || !d.ecartes().isEmpty();
+        String conseil = "";
+        if (essai != null && !oriente) {
+            var plat = calerPlat(d, suivi);
+            if (nettementPlat(plat, essai)) return apercuPlat(d, plat, suivi);
+            // Vues de si loin et sans EXIF pour trancher, les deux hypothèses se valent.
+            if (plat != null && plat.utilisees().size() == d.photos.size() && plat.retenus() > 0.5 && plat.erreur() < 1.3 * essai.erreur()
+                    && indices.stream().noneMatch(IndiceObjectif::focaleConnue) && essai.optiques().stream().allMatch(o -> o.angleDeVue() < 25))
+                conseil = " Si ces photos montrent un document ou un mur, choisissez « " + MainView.Type.PLAT + " » en haut de la fenêtre.";
+        }
         Apercu special = apercuSimpleSpherique(d, indices, oriente, suivi);
         if (special != null) return special;
         suivi.etape("Préparation de l'aperçu…", -1);
@@ -152,7 +167,7 @@ class Assemblage {
             double echelle = (double) premiere.largeur() / premiere.reduite().cols();
             int[] pleine = {(int) (echelle * resultat.image().cols()), (int) (echelle * resultat.image().rows())};
             return new Apercu(affichable(resultat.image()), detaillee(resultat.image()), resultat.utilisees(), null, null, pleine, 360,
-                    "Le panorama est prêt à être enregistré."
+                    "Le panorama est prêt à être enregistré." + conseil
                     + (oriente ? " Son orientation, sa projection, ses masques et ses points sont sans effet : le calage précis de ces photos a échoué." : ""), null);
         }
     }
@@ -166,15 +181,70 @@ class Assemblage {
         return rendre(new Sphere(actuelle.photos, base, p.cadrage(),
                 d.regler(actuelle.simple ? p.projectionPanorama() : p.projectionSphere()), actuelle.points, actuelle.simple, actuelle.recadrer, p.retouche()), suivi);
     }
-    /** Reconnaît une photo sphérique à l'étendue que couvrent les photos raccordées. */
-    private boolean estSphere(Demande d, List<IndiceObjectif> indices, Suivi suivi) {
+
+    /** Calage servant à reconnaître le type d'image ; null s'il échoue. */
+    private AlignementSpherique.Resultat essayer(Demande d, List<IndiceObjectif> indices, Suivi suivi) {
         List<Mat> reduites = d.photos.stream().map(Photo::reduite).toList();
         try {
-            var alignement = spherique.aligner(reduites, groupes(d.photos), indices, d.manuels(), d.ecartes(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.5 * f));
-            return SphereStitcher.couvreSphere(alignement, reduites);
+            return spherique.aligner(reduites, groupes(d.photos), indices, d.manuels(), d.ecartes(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.5 * f));
         } catch (StitchException e) {
-            return false;                             // le Stitcher donnera sa propre explication
+            return null;                              // le Stitcher donnera sa propre explication
         }
+    }
+
+    // ---- Surface plate ----
+
+    private MosaiquePlate.Calage calerPlat(Demande d, Suivi suivi) throws StitchException {
+        return spherique.detecter(d.photos.stream().map(Photo::reduite).toList(), groupes(d.photos), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f)).aPlat();
+    }
+
+    /**
+     * Vrai si les photos s'accordent bien mieux entre elles quand on suppose que l'appareil s'est déplacé devant une
+     * surface plate. Dans le doute, un panorama : c'est de loin le cas le plus courant.
+     */
+    static boolean nettementPlat(MosaiquePlate.Calage plat, AlignementSpherique.Resultat panorama) {
+        return plat != null && plat.utilisees().size() >= Math.max(3, panorama.utilisees().size()) && plat.retenus() > 0.5
+                && panorama.erreur() > 4e-4 && 3 * plat.erreur() < panorama.erreur();
+    }
+
+    private Apercu apercuPlat(Demande d, MosaiquePlate.Calage brut, Suivi suivi) throws StitchException, IOException {
+        if (brut == null)
+            throw new StitchException("Ces photos ne semblent pas se chevaucher. Pour un document ou un mur, gardez environ un tiers de zone commune.");
+        List<Mat> reduites = d.photos.stream().map(Photo::reduite).toList();
+        var calage = MosaiquePlate.harmoniser(brut, reduites);
+        int[][] tailles = reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
+        int[] entiere = MosaiquePlate.taille(calage, tailles(d.photos), SphereStitcher.largeurMaxExport());
+        try (var rendu = MosaiquePlate.dessiner(calage, reduites::get, tailles, LARGEUR_APERCU, false, (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
+             Rect c = cadrePlat(rendu, d.projet.recadrer()); Mat image = new Mat(rendu.image(), c).clone()) {
+            double l = rendu.image().cols(), h = rendu.image().rows();
+            return new Apercu(affichable(image), detaillee(image), calage.utilisees(), null, null,
+                    new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, 360,
+                    "Les photos sont assemblées à plat, vues bien de face." + bouches(rendu), null, calage);
+        }
+    }
+
+    private static Rect cadrePlat(RenduSpherique.Resultat rendu, boolean recadrer) {
+        return SphereStitcher.cadre(rendu, recadrer, Cadrage.NEUTRE);
+    }
+
+    private String exporterPlat(Apercu apercu, Demande d, Enregistrement choix, Path destination, Suivi suivi) throws IOException {
+        boolean fin = choix.format() != Enregistrement.Format.JPEG && choix.seizeBits() && d.photos.stream().anyMatch(Photo::fine);
+        try (var rendu = MosaiquePlate.dessiner(apercu.plat, i -> images.charger(d.photos.get(i)), tailles(d.photos), SphereStitcher.largeurMaxExport(), fin, suivi);
+             Rect utile = cadrePlat(rendu, d.projet.recadrer())) {
+            suivi.etape("Enregistrement…", 0.95);
+            Fichier ecrit = ecrire(rendu.image(), utile, null, prise(d.photos, choix), choix, destination);
+            return "Image enregistrée : " + destination + " (" + ecrit + (fin ? ", 16 bits par couleur)." : ").");
+        }
+    }
+
+    private static String bouches(RenduSpherique.Resultat rendu) {
+        return rendu.bouches() == 0 ? "" : rendu.bouches() == 1 ? " Une petite fente entre les photos a été comblée."
+                : " " + rendu.bouches() + " petites fentes entre les photos ont été comblées.";
+    }
+
+    private static Prise prise(List<Photo> photos, Enregistrement choix) {
+        return !choix.informations() ? Prise.INCONNUE
+                : Prise.commune(photos.stream().map(Photo::fichier).distinct().map(Prise::lire).toList());
     }
 
     private Apercu apercuSpherique(Demande d, List<IndiceObjectif> indices, Suivi suivi) throws StitchException, IOException {
@@ -209,7 +279,7 @@ class Assemblage {
             double[] cadre = {c.x() / l, c.y() / h, c.width() / l, c.height() / h};
             return new Apercu(affichable(image), detaillee(image), calage.utilisees(), sphere, cadre,
                     new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, etendue,
-                    message(sphere, projete.couverture(), perte) + (SphereStitcher.nonRemplace(sphere.base) < 1e-4 ? ""
+                    message(sphere, projete.couverture(), perte) + bouches(projete) + (SphereStitcher.nonRemplace(sphere.base) < 1e-4 ? ""
                             : " " + RESTE)
                             + " " + optiques(calage), new Pivot(petit, sphere.projection, cadre));
         }
@@ -323,6 +393,7 @@ class Assemblage {
     String enregistrer(Apercu apercu, Demande d, Enregistrement choix, Path destination, Suivi suivi) throws StitchException, IOException {
         CarteGraphique.activer(d.carteGraphique);
         if (apercu.sphere != null) return exporterSphere(apercu.sphere, choix, destination, suivi);
+        if (apercu.plat != null) return exporterPlat(apercu, d, choix, destination, suivi);
         try (PointerScope memoire = new PointerScope()) {
             List<Mat> pleines = new ArrayList<>();
             for (Photo photo : d.photos) {
@@ -336,7 +407,7 @@ class Assemblage {
             suivi.etape("Enregistrement…", -1);
             Enregistrement.Limites limites = Reperage.reporter(choix.limites(), images.depuisImage(apercu.image), resultat.image());
             Fichier ecrit = ecrire(resultat.image(), new Rect(0, 0, resultat.image().cols(), resultat.image().rows()),
-                    resultat.champ(), choix.avec(limites), destination);
+                    resultat.champ(), prise(d.photos, choix), choix.avec(limites), destination);
             String ecartees = nomsEcartes(d.photos, resultat.utilisees());
             return "Panorama enregistré : " + destination + " (" + ecrit + ")."
                     + (ecartees.isEmpty() ? "" : " Photos non raccordées : " + ecartees + ".");
@@ -374,15 +445,15 @@ class Assemblage {
     }
 
     /** Applique les limites et la taille choisies à la partie {@code utile} de l'image, puis l'écrit. */
-    Fichier ecrire(Mat image, Rect utile, Champ champ, Enregistrement choix, Path destination) throws IOException {
+    Fichier ecrire(Mat image, Rect utile, Champ champ, Prise prise, Enregistrement choix, Path destination) throws IOException {
         try (Rect dedans = choix.limites().dans(utile.width(), utile.height());
              Rect garde = new Rect(utile.x() + dedans.x(), utile.y() + dedans.y(), dedans.width(), dedans.height());
              Mat partie = new Mat(image, garde)) {
             int[] t = choix.reduire(garde.width(), garde.height());
             Champ place = champ == null ? null : champ.decouper(garde).reduire(t[0], t[1]);
-            if (t[0] == garde.width() && t[1] == garde.height()) images.enregistrer(partie, place, choix, destination);
+            if (t[0] == garde.width() && t[1] == garde.height()) images.enregistrer(partie, place, prise, choix, destination);
             else try (Mat reduite = images.redimensionner(partie, t[0], t[1])) {
-                images.enregistrer(reduite, place, choix, destination);
+                images.enregistrer(reduite, place, prise, choix, destination);
             }
             return new Fichier(t[0], t[1], place);
         }
@@ -403,7 +474,7 @@ class Assemblage {
             suivi.etape("Enregistrement…", 0.95);
             // Hors projection directe, pas de métadonnées 360° : les visionneuses déformeraient l'image.
             Champ champ = projection.directe() ? Champ.complet(rendu.image().cols(), rendu.image().rows()) : null;
-            Fichier ecrit = ecrire(rendu.image(), utile, champ, choix, destination);
+            Fichier ecrit = ecrire(rendu.image(), utile, champ, prise(calee.photos, choix), choix, destination);
             if (!projection.directe())
                 return "Image enregistrée : " + destination + " (projection « " + projection + " », " + ecrit + profondeur
                         + (calee.simple ? "" : " Pour une visionneuse 360°, choisissez la projection « "
@@ -490,10 +561,11 @@ class Assemblage {
         boolean fin = choix.format() != Enregistrement.Format.JPEG && choix.seizeBits() && calee.photos.stream().anyMatch(Photo::fine);
         try (var brut = dessiner(calee, fin, suivi)) {
             int cote = Math.min(FACE_MAX, 2 * (int) Math.round(brut.image().cols() / (2 * Math.PI)));     // rien de perdu au milieu des faces
+            Prise prise = prise(calee.photos, choix);
             for (Face f : Face.values()) {
                 suivi.etape("Enregistrement des six faces…", 0.94 + 0.01 * f.ordinal());
                 try (Mat image = Retouche.vue(brut.image(), f.versSphere, cote)) {
-                    images.enregistrer(image, null, choix, f.fichier(nom));
+                    images.enregistrer(image, null, prise, choix, f.fichier(nom));
                 }
             }
             return "Six faces de " + cote + " × " + cote + " pixels enregistrées, de " + Face.DEVANT.fichier(nom) + " (devant) à "
@@ -510,9 +582,9 @@ class Assemblage {
             Sphere s = apercu.sphere;                      // la page montre l'intérieur : la projection n'y sert pas
             Apercu droit = s == null ? apercu : new Apercu(apercu.image, null, apercu.utilisees, s.avec(new MiseAPlat(
                     s.simple ? ProjectionSortie.SPHERIQUE : ProjectionSortie.EQUIRECTANGULAIRE)), apercu.cadre, apercu.pleine, apercu.etendue, "", null);
-            // Plus grand, le fichier deviendrait lourd à charger et les téléphones le réduiraient.
+            // Plus grand, le fichier deviendrait lourd à charger et les téléphones le réduiraient. Sans le lieu : la page est publique.
             enregistrer(droit, d, new Enregistrement(Enregistrement.Format.JPEG, 88, Enregistrement.Compression.NORMALE, false,
-                    Enregistrement.Taille.GRANDE, 0, Enregistrement.Limites.ENTIERES), image, suivi);
+                    Enregistrement.Taille.GRANDE, 0, Enregistrement.Limites.ENTIERES, false), image, suivi);
             Champ champ = ImageService.lireChamp(image);
             if (champ == null) try (Mat m = images.charger(image)) {
                 champ = Champ.suppose(m.cols(), m.rows());
@@ -586,7 +658,7 @@ class Assemblage {
         if (d.photos.size() < 2) throw new StitchException("Il faut au moins deux photos" + (d.projet.exclues().isEmpty() ? "." : " non écartées.") + remarque);
         Apercu apercu = calculer(d, suivi);
         String ecartees = nomsEcartes(d.photos, apercu.utilisees);
-        if (apercu.sphere != null && !ecartees.isEmpty()) remarque = " Photos non raccordées : " + ecartees + "." + remarque;
+        if ((apercu.sphere != null || apercu.plat != null) && !ecartees.isEmpty()) remarque = " Photos non raccordées : " + ecartees + "." + remarque;
         Enregistrement choix = d.projet.enregistrement();
         return enregistrer(apercu, d, choix, Lots.destination(source, choix.format()), suivi) + remarque;
     }

@@ -28,12 +28,14 @@ Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dan
 Hors Windows, ajouter `-Djavacpp.platform=linux-x86_64`, `macosx-arm64` ou `macosx-x86_64`.
 La commande `jpackage` est dans le README. `PanoCreator --verifier` contrôle le chargement des bibliothèques natives.
 
-## Deux moteurs d'assemblage
+## Trois moteurs d'assemblage
 
 - `PanoramaStitcher` : le `Stitcher` d'OpenCV, pour les panoramas simples ordinaires. 8 bits, orientation imposée.
 - `SphereStitcher` : moteur maison. `AlignementSpherique` → `Exposition` → `Coutures` → `RenduSpherique`.
   Sert aux sphères, et aux panoramas simples dès qu'il y a fisheye, objectifs mélangés, expositions multiples,
   plus de 8 bits, orientation ou projection choisie (voir `Assemblage.apercuSimpleSpherique`).
+- `MosaiquePlate` : une perspective par photo, pour une surface plate photographiée en se déplaçant (`Type.PLAT`). Essayé à partir de la
+  même `Detection` que le panorama ; `Assemblage.nettementPlat` ne le retient seul que si l'accord est bien meilleur.
 
 `SphereStitcher.Calage` ne dépend pas de la résolution : calculé sur les photos réduites pour l'aperçu, il est
 réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la même image.
@@ -71,8 +73,11 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - Points supprimés (`Projet.ecartes`) : reconnus à une petite tolérance près (`PointControle.memeDetail`), car la carte graphique ou
   un autre système les décalent un peu. Retirés avant le calage par `Detection.sans`.
 - `Assemblage.Face` : suffixes et sens des faces de cube communs à editeurPanovisu et aux logiciels de visite ; ne pas les changer.
+- `Bouchage` cherche les trous à largeur fixe (2048), pour que l'aperçu et l'export bouchent les mêmes. Le masque du rendu est complété :
+  tout nouveau rendu doit passer par lui.
+- `Prise` : seul ce qui est commun aux photos est écrit. Jamais dans une page web.
 - `Projet` : tout nouveau choix de l'utilisateur doit y être ajouté (`MainController.projet` et `reprendre`). Augmenter
-  `VERSION` si un ancien programme lirait mal le fichier ; une clé nouvelle doit rester facultative à la lecture.
+  `VERSION` si un ancien programme lirait mal le fichier, et n'annoncer cette version que si le projet en a besoin (la 2 pour `PLAT`) ; une clé nouvelle doit rester facultative à la lecture.
 
 ## Pièges
 

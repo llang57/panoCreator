@@ -11,9 +11,14 @@ import java.util.List;
  * @param qualite   du JPEG, de 1 à 100
  * @param seizeBits garde les 16 bits par couleur, si les photos et le format le permettent
  * @param largeur   en pixels, pour {@link Taille#LIBRE} seulement
+ * @param informations reporte la date, l'appareil et le lieu des photos
  */
 record Enregistrement(Format format, int qualite, Compression compression, boolean seizeBits, Taille taille, int largeur,
-                      Limites limites) {
+                      Limites limites, boolean informations) {
+
+    Enregistrement(Format format, int qualite, Compression compression, boolean seizeBits, Taille taille, int largeur, Limites limites) {
+        this(format, qualite, compression, seizeBits, taille, largeur, limites, true);
+    }
 
     enum Format {
         JPEG("JPEG : pour partager, imprimer ou publier", "Image JPEG", "jpg", "jpeg"),
@@ -96,7 +101,7 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
     }
 
     Enregistrement avec(Limites autres) {
-        return new Enregistrement(format, qualite, compression, seizeBits, taille, largeur, autres);
+        return new Enregistrement(format, qualite, compression, seizeBits, taille, largeur, autres, informations);
     }
 
     /** Taille du fichier pour une image déjà découpée. Jamais agrandie : cela n'ajouterait aucun détail. */

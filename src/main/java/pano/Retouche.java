@@ -140,7 +140,7 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
             somme += poids * couverts[y];
             total += poids;
         }
-        return new RenduSpherique.Resultat(rendu.image(), rendu.masque(), somme / total);
+        return new RenduSpherique.Resultat(rendu.image(), rendu.masque(), somme / total, rendu.bouches());
     }
 
     private static void fondre(RenduSpherique.Resultat rendu, Mat posee, float[] opacite, int premiere, int lignes, int l,
