@@ -66,6 +66,15 @@ class LotsTest {
         message = a.traiter(racine.resolve("plan.pano"), Enregistrement.Format.PNG, false, MUET);
         assertTrue(message.contains("Plane") && Files.exists(racine.resolve("plan.jpg")), message);
 
+        // Un dossier peut reprendre les réglages d'un projet, mais pas son nom ni, ici, son type de fichier.
+        Projet modele = Projet.lire(racine.resolve("plan.pano"));
+        message = a.traiter(dossier, Enregistrement.Format.TIFF, modele, false, false, MUET);
+        assertTrue(message.contains("Plane") && Files.exists(racine.resolve("salon.tif")), message);
+        images.enregistrer(PanoramaStitcherTest.scene(7), dossier.resolve("c.png"));
+        message = a.traiter(dossier, Enregistrement.Format.TIFF, modele, false, false, MUET);
+        assertTrue(message.contains("Plane") && message.contains("compte 2 photos et non 3"), message);
+        Files.delete(dossier.resolve("c.png"));
+
         // Une photo écartée ne sert pas, et ce qui la concerne est ignoré.
         Path ailleurs = racine.resolve("ailleurs.png");
         images.enregistrer(PanoramaStitcherTest.scene(7), ailleurs);

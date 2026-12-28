@@ -98,6 +98,55 @@ class TamponTest {
         assertArrayEquals(pose.centre(), autour(700, 500, 20).centre(), 1e-9);
     }
 
+    /** Largeurs, en haut et en bas, puis hauteur d'un rectangle clair de 40 sur 24 copié avec cette forme. */
+    private static int[] copie(Tampon.Forme forme, double[] rotation) {
+        Mat image = new Mat(H, L, CV_8UC3, new Scalar(90, 90, 90, 0));
+        rectangle(image, new Rect(1480, 500, 40, 24), new Scalar(200, 200, 200, 0), -1, LINE_8, 0);
+        Tampon t = autour(700, 512, 70).copier(direction(1500, 512)).ajuster(forme, Cadrage.NEUTRE);
+        if (rotation != null) t = t.apres(rotation).apres(Rotation.transposee(rotation));
+        Tampon.poser(rendu(image), Cadrage.NEUTRE, List.of(t));
+        int haut = H, bas = 0;
+        var p = image.ptr(0, 0);
+        for (int y = 430; y < 595; y++)
+            if ((p.get(3L * (y * L + 700)) & 0xFF) > 145) {
+                haut = Math.min(haut, y);
+                bas = Math.max(bas, y);
+            }
+        int[] r = {0, 0, bas - haut + 1};
+        for (int x = 620; x < 780; x++) {
+            if ((p.get(3L * ((haut + 2) * L + x)) & 0xFF) > 145) r[0]++;
+            if ((p.get(3L * ((bas - 2) * L + x)) & 0xFF) > 145) r[1]++;
+        }
+        return r;
+    }
+
+    @Test
+    void deformeLeMorceauCopie() {
+        proche(new int[]{40, 40, 24}, copie(Tampon.Forme.NEUTRE, null));
+        proche(new int[]{60, 60, 24}, copie(new Tampon.Forme(1.5, 1, 0, 0), null));
+        proche(new int[]{40, 40, 48}, copie(new Tampon.Forme(1, 2, 0, 0), null));
+        proche(new int[]{24, 24, 40}, copie(new Tampon.Forme(1, 1, 90, 0), null));
+        // Étiré avant d'être tourné : c'est la largeur du morceau qui change, pas celle de l'image.
+        proche(new int[]{24, 24, 60}, copie(new Tampon.Forme(1.5, 1, 90, 0), Rotation.exponentielle(0.5, 1, -0.3)));
+        int[] t = copie(new Tampon.Forme(1, 2, 0, 1), null);
+        assertTrue(t[0] < 37 && t[1] > 43, "plus large en bas : " + java.util.Arrays.toString(t));
+        t = copie(new Tampon.Forme(1, 2, 0, -1), null);
+        assertTrue(t[0] > 43 && t[1] < 37, "plus large en haut : " + java.util.Arrays.toString(t));
+    }
+
+    private static void proche(int[] voulu, int[] obtenu) {
+        for (int k = 0; k < 3; k++) assertEquals(voulu[k], obtenu[k], 2, java.util.Arrays.toString(obtenu));
+    }
+
+    /** Vers la droite, le curseur tourne dans le sens horaire. */
+    @Test
+    void tourneDansLeSensHoraire() {
+        Mat image = new Mat(H, L, CV_8UC3, new Scalar(90, 90, 90, 0));
+        rectangle(image, new Rect(1500, 508, 40, 8), new Scalar(200, 200, 200, 0), -1, LINE_8, 0);      // vers la droite du milieu
+        Tampon.poser(rendu(image), Cadrage.NEUTRE, List.of(autour(700, 512, 70).copier(direction(1500, 512)).ajuster(new Tampon.Forme(1, 1, 90, 0), Cadrage.NEUTRE)));
+        assertTrue((image.ptr(540, 700).get(0) & 0xFF) > 150 && (image.ptr(484, 700).get(0) & 0xFF) < 120, "vers le bas");
+    }
+
     /** Ce qui est derrière l'appareil, ou à cheval sur les deux bords de l'image, se retouche comme le reste. */
     @Test
     void suitLOrientationEtLeBordDeLImage() {

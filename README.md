@@ -175,8 +175,12 @@ signale. Les expositions d'une même vue ne forment qu'une image : peindre sur l
 « Effacer un défaut… », dans le menu Options, recouvre un petit défaut (câble, tache, reflet, trépied) avec un endroit voisin :
 
 - entourez-le avec la souris : le programme cherche l'endroit qui ressemble le plus à son pourtour, le recopie et accorde les couleurs ;
+- quatre curseurs ajustent le morceau copié, et l'image suit : largeur et hauteur (de 50 à 200 %), rotation (jusqu'à 90° de chaque côté)
+  et trapèze (plus large en haut ou en bas), pour suivre des lattes, un carrelage ou une corniche qui fuient ;
 - « Copier un autre endroit » essaie l'endroit suivant, un clic dans l'image choisit soi-même l'endroit à copier ;
 - « Retirer la dernière retouche » et Ctrl+Z reviennent en arrière, « Terminer » referme l'outil.
+
+![Le lustre du milieu effacé, remplacé par le plafond voisin](docs/captures/defaut.jpg)
 
 Le défaut est entouré en jaune, l'endroit copié en pointillé bleu. Le résultat est très bon sur un parquet, un ciel, une pelouse ou un
 mur, moins sur un décor chargé : quand une autre photo montre l'endroit sans l'objet, un masque reste préférable. Les retouches suivent
@@ -204,6 +208,19 @@ points, les masques, le centre, la projection, l'objectif indiqué et les autres
 Les photos n'y sont pas : gardez-les. Le projet les retrouve si vous déplacez l'ensemble, ou si elles sont à côté de lui.
 S'il en manque, elles sont nommées, et le fichier du projet n'est pas remplacé sans vous demander son nom. À la fermeture, le
 programme propose d'enregistrer un travail fait à la main.
+
+### Reprendre les réglages d'un autre projet
+
+Avec une tête panoramique, les photos se suivent toujours dans les mêmes directions. Réussissez un panorama, enregistrez son projet, puis
+importez la série suivante et choisissez Fichier > « Reprendre les réglages d'un projet… ». Type d'image, projection, centre, tons, couleurs,
+objectif et enregistrement sont repris. Si les deux séries comptent autant de photos :
+
+- une photo sans détail (ciel, plafond uni) que rien ne raccorde est placée comme dans le projet choisi. Il faut pour cela que les
+  photos raccordées confirment, à quelques degrés près, que les deux séries suivent les mêmes directions ;
+- les masques peuvent être repris aussi, ce qui est utile pour un trépied, toujours au même endroit des photos.
+
+Points, retouches et photos écartées ne sont pas repris : ils tiennent au contenu des images. « Annuler » ramène les réglages d'avant.
+Le traitement par lots propose la même chose pour tous ses dossiers.
 
 ## Enregistrer
 
@@ -246,6 +263,8 @@ Le bas de la face `_u` et le haut de la face `_d` touchent la face avant. JPEG, 
 - un **dossier** de photos donne un panorama entièrement automatique ; un dossier qui contient des sous-dossiers en donne
   un par sous-dossier ;
 - un **projet** `.pano` garde ses réglages, y compris ceux de l'enregistrement.
+
+« Reprendre ceux d'un projet… » applique aux dossiers les réglages d'un panorama déjà réussi, avec ses masques si vous le demandez.
 
 Le résultat est écrit à côté du dossier ou du projet, sous le même nom, sans jamais remplacer un fichier. Un échec est
 expliqué dans la liste et n'arrête pas les suivants.
@@ -421,6 +440,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Lots`, `FenetreLots` | Traitement par lots : choix des panoramas, noms des fichiers, fenêtre |
 | `PageWeb` | Page web autonome (`resources/pano/page.html`) |
 | `Tampon` | Défaut entouré, recouvert par un endroit voisin |
+| `Gabarit` | Photos sans raccord placées comme dans un projet déjà réussi |
 | `Retouche` | Sol extrait à plat, puis remis dans la sphère |
 | `PanoramaStitcher` | Panorama simple (`Stitcher` d'OpenCV) et recadrage |
 | `MosaiquePlate` | Surfaces plates : perspectives, ajustement global et rendu |

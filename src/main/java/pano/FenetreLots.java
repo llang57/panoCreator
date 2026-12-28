@@ -9,10 +9,12 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -51,6 +53,10 @@ class FenetreLots extends Stage {
     final Button lancer = new Button("Lancer"), arreter = new Button("Arrêter");
     private final Button dossier = new Button("Ajouter un dossier…"), projets = new Button("Ajouter des projets…"), retirer = new Button("Retirer");
     final ComboBox<Enregistrement.Format> format = new ComboBox<>();
+    private final Button choisirModele = new Button("Reprendre ceux d'un projet…"), automatiques = new Button("Automatiques");
+    private final Label nomModele = new Label();
+    final CheckBox masques = new CheckBox("avec ses masques");
+    private Projet modele;                                 // null : tout est automatique
     final Label message = new Label();
     private File dernier;
 
@@ -99,6 +105,26 @@ class FenetreLots extends Stage {
         HBox haut = new HBox(8, dossier, projets, retirer, ressort, nomFormat, format);
         haut.setAlignment(Pos.CENTER_LEFT);
 
+        choisirModele.setOnAction(e -> {
+            FileChooser choix = new FileChooser();
+            choix.setTitle("Reprendre les réglages d'un projet");
+            choix.getExtensionFilters().add(new FileChooser.ExtensionFilter("Projet PanoCreator", "*." + Projet.EXTENSION));
+            if (dernier != null && dernier.isDirectory()) choix.setInitialDirectory(dernier);
+            File f = choix.showOpenDialog(this);
+            if (f != null) reprendre(f.toPath());
+        });
+        automatiques.setOnAction(e -> reprendre(null));
+        masques.setTooltip(new Tooltip("Utile si le trépied se trouve toujours au même endroit des photos."));
+        for (Region r : new Region[]{choisirModele, automatiques, masques}) {
+            r.disableProperty().bind(occupee);
+            r.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        for (Region r : new Region[]{automatiques, masques}) r.managedProperty().bind(r.visibleProperty());
+        nomModele.setMinWidth(0);
+        HBox reglages = new HBox(8, nomModele, masques, choisirModele, automatiques);
+        reglages.setAlignment(Pos.CENTER_LEFT);
+        reprendre(null);
+
         lancer.getStyleClass().add("principal");
         lancer.setOnAction(e -> {
             // Relancer reprend aussi les échecs : la cause a pu être corrigée.
@@ -118,7 +144,7 @@ class FenetreLots extends Stage {
         bas.setAlignment(Pos.CENTER_LEFT);
         for (Region r : new Region[]{dossier, projets, retirer, nomFormat, lancer, arreter}) r.setMinWidth(Region.USE_PREF_SIZE);
 
-        VBox racine = new VBox(12, aide, haut, liste, bas);
+        VBox racine = new VBox(12, aide, haut, reglages, liste, bas);
         racine.getStyleClass().add("fenetre");
         racine.setOnDragOver(e -> {
             if (e.getDragboard().hasFiles() && !occupee.get()) e.acceptTransferModes(TransferMode.COPY);
@@ -149,6 +175,26 @@ class FenetreLots extends Stage {
             }
         }
         message.setText(travaux.size() > avant ? "" : "Rien de nouveau à ajouter : il faut au moins deux photos dans un dossier.");
+    }
+
+    /** Projet dont les dossiers reprennent les réglages ; null pour revenir à l'automatique. */
+    void reprendre(Path projet) {
+        try {
+            modele = projet == null ? null : Projet.lire(projet);
+        } catch (IOException e) {
+            message.setText(e instanceof java.nio.file.FileSystemException ? Assemblage.expliquer(e) : e.getMessage());
+            return;
+        }
+        message.setText("");
+        nomModele.setText("Réglages des dossiers : " + (modele == null ? "automatiques" : "ceux de « " + projet.getFileName() + " »"));
+        automatiques.setVisible(modele != null);
+        masques.setVisible(modele != null && !modele.masques().isEmpty());
+        masques.setSelected(false);
+        if (modele != null) format.setValue(modele.enregistrement().format());
+    }
+
+    Projet modele() {
+        return modele;
     }
 
     ReadOnlyBooleanProperty occupeeProperty() {

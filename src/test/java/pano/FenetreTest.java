@@ -220,6 +220,29 @@ class FenetreTest {
                 return null;
             });
             attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            // Le morceau copié se déforme aux curseurs, et une seule annulation le remet comme avant.
+            int[] droite = surFenetre(() -> {
+                assertFalse(vue.deformation.isDisabled());
+                int[] p = pixels(vue);
+                vue.rotationCopie.setValueChanging(true);
+                vue.rotationCopie.setValue(20);
+                vue.rotationCopie.setValue(40);
+                vue.rotationCopie.setValueChanging(false);
+                assertTrue(vue.enregistrer.isDisabled(), "l'aperçu est recalculé");
+                return p;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertFalse(Arrays.equals(droite, pixels(vue)), "la copie a tourné");
+                vue.annuler.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertArrayEquals(droite, pixels(vue));
+                assertEquals(0, vue.rotationCopie.getValue());
+                return null;
+            });
             assertTrue(Files.exists(retouchee), surFenetre(vue.statut::getText));
             surFenetre(() -> {
                 vue.annuler.fire();
@@ -303,6 +326,37 @@ class FenetreTest {
                 assertFalse(controleur.fenetreMasques.vider.isDisabled(), "le masque est revenu");
                 return null;
             });
+            // D'autres photos reprennent tous les réglages de ce projet : prises de la même façon, elles donnent la même image.
+            surFenetre(() -> {
+                vue.vider.fire();
+                assertTrue(vue.reprendreReglages.isDisable());
+                controleur.importer(List.of(avant.resolve("a.png"), avant.resolve("b.png")));
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            Projet modele = Projet.lire(fichier);
+            surFenetre(() -> {
+                assertFalse(vue.reprendreReglages.isDisable());
+                assertNotEquals(ProjectionSortie.PANINI, vue.projection.getValue());
+                controleur.reprendreReglages(modele, true);
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertEquals(ProjectionSortie.PANINI, vue.projection.getValue());
+                assertEquals(apercu.getWidth(), vue.apercu.getImage().getWidth());
+                assertEquals(apercu.getHeight(), vue.apercu.getImage().getHeight());
+                assertTrue(controleur.travailNonEnregistre());
+                vue.annuler.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            surFenetre(() -> {
+                assertNotEquals(ProjectionSortie.PANINI, vue.projection.getValue(), "annuler ramène les réglages d'avant");
+                controleur.ouvrirProjet(fichier);
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
             // Une photo a disparu : on le dit, et le fichier d'origine ne sera pas écrasé par mégarde.
             Path incomplet = avant.resolve("incomplet.pano");
             surFenetre(() -> {
@@ -355,6 +409,11 @@ class FenetreTest {
                 FenetreLots f = controleur.fenetreLots;
                 f.ajouter(List.of(dossier.resolve("lots/abime.pano"), dossier.resolve("lots")));
                 assertEquals(2, f.travaux.size());
+                f.reprendre(dossier.resolve("lots/abime.pano"));
+                assertTrue(f.message.getText().contains("abîmé") && f.modele() == null, f.message.getText());
+                f.reprendre(fichier);
+                assertTrue(f.modele() != null && f.masques.isVisible());
+                f.reprendre(null);
                 f.lancer.fire();
                 assertTrue(vue.enregistrer.isDisabled() && !f.arreter.isDisabled());
                 return null;
@@ -502,7 +561,7 @@ class FenetreTest {
 
             FenetreAide aide = surFenetre(() -> new FenetreAide(null, adresse -> { }));
             attendre(() -> aide.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
-            assertEquals(12, surFenetre(() -> aide.page.getEngine().executeScript(
+            assertEquals(13, surFenetre(() -> aide.page.getEngine().executeScript(
                     "Array.from(document.images).filter(i => i.naturalWidth > 0).length")), "captures affichées");
             surFenetre(() -> {
                 Icone.poserPartout();

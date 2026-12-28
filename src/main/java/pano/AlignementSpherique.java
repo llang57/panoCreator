@@ -29,16 +29,26 @@ class AlignementSpherique {
      * @param erreur    erreur typique de raccord, en fraction du grand côté de la photo
      * @param ecarts    écart de chaque point manuel, dans la même unité ; NaN si une photo n'est pas placée
      * @param communs   points trouvés automatiquement et retenus pour le calage
+     * @param reprises  photos sans raccord, placées comme dans un autre projet
      */
     record Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts,
-                    List<Commun> communs) {
+                    List<Commun> communs, Set<Integer> reprises) {
+
+        Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts, List<Commun> communs) {
+            this(objectifs, groupes, rotations, erreur, ecarts, communs, Set.of());
+        }
+
         /** Objectif de la photo i. */
         Objectif objectif(int i) {
             return objectifs[groupes[i]];
         }
 
         Resultat avec(double[][] nouvelles) {
-            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs);
+            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, reprises);
+        }
+
+        Resultat avecReprises(double[][] nouvelles, Set<Integer> placees) {
+            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, placees);
         }
 
         /** Objectifs des photos placées. */

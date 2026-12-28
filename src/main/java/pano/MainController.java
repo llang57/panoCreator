@@ -73,6 +73,7 @@ class MainController {
     private Image imageDecoupee;                          // celle à laquelle s'appliquent les limites du dernier choix
     FenetreEnregistrement fenetreEnregistrement;
     private Map<String, double[]> reperes = Map.of();     // photos du dernier calage, pour garder l'orientation au suivant
+    private Map<String, double[]> gabarit = Map.of();     // places reprises d'un autre projet, pour les photos sans raccord
     private boolean orientable;                           // panorama simple confié au moteur sphérique, seul orientable
     FenetrePoints fenetrePoints;
     private final Map<String, Masque> masques = new HashMap<>();
@@ -108,6 +109,9 @@ class MainController {
     private boolean projetOuvert;                         // le prochain aperçu est celui du projet : ses limites s'y appliquent
     private Task<?> apercuEnCours;
     private final PauseTransition attenteReglages = new PauseTransition(Duration.millis(250));
+    /** Plus court que {@link #attenteReglages} et jamais repoussé : l'image suit le curseur. */
+    private final PauseTransition attenteForme = new PauseTransition(Duration.millis(40));
+    private boolean formeRelue;                           // les curseurs changent sans que l'utilisateur y touche
     private int importsEnCours;
     private boolean exportEnCours;
     private String avertissementImport = "";
@@ -138,6 +142,7 @@ class MainController {
         vue.ouvrirProjet.setOnAction(e -> choisirProjet());
         vue.enregistrerProjet.setOnAction(e -> enregistrerProjet());
         vue.enregistrerProjetSous.setOnAction(e -> enregistrerProjetSous());
+        vue.reprendreReglages.setOnAction(e -> choisirModele());
         vue.voir.setOnAction(e -> visualiserResultat());
         vue.ouvrirPanorama.setOnAction(e -> choisirPanorama());
         vue.setOnDragOver(this::survoler);
@@ -175,6 +180,18 @@ class MainController {
         vue.terminerDefauts.setOnAction(e -> entourer(false));
         vue.ailleurs.setOnAction(e -> changerTampon(tampons.getLast().ailleurs()));
         vue.oterDefaut.setOnAction(e -> changerTampon(null));
+        for (javafx.scene.control.Slider s : List.of(vue.largeurCopie, vue.hauteurCopie, vue.rotationCopie, vue.trapezeCopie)) {
+            s.valueProperty().addListener((o, avant, apres) -> deformer());
+            s.valueChangingProperty().addListener((o, avant, apres) -> actualiserBoutons());      // l'étape est notée au relâchement
+        }
+        vue.formeNeutre.setOnAction(e -> {
+            vue.regler(Tampon.Forme.NEUTRE);
+            deformer();
+        });
+        attenteForme.setOnFinished(e -> {
+            if (apercuEnCours != null && apercuEnCours.isRunning()) attenteForme.play();          // laisser l'image précédente s'afficher
+            else appliquerReglages();
+        });
         vue.apercu.boucle = this::recouvrir;
         vue.apercu.glissement = this::glisser;
         vue.annuler.setOnAction(e -> annuler());
@@ -368,7 +385,7 @@ class MainController {
         exclues.clear();
         positions.clear();
         masques.clear();
-        reperes = Map.of();
+        reperes = gabarit = Map.of();
         retouche = null;
         cadrage = Cadrage.NEUTRE;
         orientable = false;
@@ -397,7 +414,7 @@ class MainController {
         return new Projet(photos.stream().map(p -> new Projet.Reference(p.fichier(), p.partie())).toList(), vue.type.getValue(),
                 List.copyOf(points), List.copyOf(pointsEcartes), Set.copyOf(exclues), Map.copyOf(positions), Map.copyOf(masques), objectifs, cadrage, reperes, orientable,
                 projectionPanorama, projectionSphere, Map.copyOf(reglages), vue.tons(), vue.recadrer.isSelected(),
-                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche, couleurs, List.copyOf(tampons));
+                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche, couleurs, List.copyOf(tampons), gabarit);
     }
 
     /** Vrai s'il y a quelque chose à perdre : on ne demande rien à qui a seulement assemblé des photos. */
@@ -405,7 +422,7 @@ class MainController {
         if (photos.isEmpty()) return false;
         if (projetEnregistre == null)
             return !points.isEmpty() || !pointsEcartes.isEmpty() || !exclues.isEmpty() || !positions.isEmpty() || !masques.isEmpty() || cadrage != Cadrage.NEUTRE
-                    || !couleurs.neutre() || !tampons.isEmpty() || retouche != null && retouche.posee();
+                    || !couleurs.neutre() || !tampons.isEmpty() || !gabarit.isEmpty() || retouche != null && retouche.posee();
         return orientations != orientationsEnregistrees || !projet().empreinte().equals(projetEnregistre);
     }
 
@@ -532,6 +549,50 @@ class MainController {
         historique.recommencer(etape());
     }
 
+    private void choisirModele() {
+        FileChooser dialogue = dialogueProjet("Reprendre les réglages d'un projet");
+        dialogue.setInitialDirectory(dossierInitial());
+        File choix = dialogue.showOpenDialog(vue.getScene().getWindow());
+        if (choix == null) return;
+        Projet modele;
+        try {
+            modele = Projet.lire(choix.toPath());
+        } catch (IOException e) {
+            e.printStackTrace();
+            annoncer(e instanceof java.nio.file.FileSystemException ? Assemblage.expliquer(e) : e.getMessage(), true);
+            return;
+        }
+        if (modele.masques().isEmpty() || modele.photos().size() != photos.size()) {
+            reprendreReglages(modele, false);
+            return;
+        }
+        ButtonType avec = new ButtonType("Avec les masques", ButtonBar.ButtonData.YES), sans = new ButtonType("Sans les masques", ButtonBar.ButtonData.NO);
+        Alert question = new Alert(Alert.AlertType.CONFIRMATION, "C'est utile si le trépied se trouve toujours au même endroit des photos, "
+                + "mais pas pour un passant.", avec, sans, new ButtonType("Annuler", ButtonBar.ButtonData.CANCEL_CLOSE));
+        question.initOwner(vue.getScene().getWindow());
+        question.setTitle("Pano Creator");
+        question.setHeaderText("Reprendre aussi ce qui est peint sur les photos ?");
+        question.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        ButtonType reponse = question.showAndWait().orElse(null);
+        if (reponse == avec || reponse == sans) reprendreReglages(modele, reponse == avec);
+    }
+
+    /** Applique aux photos présentes les réglages d'un autre projet ; « Annuler » ramène les précédents. */
+    void reprendreReglages(Projet modele, boolean avecMasques) {
+        if (photos.isEmpty() || exportEnCours || importsEnCours > 0) return;
+        noterEtape();
+        Projet p = projet().selon(modele, photos, avecMasques);
+        remettre(p, List.copyOf(photos));
+        orientations = ++dernierNumero;
+        dernierChoix = p.enregistrement();
+        projetOuvert = true;                                   // ses limites s'appliquent au prochain aperçu
+        objectifsDemandes.addAll(p.objectifs().keySet());
+        proposerProjections();
+        if (fenetreMasques != null) fenetreMasques.oublierTraits();
+        photosModifiees();
+        avertissementImport = modele.ecartDeNombre(photos.size());
+    }
+
     /** Remet tous les choix, sans rien recalculer. */
     private void remettre(Projet p, List<Photo> lues) {
         photos.clear();
@@ -550,6 +611,7 @@ class MainController {
         orientable = p.orientable();
         cadrage = p.cadrage();
         reperes = p.reperes();
+        gabarit = p.gabarit();
         // Annuler la pose ne doit pas faire oublier l'endroit d'où vient l'image du sol.
         retouche = p.retouche() != null || retouche == null ? p.retouche() : retouche.sansImage();
         photos.addAll(lues);
@@ -572,7 +634,7 @@ class MainController {
     }
 
     private void noterEtape() {
-        if (vue.clairs.isValueChanging() || vue.moyens.isValueChanging() || vue.fonces.isValueChanging() || vue.reglage.isValueChanging()
+        if (vue.clairs.isValueChanging() || vue.moyens.isValueChanging() || vue.fonces.isValueChanging() || vue.reglage.isValueChanging() || vue.deformationEnCours()
                 || fenetreCouleurs != null && fenetreCouleurs.enMouvement()) return;
         historique.noter(etape());
         actualiserHistorique();
@@ -769,7 +831,20 @@ class MainController {
         montrerTampon();
     }
 
+    private void deformer() {
+        if (formeRelue || tampons.isEmpty() || sphere == null || tampons.getLast().forme().equals(vue.forme())) return;
+        tampons.add(tampons.removeLast().ajuster(vue.forme(), sphere.cadrage()));
+        montrerTampon();
+        actualiserBoutons();
+        attenteForme.play();
+    }
+
     private void montrerTampon() {
+        if (!vue.deformationEnCours()) {
+            formeRelue = true;
+            vue.regler(tampons.isEmpty() ? Tampon.Forme.NEUTRE : tampons.getLast().forme());
+            formeRelue = false;
+        }
         if (!vue.apercu.entourant.get() || tampons.isEmpty() || sphere == null || apercu.pivot() == null) {
             vue.apercu.montrerZones(List.of(), List.of());
             return;
@@ -1302,6 +1377,8 @@ class MainController {
         if (travaux.isEmpty()) return;
         FenetreLots fenetre = fenetreLots;
         Enregistrement.Format format = fenetre.format.getValue();
+        Projet modele = fenetre.modele();
+        boolean masques = fenetre.masques.isSelected();
         boolean carte = vue.carteGraphique.isSelected();
         arretLots = false;
         fenetre.occuper(true);
@@ -1321,7 +1398,7 @@ class MainController {
                         Platform.runLater(() -> fenetre.changer(t, FenetreLots.Etat.EN_COURS, texte));
                     };
                     try {
-                        String message = assemblage.traiter(t.source, format, carte, suivi);
+                        String message = assemblage.traiter(t.source, format, modele, masques, carte, suivi);
                         Platform.runLater(() -> fenetre.changer(t, FenetreLots.Etat.FAIT, message));
                     } catch (CancellationException e) {
                         Platform.runLater(() -> fenetre.changer(t, FenetreLots.Etat.ATTENTE, "Arrêté, à refaire"));
@@ -1379,6 +1456,7 @@ class MainController {
         vue.ouvrirProjet.setDisable(exportEnCours || importsEnCours > 0);
         vue.enregistrerProjet.setDisable(exportEnCours || importsEnCours > 0 || photos.isEmpty());
         vue.enregistrerProjetSous.setDisable(vue.enregistrerProjet.isDisable());
+        vue.reprendreReglages.setDisable(vue.enregistrerProjet.isDisable());
         vue.reglageProjection.setDisable(exportEnCours || vue.apercu.getImage() == null);
         vue.projection.setDisable(exportEnCours || vue.apercu.getImage() == null);
         vue.points.setDisable(exportEnCours || utiles().size() < 2 || vue.enPlat.get());
@@ -1391,6 +1469,7 @@ class MainController {
         vue.recouvrement.setDisable(vue.couleurs.isDisable());
         vue.ailleurs.setDisable(tampons.isEmpty());
         vue.oterDefaut.setDisable(tampons.isEmpty());
+        vue.deformation.setDisable(tampons.isEmpty() || tampons.getLast().deplacement() == null);
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
         vue.objectifs.setDisable(exportEnCours || photos.stream().noneMatch(p -> p.partie() == Photo.Partie.ENTIERE));
         if (fenetreObjectifs != null && (exportEnCours || photos.isEmpty())) fenetreObjectifs.hide();

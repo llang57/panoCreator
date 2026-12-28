@@ -60,6 +60,16 @@ class Assemblage {
                     new double[]{c.ua(), c.va(), c.ub(), c.vb()})).toList();
         }
 
+        /** Une position donnée à la main passe avant celle d'un autre projet. */
+        Map<Integer, double[]> gabarit() {
+            Map<Integer, double[]> parIndice = new HashMap<>();
+            for (int i = 0; i < photos.size(); i++) {
+                String id = photos.get(i).id();
+                if (projet.gabarit().containsKey(id) && !projet.positions().containsKey(id)) parIndice.put(i, projet.gabarit().get(id));
+            }
+            return parIndice;
+        }
+
         Map<Integer, Position> positions() {
             Map<Integer, Position> parIndice = new HashMap<>();
             for (int i = 0; i < photos.size(); i++) {
@@ -193,7 +203,7 @@ class Assemblage {
     private AlignementSpherique.Resultat essayer(Demande d, List<IndiceObjectif> indices, Suivi suivi) {
         List<Mat> reduites = d.photos.stream().map(Photo::reduite).toList();
         try {
-            return spherique.aligner(reduites, groupes(d.photos), indices, d.manuels(), d.ecartes(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.5 * f));
+            return spherique.aligner(reduites, groupes(d.photos), indices, d.manuels(), d.ecartes(), d.gabarit(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.5 * f));
         } catch (StitchException e) {
             return null;                              // le Stitcher donnera sa propre explication
         }
@@ -260,7 +270,7 @@ class Assemblage {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
         try {
-            calage = spherique.caler(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.positions(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
+            calage = spherique.caler(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.positions(), d.gabarit(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
         } catch (StitchException e) {
             if (indices.stream().noneMatch(IndiceObjectif::impose)) throw e;
             throw new StitchException(e.getMessage() + " Vérifiez aussi l'objectif indiqué dans le menu Options.");
@@ -273,7 +283,7 @@ class Assemblage {
 
     Apercu rendre(Sphere demandee, Suivi suivi) throws IOException {
         var calage = demandee.calage;
-        var rendu = demandee.avec(List.of()).retoucher(spherique.apercu(calage, LARGEUR_APERCU, suivi), demandee.solReduit());
+        var rendu = sansRetouche(demandee, suivi);
         // L'endroit à copier est cherché une fois pour toutes ici : l'enregistrement le reprendra.
         Sphere sphere = demandee.avec(Tampon.poser(rendu, demandee.cadrage, demandee.tampons));
         double perte = sphere.projection.perte(rendu.masque()), etendue = MiseAPlat.etendue(rendu.masque());
@@ -292,8 +302,31 @@ class Assemblage {
                             : " " + RESTE)
                             + (sphere.tampons.stream().allMatch(t -> t.deplacement() != null) ? ""
                             : " Rien ne ressemble au tour d'un des défauts entourés : cliquez sur l'endroit à copier.")
-                            + " " + optiques(calage), new Pivot(petit, sphere.projection, cadre));
+                            + reprises(calage) + " " + optiques(calage), new Pivot(petit, sphere.projection, cadre));
         }
+    }
+
+    /** Rendu d'un aperçu avant d'y recouvrir les défauts, gardé pour que la retouche suive les curseurs. */
+    private record Fond(SphereStitcher.Calage base, Cadrage cadrage, Retouche retouche, RenduSpherique.Resultat rendu) {
+    }
+
+    private Fond fond;
+
+    /** Une copie, à modifier librement. */
+    private RenduSpherique.Resultat sansRetouche(Sphere s, Suivi suivi) throws IOException {
+        if (fond == null || fond.base != s.base || fond.cadrage != s.cadrage || fond.retouche != s.retouche) {
+            if (fond != null) fond.rendu.close();
+            fond = null;                                   // en cas d'échec du rendu
+            fond = new Fond(s.base, s.cadrage, s.retouche, s.avec(List.of()).retoucher(spherique.apercu(s.calage, LARGEUR_APERCU, suivi), s.solReduit()));
+        }
+        var r = fond.rendu;
+        return new RenduSpherique.Resultat(r.image().clone(), r.masque().clone(), r.couverture(), r.bouches());
+    }
+
+    private static String reprises(SphereStitcher.Calage calage) {
+        int n = calage.alignement().reprises().size();
+        return n == 0 ? "" : n == 1 ? " Une photo sans raccord est placée comme dans le projet repris."
+                : " " + n + " photos sans raccord sont placées comme dans le projet repris.";
     }
 
     static String message(Sphere sphere, double couverture, double perte) {
@@ -313,11 +346,11 @@ class Assemblage {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
         try {
-            var alignement = spherique.aligner(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
+            var alignement = spherique.aligner(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.gabarit(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
             var piles = FusionExpositions.detecter(reduites, alignement);
             int vues = alignement.utilisees().size() - piles.stream().mapToInt(pile -> pile.autres().length).sum();
             boolean toutes = alignement.utilisees().size() == selection.size();
-            boolean special = oriente || !piles.isEmpty() || toutes && alignement.optiques().size() > 1
+            boolean special = oriente || !alignement.reprises().isEmpty() || !piles.isEmpty() || toutes && alignement.optiques().size() > 1
                     || toutes && selection.stream().anyMatch(Photo::fine)      // le Stitcher ne connaît que les 8 bits
                     || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
             if (!special || vues < 2) return null;
@@ -660,8 +693,18 @@ class Assemblage {
         return new Ouvert(projet, lues, absentes);
     }
 
-    /** Assemble un dossier de photos ou un projet, du début à la fin ; renvoie un message pour l'utilisateur. */
     String traiter(Path source, Enregistrement.Format format, boolean carteGraphique, Suivi suivi) throws StitchException, IOException {
+        return traiter(source, format, null, false, carteGraphique, suivi);
+    }
+
+    /**
+     * Assemble un dossier de photos ou un projet, du début à la fin ; renvoie un message pour l'utilisateur.
+     *
+     * @param modele  projet dont les dossiers reprennent les réglages ; null pour tout laisser automatique
+     * @param masques reprendre aussi ses masques
+     */
+    String traiter(Path source, Enregistrement.Format format, Projet modele, boolean masques, boolean carteGraphique, Suivi suivi)
+            throws StitchException, IOException {
         Demande d;
         String remarque = "";
         if (Files.isDirectory(source)) {
@@ -677,7 +720,14 @@ class Assemblage {
                 }
             }
             if (!refusees.isEmpty()) remarque = " Fichiers illisibles : " + String.join(", ", refusees) + ".";
-            d = new Demande(Projet.vierge(lues, Enregistrement.parDefaut(format)), lues, carteGraphique);
+            Projet projet = Projet.vierge(lues, Enregistrement.parDefaut(format));
+            if (modele != null) {
+                projet = projet.selon(modele, lues, masques);
+                if (projet.enregistrement().format() != format)
+                    projet = projet.avec(Enregistrement.parDefaut(format).avec(projet.enregistrement().limites()));
+                remarque += modele.ecartDeNombre(lues.size());
+            }
+            d = new Demande(projet, lues, carteGraphique);
         } else {
             Ouvert o = ouvrir(source, suivi);
             if (!o.absentes.isEmpty()) throw new StitchException("Fichiers introuvables : " + String.join(", ", o.absentes) + ".");

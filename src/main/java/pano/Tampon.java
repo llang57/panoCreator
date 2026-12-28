@@ -26,8 +26,40 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
  * @param contour     directions du tour de la zone à recouvrir
  * @param visee       direction de l'endroit à copier choisi par l'utilisateur ; null pour le chercher
  * @param deplacement rotation qui mène de la zone à l'endroit copié ; null tant qu'il n'a pas été cherché, ou s'il n'y en a pas
+ * @param forme       déformation du morceau copié
+ * @param bas         direction du bas quand {@code forme} a été choisie : redresser le panorama ensuite ne doit pas la changer ;
+ *                    null si le morceau n'est pas déformé
  */
-record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] deplacement) {
+record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] deplacement, Forme forme, double[] bas) {
+
+    /**
+     * Le morceau copié est étiré, puis mis en trapèze, puis tourné, autour de son milieu.
+     *
+     * @param largeur,hauteur 1 pour la taille d'origine
+     * @param rotation        en degrés, positive dans le sens horaire
+     * @param trapeze         de -1 (plus large en haut) à 1 (plus large en bas)
+     */
+    record Forme(double largeur, double hauteur, double rotation, double trapeze) {
+        static final Forme NEUTRE = new Forme(1, 1, 0, 0);
+        static final double ETIREMENT_MAX = 2, ROTATION_MAX = 90;
+        private static final double PENTE = 0.4;
+
+        static Forme de(double... v) {
+            return new Forme(Math.clamp(v[0], 1 / ETIREMENT_MAX, ETIREMENT_MAX), Math.clamp(v[1], 1 / ETIREMENT_MAX, ETIREMENT_MAX),
+                    Math.clamp(v[2], -ROTATION_MAX, ROTATION_MAX), Math.clamp(v[3], -1, 1));
+        }
+
+        /** Point du morceau d'origine qui arrive en (x, y) une fois déformé. */
+        private double[] avant(double x, double y, double rayon) {
+            double a = Math.toRadians(rotation), c = Math.cos(a), s = Math.sin(a), u = c * x + s * y, v = c * y - s * x;
+            double w = 1 + PENTE * trapeze * v / rayon;            // une vraie perspective : les droites restent droites
+            return new double[]{u / w / largeur, v / w / hauteur};
+        }
+    }
+
+    private Tampon(long cle, int essai, double[][] contour, double[] visee, double[] deplacement) {
+        this(cle, essai, contour, visee, deplacement, Forme.NEUTRE, null);
+    }
 
     private static final AtomicLong CLES = new AtomicLong();
     /** Au-delà, ce ne serait plus un défaut, et la vue à plat de la zone s'étirerait trop. */
@@ -36,7 +68,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Tampon t && cle == t.cle && essai == t.essai;
+        return o instanceof Tampon t && cle == t.cle && essai == t.essai && forme.equals(t.forme);
     }
 
     @Override
@@ -52,10 +84,10 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         return t;
     }
 
-    static Tampon relire(int essai, double[][] contour, double[] visee, double[] deplacement) {
+    static Tampon relire(int essai, double[][] contour, double[] visee, double[] deplacement, Forme forme, double[] bas) {
         Tampon t = entourer(List.of(contour));
         if (t == null || essai < 0) throw new IllegalArgumentException("Zone à recouvrir");
-        return new Tampon(t.cle, essai, contour, visee, deplacement);
+        return new Tampon(t.cle, essai, contour, visee, deplacement, forme, bas);
     }
 
     /** Cherche un endroit à copier différent. */
@@ -63,23 +95,33 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         return new Tampon(cle, essai + 1, contour, null, null);
     }
 
-    /** Copie l'endroit montré par l'utilisateur. */
+    /** Copie l'endroit montré par l'utilisateur, déformé comme le précédent. */
     Tampon copier(double[] direction) {
-        return new Tampon(cle, essai + 1, contour, direction, null);
+        return new Tampon(cle, essai + 1, contour, direction, null, forme, bas);
+    }
+
+    Tampon ajuster(Forme autre, Cadrage cadrage) {
+        return new Tampon(cle, essai, contour, visee, deplacement, autre, bas != null ? bas : bas(cadrage.niveau()));
+    }
+
+    private static double[] bas(double[] niveau) {
+        return Rotation.appliquer(Rotation.transposee(niveau), new double[]{0, 1, 0});
     }
 
     Tampon apres(double[] ancienVersNouveau) {
         double[][] tourne = new double[contour.length][];
         for (int i = 0; i < tourne.length; i++) tourne[i] = Rotation.appliquer(ancienVersNouveau, contour[i]);
         return new Tampon(cle, essai, tourne, visee == null ? null : Rotation.appliquer(ancienVersNouveau, visee), deplacement == null ? null
-                : Rotation.produit(ancienVersNouveau, Rotation.produit(deplacement, Rotation.transposee(ancienVersNouveau))));
+                : Rotation.produit(ancienVersNouveau, Rotation.produit(deplacement, Rotation.transposee(ancienVersNouveau))), forme,
+                bas == null ? null : Rotation.appliquer(ancienVersNouveau, bas));
     }
 
     /** Contour de l'endroit copié ; null s'il n'est pas connu. */
     double[][] origine() {
         if (deplacement == null) return null;
         double[][] o = new double[contour.length][];
-        for (int i = 0; i < o.length; i++) o[i] = Rotation.appliquer(deplacement, contour[i]);
+        Plan plan = bas == null ? null : new Plan(this, bas);
+        for (int i = 0; i < o.length; i++) o[i] = Rotation.appliquer(deplacement, plan == null ? contour[i] : plan.avant(plan.aPlat(contour[i])));
         return o;
     }
 
@@ -121,7 +163,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
             Lecteur lecteur = new Lecteur(rendu, cadrage.rotation());
             if (t.deplacement == null) {
                 double[] d = t.visee != null ? zone.vers(t.visee) : zone.chercher(lecteur, t.essai);
-                t = new Tampon(t.cle, t.essai, t.contour, t.visee, d);
+                t = new Tampon(t.cle, t.essai, t.contour, t.visee, d, t.forme, t.bas);
             }
             poses.add(t);
             if (t.deplacement != null) zone.recouvrir(rendu, lecteur, cadrage.rotation(), t.deplacement);
@@ -164,42 +206,58 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         }
     }
 
-    /** Vue à plat de la zone, le défaut au milieu ; les coordonnées y vont de -etendue à etendue. */
-    private static final class Zone {
-        private static final int FINE = 257, GROSSE = 65, VERS_GROSSE = (FINE - 1) / (GROSSE - 1);
+    /** Plan qui touche la sphère au milieu du défaut, l'horizon à l'horizontale. */
+    private static class Plan {
+        final double[] centre, axeX, axeY;
+        final double rayon;
+        private final Forme forme;
 
-        private final double[] centre, axeX, axeY, niveau;
-        private final double rayon, etendue;
-        private final float[] opacite = new float[FINE * FINE];
-        private final List<Integer> bord = new ArrayList<>(), dedans = new ArrayList<>();      // cases de la grille grosse
-
-        Zone(Tampon t, double[] niveau) {
-            this.niveau = niveau;
+        Plan(Tampon t, double[] bas) {
+            forme = t.forme;
             centre = t.centre();
-            double[] bas = Rotation.appliquer(Rotation.transposee(niveau), new double[]{0, 1, 0});
             double[] x = Rotation.vectoriel(bas, centre);
             if (Rotation.scalaire(x, x) < 1e-6) x = Rotation.vectoriel(new double[]{centre[2], centre[0], centre[1]}, centre);
             axeX = Rotation.unitaire(x);
             axeY = Rotation.vectoriel(centre, axeX);
-            double[][] p = new double[t.contour.length][];
             double max = 1e-6;
-            for (int i = 0; i < p.length; i++) {
-                p[i] = aPlat(t.contour[i]);
-                max = Math.max(max, Math.hypot(p[i][0], p[i][1]));
+            for (double[] d : t.contour) {
+                double[] p = aPlat(d);
+                max = Math.max(max, Math.hypot(p[0], p[1]));
             }
             rayon = max;
-            etendue = 1.2 * max;
-            tracer(p);
         }
 
-        private double[] aPlat(double[] d) {
+        final double[] aPlat(double[] d) {
             double z = Rotation.scalaire(centre, d);
             return new double[]{Rotation.scalaire(axeX, d) / z, Rotation.scalaire(axeY, d) / z};
         }
 
-        private double[] direction(double x, double y) {
+        final double[] direction(double x, double y) {
             return Rotation.unitaire(new double[]{centre[0] + x * axeX[0] + y * axeY[0], centre[1] + x * axeX[1] + y * axeY[1],
                     centre[2] + x * axeX[2] + y * axeY[2]});
+        }
+
+        /** Direction, avant le déplacement, de ce qui sera copié au point {@code p} du plan. */
+        final double[] avant(double[] p) {
+            double[] q = forme.avant(p[0], p[1], rayon);
+            return direction(q[0], q[1]);
+        }
+    }
+
+    /** Vue à plat de la zone, le défaut au milieu ; les coordonnées y vont de -etendue à etendue. */
+    private static final class Zone extends Plan {
+        private static final int FINE = 257, GROSSE = 65, VERS_GROSSE = (FINE - 1) / (GROSSE - 1);
+
+        private final double[] niveau;
+        private final double etendue;
+        private final float[] opacite = new float[FINE * FINE];
+        private final List<Integer> bord = new ArrayList<>(), dedans = new ArrayList<>();      // cases de la grille grosse
+
+        Zone(Tampon t, double[] niveau) {
+            super(t, t.bas != null ? t.bas : bas(niveau));
+            this.niveau = niveau;
+            etendue = 1.2 * rayon;
+            tracer(java.util.Arrays.stream(t.contour).map(this::aPlat).toArray(double[][]::new));
         }
 
         private double position(int rang, int cote) {
@@ -406,7 +464,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
             float[] v = new float[3 * GROSSE * GROSSE], lisse = v.clone();
             boolean[] fixe = new boolean[GROSSE * GROSSE];
             bord.parallelStream().forEach(c -> {
-                double[] d = direction(position(c % GROSSE, GROSSE), position(c / GROSSE, GROSSE)), e = Rotation.appliquer(deplacement, d);
+                double[] p = {position(c % GROSSE, GROSSE), position(c / GROSSE, GROSSE)}, d = direction(p[0], p[1]), e = Rotation.appliquer(deplacement, avant(p));
                 double[] a = moyenne(lecteur, d), b = recouvert(e) ? null : moyenne(lecteur, e);
                 if (a == null || b == null) return;
                 fixe[c] = true;
@@ -479,7 +537,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
                             a[j * l + i] = o;
                             double gi = (p[0] / etendue + 1) / 2 * (GROSSE - 1), gj = (p[1] / etendue + 1) / 2 * (GROSSE - 1);
                             for (int k = 0; k < 3; k++) ecart[3 * (j * l + i) + k] = (float) entre(raccord, GROSSE, 3, k, gi, gj);
-                            double[] s = Rotation.appliquer(source, base);
+                            double[] s = Rotation.appliquer(source, avant(p));
                             vx[i] = (float) ((Math.atan2(s[0], s[2]) / (2 * Math.PI) + 0.5) * l - 0.5);
                             vy[i] = (float) Math.clamp((Math.atan2(s[1], Math.hypot(s[0], s[2])) / Math.PI + 0.5) * h - 0.5, 1, h - 3);
                         }

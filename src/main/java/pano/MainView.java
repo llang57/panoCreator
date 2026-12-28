@@ -26,6 +26,7 @@ class MainView extends BorderPane {
     final MenuItem objectifs = new MenuItem("Objectif des photos…");
     final MenuItem ouvrirProjet = new MenuItem("Ouvrir un projet…");
     final MenuItem enregistrerProjet = new MenuItem("Enregistrer le projet");
+    final MenuItem reprendreReglages = new MenuItem("Reprendre les réglages d'un projet…");
     final MenuItem enregistrerProjetSous = new MenuItem("Enregistrer le projet sous…");
     final MenuItem publier = new MenuItem("Publier en page web…"), lots = new MenuItem("Traitement par lots…");
     final MenuItem cube = new MenuItem("Exporter en faces de cube…");
@@ -48,7 +49,12 @@ class MainView extends BorderPane {
     final MenuItem couleurs = new MenuItem("Couleurs…");
     final MenuItem defaut = new MenuItem("Effacer un défaut…");
     /** Remplace la barre d'orientation pendant qu'on entoure des défauts. */
-    final HBox recouvrement = new HBox(10);
+    final VBox recouvrement = new VBox(8);
+    /** Forme du morceau copié : étirements en puissances de deux, rotation en degrés, trapèze en centièmes. */
+    final Slider largeurCopie = new Slider(-100, 100, 0), hauteurCopie = new Slider(-100, 100, 0), rotationCopie = new Slider(-90, 90, 0),
+            trapezeCopie = new Slider(-100, 100, 0);
+    final Button formeNeutre = new Button("Réinitialiser");
+    final HBox deformation = new HBox(10);
     final Button ailleurs = new Button("Copier un autre endroit"), oterDefaut = new Button("Retirer la dernière retouche"),
             terminerDefauts = new Button("Terminer");
     final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
@@ -122,7 +128,7 @@ class MainView extends BorderPane {
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
                 new Menu("Fichier", null, parcourir, enregistrerMenu, publier, cube, new SeparatorMenuItem(),
-                        ouvrirProjet, enregistrerProjet, enregistrerProjetSous, new SeparatorMenuItem(),
+                        ouvrirProjet, enregistrerProjet, enregistrerProjetSous, reprendreReglages, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
                 new Menu("Édition", null, annuler, retablir),
                 new Menu("Options", null, couleurs, defaut, masques, points, sol, objectifs, recadrer, carteGraphique),
@@ -227,8 +233,16 @@ class MainView extends BorderPane {
         consigne.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(consigne, Priority.ALWAYS);
         for (Button b : new Button[]{ailleurs, oterDefaut, terminerDefauts}) b.setMinWidth(Region.USE_PREF_SIZE);
-        recouvrement.getChildren().setAll(consigne, ailleurs, oterDefaut, terminerDefauts);
-        recouvrement.setAlignment(Pos.CENTER_LEFT);
+        HBox gestes = new HBox(10, consigne, ailleurs, oterDefaut, terminerDefauts);
+        gestes.setAlignment(Pos.CENTER_LEFT);
+        deformer("Largeur", largeurCopie, "Rétrécit ou élargit le morceau copié", v -> Math.round(100 * Math.pow(2, v / 100)) + " %");
+        deformer("Hauteur", hauteurCopie, "Tasse ou allonge le morceau copié", v -> Math.round(100 * Math.pow(2, v / 100)) + " %");
+        deformer("Rotation", rotationCopie, "Tourne le morceau copié", v -> Math.round(v) + "°");
+        deformer("Trapèze", trapezeCopie, "Élargit le haut (à gauche) ou le bas (à droite) du morceau copié", v -> Math.round(v) + " %");
+        formeNeutre.setMinWidth(Region.USE_PREF_SIZE);
+        deformation.getChildren().add(formeNeutre);
+        deformation.setAlignment(Pos.CENTER_LEFT);
+        recouvrement.getChildren().setAll(gestes, deformation);
         recouvrement.setVisible(false);
         recouvrement.managedProperty().bind(recouvrement.visibleProperty());
         setBottom(new VBox(10, orientation, recouvrement, melangeur, bas));
@@ -299,6 +313,38 @@ class MainView extends BorderPane {
         s.setTooltip(new Tooltip("À gauche : " + nom.toLowerCase() + " repris de la photo la plus sombre. "
                 + "À droite : de la plus claire."));
         return s;
+    }
+
+    private void deformer(String nom, Slider s, String bulle, java.util.function.DoubleFunction<String> valeur) {
+        Label titre = new Label();
+        titre.textProperty().bind(javafx.beans.binding.Bindings.createStringBinding(() -> nom + " " + valeur.apply(s.getValue()), s.valueProperty()));
+        titre.setLabelFor(s);
+        titre.setMinWidth(100);                       // la largeur du nombre ne doit pas faire bouger les curseurs
+        s.setBlockIncrement(1);
+        s.setMinWidth(50);
+        s.setAccessibleText(nom);
+        s.setTooltip(new Tooltip(bulle + ". Double-cliquez pour revenir au milieu."));
+        s.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2) s.setValue(0);
+        });
+        HBox.setHgrow(s, Priority.ALWAYS);
+        deformation.getChildren().addAll(titre, s);
+    }
+
+    Tampon.Forme forme() {
+        return new Tampon.Forme(Math.pow(2, Math.round(largeurCopie.getValue()) / 100.0), Math.pow(2, Math.round(hauteurCopie.getValue()) / 100.0),
+                Math.round(rotationCopie.getValue()), Math.round(trapezeCopie.getValue()) / 100.0);
+    }
+
+    void regler(Tampon.Forme f) {
+        largeurCopie.setValue(Math.round(100 * Math.log(f.largeur()) / Math.log(2)));
+        hauteurCopie.setValue(Math.round(100 * Math.log(f.hauteur()) / Math.log(2)));
+        rotationCopie.setValue(f.rotation());
+        trapezeCopie.setValue(100 * f.trapeze());
+    }
+
+    boolean deformationEnCours() {
+        return largeurCopie.isValueChanging() || hauteurCopie.isValueChanging() || rotationCopie.isValueChanging() || trapezeCopie.isValueChanging();
     }
 
     Tons tons() {

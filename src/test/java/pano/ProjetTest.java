@@ -31,7 +31,40 @@ class ProjetTest {
                 new Tons(0.5, -0.25, 1), false, new Enregistrement(Enregistrement.Format.TIFF, 80, Enregistrement.Compression.FORTE, false,
                 Enregistrement.Taille.LIBRE, 1234, new Enregistrement.Limites(0.1, 0.2, 0.8, 0.9)),
                 new Retouche(b, Rotation.exponentielle(1, 0.5, 0), null), new Couleurs(0.1, -0.2, 1, 0),
-                List.of(tampon(), tampon().ailleurs().copier(new double[]{0, 0, 1})));
+                List.of(tampon(), tampon().ailleurs().copier(new double[]{0, 0, 1}).ajuster(new Tampon.Forme(1.5, 0.75, -30, 0.25), Cadrage.NEUTRE.pencher(5))),
+                Map.of(photos.getFirst().id(), Rotation.exponentielle(0.1, 0.2, 0.3)));
+    }
+
+    @Test
+    void reprendLesReglagesDunAutre(@TempDir Path dossier) throws Exception {
+        Projet modele = exemple(dossier);
+        List<Projet.Reference> photos = java.util.stream.Stream.of("c", "d", "e").map(n -> new Projet.Reference(dossier.resolve(n), Photo.Partie.ENTIERE)).toList();
+        Projet v = Projet.vierge(List.of(), Enregistrement.parDefaut(Enregistrement.Format.JPEG));
+        Map<String, double[]> places = Map.of(photos.getFirst().id(), Rotation.exponentielle(0, 1, 0));
+        Projet p = new Projet(photos, v.type(), List.of(), List.of(), Set.of(), Map.of(), Map.of(), Map.of(), v.cadrage(), places, false,
+                v.projectionPanorama(), v.projectionSphere(), Map.of(), v.tons(), true, v.enregistrement(), null, v.couleurs(), List.of(tampon()), Map.of());
+
+        Projet n = p.selon(modele, List.of(), false);
+        assertEquals(photos, n.photos());
+        assertEquals(modele.type(), n.type());
+        assertEquals(modele.couleurs(), n.couleurs());
+        assertEquals(modele.enregistrement(), n.enregistrement());
+        assertEquals(modele.projectionSphere(), n.projectionSphere());
+        assertSame(modele.cadrage(), n.cadrage());
+        assertTrue(n.masques().isEmpty() && n.points().isEmpty() && n.exclues().isEmpty());
+        String un = photos.getFirst().id();
+        assertArrayEquals(modele.reperes().get(modele.photos().getFirst().id()), n.gabarit().get(un));
+        // Le défaut recouvert ici reste au même endroit de la photo.
+        assertArrayEquals(Rotation.appliquer(Rotation.transposee(places.get(un)), tampon().centre()),
+                Rotation.appliquer(Rotation.transposee(n.reperes().get(un)), n.tampons().getFirst().centre()), 1e-9);
+        assertEquals(Set.of(photos.getLast().id()), p.selon(modele, List.of(), true).masques().keySet());
+
+        Projet deux = new Projet(photos.subList(0, 2), v.type(), List.of(), List.of(), Set.of(), Map.of(), Map.of(), Map.of(), v.cadrage(), places, false,
+                v.projectionPanorama(), v.projectionSphere(), Map.of(), v.tons(), true, v.enregistrement(), null);
+        n = deux.selon(modele, List.of(), true);
+        assertTrue(n.gabarit().isEmpty() && n.masques().isEmpty() && n.cadrage() == Cadrage.NEUTRE);
+        assertEquals(modele.tons(), n.tons());
+        assertTrue(modele.ecartDeNombre(2).contains("3 photos et non 2") && modele.ecartDeNombre(3).isEmpty());
     }
 
     private static Tampon tampon() {
@@ -57,11 +90,15 @@ class ProjetTest {
         assertEquals(p.reglages(), lu.reglages());
         assertEquals(p.tons(), lu.tons());
         assertEquals(p.couleurs(), lu.couleurs());
+        assertEquals(1, lu.gabarit().size());
+        assertArrayEquals(Rotation.exponentielle(0.1, 0.2, 0.3), lu.gabarit().get(p.photos().getFirst().id()));
         assertEquals(2, lu.tampons().size());
         for (int i = 0; i < 2; i++) {
             assertEquals(p.tampons().get(i).essai(), lu.tampons().get(i).essai());
             assertArrayEquals(p.tampons().get(i).centre(), lu.tampons().get(i).centre(), 1e-6);
             assertArrayEquals(p.tampons().get(i).visee(), lu.tampons().get(i).visee());
+            assertEquals(p.tampons().get(i).forme(), lu.tampons().get(i).forme());
+            if (i == 1) assertArrayEquals(p.tampons().get(i).bas(), lu.tampons().get(i).bas(), 1e-9);
         }
         assertEquals(p.enregistrement(), lu.enregistrement());
         assertEquals(p.projectionSphere(), lu.projectionSphere());

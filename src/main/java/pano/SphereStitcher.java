@@ -67,17 +67,18 @@ class SphereStitcher {
     Calage caler(List<Mat> reduites, int[] groupes, List<AlignementSpherique.Manuel> manuels,
                  Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        return caler(reduites, groupes, List.of(), manuels, List.of(), positions, carteGraphique, suivi);
+        return caler(reduites, groupes, List.of(), manuels, List.of(), positions, Map.of(), carteGraphique, suivi);
     }
 
     /**
      * @param indices objectif présumé de chaque groupe ; liste vide si on ne sait rien
      * @param ecartes points trouvés par le programme, à ne pas utiliser
+     * @param gabarit orientation des photos dans un projet pris de la même façon, par indice
      */
     Calage caler(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
-                 List<AlignementSpherique.Manuel> ecartes, Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
+                 List<AlignementSpherique.Manuel> ecartes, Map<Integer, Position> positions, Map<Integer, double[]> gabarit, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        var alignement = aligner(reduites, groupes, indices, manuels, ecartes, carteGraphique, suivi);
+        var alignement = aligner(reduites, groupes, indices, manuels, ecartes, gabarit, carteGraphique, suivi);
         double[][] rotations = alignement.rotations();
         positions.forEach((i, position) -> {
             if (rotations[i] == null) rotations[i] = position.rotation();
@@ -87,14 +88,15 @@ class SphereStitcher {
 
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices,
                                          List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi) throws StitchException {
-        return aligner(reduites, groupes, indices, manuels, List.of(), carteGraphique, suivi);
+        return aligner(reduites, groupes, indices, manuels, List.of(), Map.of(), carteGraphique, suivi);
     }
 
     /** Première partie du calage : orientation des photos et objectif. */
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
-                                         List<AlignementSpherique.Manuel> ecartes, boolean carteGraphique, Suivi suivi)
+                                         List<AlignementSpherique.Manuel> ecartes, Map<Integer, double[]> gabarit, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        return new AlignementSpherique(carteGraphique).aligner(detecter(reduites, groupes, carteGraphique, suivi).sans(ecartes), indices, manuels, suivi);
+        return Gabarit.completer(new AlignementSpherique(carteGraphique).aligner(detecter(reduites, groupes, carteGraphique, suivi).sans(ecartes),
+                indices, manuels, suivi), gabarit);
     }
 
     AlignementSpherique.Detection detecter(List<Mat> reduites, int[] groupes, boolean carteGraphique, Suivi suivi) throws StitchException {

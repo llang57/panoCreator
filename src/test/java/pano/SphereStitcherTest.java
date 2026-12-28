@@ -293,7 +293,7 @@ class SphereStitcherTest {
         // Désignés dans l'autre sens et un peu décalés, comme après la relecture d'un projet sur un autre système.
         List<AlignementSpherique.Manuel> ecartes = avant.communs().stream().filter(c -> c.ecart() >= seuil).map(c -> new AlignementSpherique.Manuel(
                 c.j(), c.i(), new double[]{c.couple()[2] + 1e-4, c.couple()[3], c.couple()[0], c.couple()[1] - 1e-4})).toList();
-        var apres = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), ecartes, Map.of(), false, MUET).alignement();
+        var apres = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), ecartes, Map.of(), Map.of(), false, MUET).alignement();
         assertEquals(photos.size(), apres.utilisees().size());
         assertTrue(apres.communs().size() < avant.communs().size() && apres.communs().size() > avant.communs().size() / 2);
         for (var c : apres.communs())
@@ -304,6 +304,32 @@ class SphereStitcherTest {
             double[] trouvee = Rotation.produit(repere, apres.rotations()[i]);
             for (int k = 0; k < 9; k++) assertEquals(orientations.get(i)[k], trouvee[k], 0.012);
         }
+    }
+
+    /** Une seconde série prise avec la même tête : le ciel uni va là où il était dans la première. */
+    @Test
+    void placeUnePhotoUnieCommeDansUnAutreProjet() throws Exception {
+        photographier(CLASSIQUE);
+        int zenith = photos.size() - 2;
+        photos.set(zenith, new Mat(480, 640, CV_8UC3, new Scalar(230, 230, 230, 0)));
+        // Le modèle a son propre repère, et la tête n'est juste qu'à un degré près.
+        double[] ailleurs = Rotation.exponentielle(0.3, -1.1, 0.2);
+        Random hasard = new Random(3);
+        Map<Integer, double[]> modele = new java.util.HashMap<>();
+        for (int i = 0; i < photos.size(); i++)
+            modele.put(i, Rotation.produit(ailleurs, Rotation.produit(orientations.get(i),
+                    Rotation.exponentielle(0.01 * hasard.nextGaussian(), 0.01 * hasard.nextGaussian(), 0.01 * hasard.nextGaussian()))));
+        SphereStitcher assembleur = new SphereStitcher();
+        var place = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), List.of(), Map.of(), modele, false, MUET).alignement();
+        assertEquals(java.util.Set.of(zenith), place.reprises());
+        double[] repere = Rotation.produit(orientations.getFirst(), Rotation.transposee(place.rotations()[0]));
+        assertTrue(Gabarit.ecart(orientations.get(zenith), Rotation.produit(repere, place.rotations()[zenith])) < Math.toRadians(3));
+
+        // Des photos prises dans un autre ordre : mieux vaut ne rien placer que placer n'importe où.
+        Map<Integer, double[]> melange = new java.util.HashMap<>();
+        for (int i = 0; i < photos.size(); i++) melange.put(i, modele.get((i * 5 + 3) % photos.size()));
+        assertFalse(assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), List.of(), Map.of(), melange, false, MUET)
+                .alignement().utilisees().contains(zenith));
     }
 
     @Test
