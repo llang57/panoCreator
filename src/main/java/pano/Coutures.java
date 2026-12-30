@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_imgproc.INTER_AREA;
 import static org.bytedeco.opencv.global.opencv_imgproc.resize;
 
@@ -59,7 +60,7 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
         float[][] marges = new float[n][];           // distance au bord, négative hors de la photo
         for (int i = 0; i < n; i++) {
             if (alignement.rotations()[i] == null) continue;
-            suivi.etape("Recherche des raccords…", 0.3 * i / n);
+            suivi.etape(t("Recherche des raccords…"), 0.3 * i / n);
             vues[i] = new byte[3 * l * h];
             marges[i] = new float[l * h];
             projeter(photos.get(i), i, alignement, exposition, l, h, vues[i], marges[i]);
@@ -80,7 +81,7 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
         for (int tour = 0; tour < TOURS; tour++) {
             boolean change = false;
             for (int i = 0; i < n; i++) {
-                suivi.etape("Recherche des raccords…", 0.3 + 0.7 * (tour * n + i) / (TOURS * n));
+                suivi.etape(t("Recherche des raccords…"), 0.3 + 0.7 * (tour * n + i) / (TOURS * n));
                 if (vues[i] != null) change |= etendre(i, zones, vues, marges, l, h);
             }
             if (!change) break;

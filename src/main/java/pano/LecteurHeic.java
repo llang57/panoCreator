@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
+import static pano.Langue.t;
 import static org.bytedeco.ffmpeg.global.avcodec.*;
 import static org.bytedeco.ffmpeg.global.avformat.*;
 import static org.bytedeco.ffmpeg.global.avutil.*;
@@ -79,7 +80,7 @@ final class LecteurHeic {
     }
 
     private static IOException illisible(Path fichier) {
-        return new IOException("HEIC illisible ou non pris en charge : " + fichier);
+        return new IOException(t("HEIC illisible ou non pris en charge : {0}", fichier));
     }
 
     /** Choisit l'image principale : le fichier contient aussi des miniatures, des cartes de profondeur… */
@@ -139,7 +140,7 @@ final class LecteurHeic {
                     completerCouleurs(image, flux);
                     if (canevas == null) {
                         int l = plan.largeur == 0 ? image.width() : plan.largeur, h = plan.hauteur == 0 ? image.height() : plan.hauteur;
-                        if ((long) l * h > 1L << 29) throw new IOException("Image trop grande : " + fichier);
+                        if ((long) l * h > 1L << 29) throw new IOException(t("Image trop grande : {0}", fichier));
                         boolean fine = av_pix_fmt_desc_get(image.format()).comp(0).depth() > 8;
                         canevas = new Mat(h, l, fine ? CV_16UC3 : CV_8UC3);
                     }

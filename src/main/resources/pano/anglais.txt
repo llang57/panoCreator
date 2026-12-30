@@ -1,0 +1,1430 @@
+# Traduction anglaise : une ligne en français, telle que dans le code, puis sa traduction. Voir Langue.
+
+Ajouter des photos…
+Add photos…
+
+Objectif des photos…
+Lens used for the photos…
+
+Ouvrir un projet…
+Open project…
+
+Enregistrer le projet
+Save project
+
+Reprendre les réglages d'un projet…
+Reuse the settings of a project…
+
+Enregistrer le projet sous…
+Save project as…
+
+Publier en page web…
+Publish as a web page…
+
+Traitement par lots…
+Batch processing…
+
+Exporter en faces de cube…
+Export as cube faces…
+
+Extraire le nadir…
+Extract the nadir…
+
+Remettre le nadir retouché…
+Put back the retouched nadir…
+
+Retirer la retouche
+Remove the retouch
+
+Retouche du nadir
+Nadir retouching
+
+Annuler
+Undo
+
+Rétablir
+Redo
+
+Visualiser le résultat
+View the result
+
+Visualiser un panorama enregistré…
+View a saved panorama…
+
+Tout retirer
+Remove all
+
+Enregistrer le panorama…
+Save the panorama…
+
+Mode d'emploi
+User guide
+
+À propos de PanoCreator
+About PanoCreator
+
+Points de contrôle…
+Control points…
+
+Masques…
+Masks…
+
+Couleurs…
+Colours…
+
+Effacer un défaut…
+Erase a blemish…
+
+Réinitialiser
+Reset
+
+Copier un autre endroit
+Copy from another spot
+
+Retirer la dernière retouche
+Remove the last retouch
+
+Terminer
+Done
+
+Retirer les bords noirs
+Remove black borders
+
+Utiliser la carte graphique
+Use the graphics card
+
+Paramètres…
+Settings…
+
+Réduire
+Zoom out
+
+Agrandir
+Zoom in
+
+Image entière
+Whole image
+
+Tons clairs
+Highlights
+
+Tons moyens
+Midtones
+
+Tons foncés
+Shadows
+
+Garder l'horizon droit
+Keep the horizon straight
+
+Pencher l'image vers la gauche
+Tilt the image to the left
+
+Pencher l'image vers la droite
+Tilt the image to the right
+
+Faire monter l'image
+Move the image up
+
+Faire descendre l'image
+Move the image down
+
+Orientation automatique
+Automatic orientation
+
+Déposez vos photos ici,\nou cliquez pour les choisir
+Drop your photos here,\nor click to choose them
+
+Type d'image à créer
+Type of image to create
+
+Laissez « Automatique » pour un panorama. Choisissez « Document ou mur » pour une carte, une affiche ou une fresque photographiée en plusieurs fois, en vous déplaçant devant elle.
+Leave "Automatic" for a panorama. Choose "Document or wall" for a map, a poster or a mural photographed in several shots while moving along it.
+
+Fichier
+File
+
+Édition
+Edit
+
+Options
+Options
+
+Aide
+Help
+
+Image à créer :
+Image to create:
+
+Projection :
+Projection:
+
+Paramètres
+Settings
+
+Double-cliquez pour revenir à la valeur de départ
+Double-click to go back to the initial value
+
+Entourez un défaut avec la souris : il est recouvert par un endroit voisin. Si le résultat ne convient pas, cliquez sur l'endroit à copier. Molette : zoom. Bouton droit : déplacer.
+Circle a blemish with the mouse: it is covered with a nearby area. If you do not like the result, click the spot to copy from. Wheel: zoom. Right button: move.
+
+Largeur
+Width
+
+Rétrécit ou élargit le morceau copié
+Narrows or widens the copied piece
+
+Hauteur
+Height
+
+Tasse ou allonge le morceau copié
+Squashes or stretches the copied piece
+
+Rotation
+Rotation
+
+Tourne le morceau copié
+Turns the copied piece
+
+Trapèze
+Trapezoid
+
+Élargit le haut (à gauche) ou le bas (à droite) du morceau copié
+Widens the top (to the left) or the bottom (to the right) of the copied piece
+
+Ouvrir\nun projet
+Open\nproject
+
+Reprendre un travail enregistré
+Pick up some saved work
+
+Enregistrer\nle projet
+Save\nproject
+
+Garder la liste des photos et vos réglages, pour reprendre plus tard
+Keep the list of photos and your settings, to continue later
+
+Ajouter\ndes photos
+Add\nphotos
+
+Choisir les photos à assembler
+Choose the photos to stitch
+
+Revenir en arrière
+Go back one step
+
+Refaire ce qui vient d'être annulé
+Redo what has just been undone
+
+Choisir\nle centre
+Choose\ncentre
+
+Cliquez ensuite dans l'image sur le point à placer au centre
+Then click in the image on the point to place at the centre
+
+Tourner\nà la souris
+Turn with\nthe mouse
+
+Faites glisser l'image : en largeur pour changer le centre, en hauteur pour monter ou descendre l'horizon, avec le bouton droit pour pencher.
+Drag the image: sideways to change the centre, up or down to raise or lower the horizon, with the right button to tilt.
+
+Redresser\nles murs
+Straighten\nwalls
+
+Tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau : il sera remis d'aplomb. Une seconde ligne, loin de la première, corrige aussi les murs qui penchent en avant ou en arrière.
+Draw a line from top to bottom along a wall, a door or a post: it will be made upright. A second line, far from the first one, also corrects walls leaning forwards or backwards.
+
+Couleurs
+Colours
+
+Luminosité, contraste, chaleur et saturation de l'image
+Brightness, contrast, warmth and saturation of the image
+
+Effacer\nun défaut
+Erase a\nblemish
+
+Entourez un câble, une tache ou un trépied : il est recouvert par un endroit voisin
+Circle a cable, a stain or a tripod: it is covered with a nearby area
+
+Masques
+Masks
+
+Peignez un passant sur une photo : le panorama montrera cet endroit d'après une autre
+Paint over a passer-by on a photo: the panorama will show that area from another photo
+
+Points de\ncontrôle
+Control\npoints
+
+Raccorder à la main une photo mal placée, ou retirer les mauvais points
+Connect a misplaced photo by hand, or remove bad points
+
+Objectif\ndes photos
+Lens of\nphotos
+
+Indiquer l'objectif, si le programme ne l'a pas reconnu
+Specify the lens, if the program did not recognise it
+
+Retouche\ndu nadir
+Nadir\nretouching
+
+Le nadir est ce qui se trouve sous l'appareil : effacez-y le trépied dans un autre logiciel, puis remettez l'image à sa place
+The nadir is what lies beneath the camera: remove the tripod from it in another program, then put the image back in place
+
+Visualiser\nle résultat
+View\nresult
+
+Regarder autour de soi dans le panorama
+Look around inside the panorama
+
+Publier en\npage web
+Publish as\nweb page
+
+Créer une page à envoyer ou à mettre en ligne
+Create a page to send or put online
+
+Sert avec « Choisir le centre » et « Tourner à la souris ». Cochée : le point est centré en largeur seulement. Décochée : aussi en hauteur, mais l'horizon se courbe.
+Used with "Choose centre" and "Turn with the mouse". Ticked: the point is centred horizontally only. Unticked: vertically too, but the horizon becomes curved.
+
+0,2
+0.2
+
+Angle de chaque clic
+Angle of each click
+
+Redresser :
+Straighten:
+
+{0} :
+{0}:
+
+À gauche : {0} repris de la photo la plus sombre. À droite : de la plus claire.
+Left: {0} taken from the darkest photo. Right: from the brightest.
+
+{0}. Double-cliquez pour revenir au milieu.
+{0}. Double-click to go back to the middle.
+
+Retirer cette photo
+Remove this photo
+
+Retirer {0}
+Remove {0}
+
+Décochez pour faire le panorama sans cette photo, sans la retirer
+Untick to make the panorama without this photo, without removing it
+
+Utiliser {0}
+Use {0}
+
+Automatique
+Automatic
+
+Panorama simple
+Simple panorama
+
+Photo sphérique 360°
+360° spherical photo
+
+Document ou mur, à plat
+Document or wall, flat
+
+Assemble vos photos en panorama ou en photo sphérique 360°.\nLogiciel libre et gratuit, sous licence MIT. © 2026 Laurent LANG
+Stitches your photos into a panorama or a 360° spherical photo.\nFree and open source, MIT licence. © 2026 Laurent LANG
+
+Page du projet et nouvelles versions
+Project page and new versions
+
+Signaler un problème
+Report a problem
+
+PanoCreator utilise ces logiciels libres :\n• OpenCV et OpenBLAS : calage et assemblage\n• LibRaw : lecture des fichiers RAW\n• FFmpeg : lecture des photos HEIC\n• metadata-extractor : informations des photos\n• JavaCPP et JavaFX : fonctionnement et fenêtres
+PanoCreator uses this open-source software:\n• OpenCV and OpenBLAS: alignment and stitching\n• LibRaw: reading RAW files\n• FFmpeg: reading HEIC photos\n• metadata-extractor: photo information\n• JavaCPP and JavaFX: operation and windows
+
+Afficher au démarrage
+Show at startup
+
+PanoCreator {0}
+PanoCreator {0}
+
+Il faut au moins deux photos.
+At least two photos are needed.
+
+Estimation de l'objectif…
+Estimating the lens…
+
+Placement des photos…
+Placing the photos…
+
+Ajustement global…
+Overall adjustment…
+
+Ces photos ne semblent pas se chevaucher. Vérifiez qu'elles montrent une zone commune.
+These photos do not seem to overlap. Check that they show a common area.
+
+Recherche de détails, photo {0} sur {1}…
+Looking for details, photo {0} of {1}…
+
+Comparaison des photos…
+Comparing the photos…
+
+Comparaison des photos (carte graphique)…
+Comparing the photos (graphics card)…
+
+Recherche d'un autre objectif…
+Trying another lens…
+
+Si ces photos montrent un document ou un mur, choisissez « {0} » en haut de la fenêtre.
+If these photos show a document or a wall, choose "{0}" at the top of the window.
+
+Préparation de l'aperçu…
+Preparing the preview…
+
+Le panorama est prêt à être enregistré.{0}{1}
+The panorama is ready to be saved.{0}{1}
+
+Son orientation, sa projection, ses masques, ses points et ses défauts recouverts sont sans effet : le calage précis de ces photos a échoué.
+Its orientation, projection, masks, points and covered blemishes have no effect: the precise alignment of these photos failed.
+
+Mise à jour de l'aperçu…
+Updating the preview…
+
+Ces photos ne semblent pas se chevaucher. Pour un document ou un mur, gardez environ un tiers de zone commune.
+These photos do not seem to overlap. For a document or a wall, keep about a third in common between photos.
+
+Les photos sont assemblées à plat, vues bien de face.{0}
+The photos are stitched flat, seen straight on.{0}
+
+Enregistrement…
+Saving…
+
+Image enregistrée : {0} ({1}{2}
+Image saved: {0} ({1}{2}
+
+, 16 bits par couleur).
+, 16 bits per colour).
+
+Une petite fente entre les photos a été comblée.
+A small gap between the photos has been filled.
+
+{0} petites fentes entre les photos ont été comblées.
+{0} small gaps between the photos have been filled.
+
+{0} Vérifiez aussi l'objectif indiqué dans le menu Options.
+{0} Also check the lens given in the Options menu.
+
+Rien ne ressemble au tour d'un des défauts entourés : cliquez sur l'endroit à copier.
+Nothing resembles the surroundings of one of the circled blemishes: click the spot to copy from.
+
+Une photo sans raccord est placée comme dans le projet repris.
+One photo that could not be connected is placed as in the reused project.
+
+{0} photos sans raccord sont placées comme dans le projet repris.
+{0} photos that could not be connected are placed as in the reused project.
+
+Le panorama est prêt à être enregistré.{0}
+The panorama is ready to be saved.{0}
+
+La projection « {0} » ne montre pas tout : il manque environ {1} % de la vue.
+The "{0}" projection does not show everything: about {1}% of the view is missing.
+
+les zones noires n'ont pas été photographiées ou pas raccordées.
+the black areas were not photographed or not connected.
+
+Sphère complète, prête à être enregistrée.
+Complete sphere, ready to be saved.
+
+Sphère couverte à {0} % : {1}
+Sphere {0}% covered: {1}
+
+« Choisir le centre » fait tourner la planète.
+"Choose centre" turns the planet.
+
+Optique détectée :
+Lens detected:
+
+Optiques détectées :
+Lenses detected:
+
+Expositions fusionnées pour {0} vue(s).
+Exposures merged for {0} view(s).
+
+Lecture de {0}…
+Reading {0}…
+
+Assemblage en pleine résolution…
+Stitching at full resolution…
+
+Panorama enregistré : {0} ({1}).{2}
+Panorama saved: {0} ({1}).{2}
+
+Photos non raccordées : {0}.
+Photos not connected: {0}.
+
+{0} × {1} pixels{2}
+{0} × {1} pixels{2}
+
+, champ visuel {0}
+, field of view {0}
+
+Mise à plat…
+Flattening…
+
+Image enregistrée : {0} (projection « {1} », {2}{3}{4}
+Image saved: {0} ("{1}" projection, {2}{3}{4}
+
+Pour une visionneuse 360°, choisissez la projection « {0} ».
+For a 360° viewer, choose the "{0}" projection.
+
+Panorama enregistré : {0} ({1}{2}
+Panorama saved: {0} ({1}{2}
+
+Photo sphérique enregistrée : {0} ({1}{2}{3}
+Spherical photo saved: {0} ({1}{2}{3}
+
+Pour une visionneuse 360°, enregistrez aussi en JPEG.
+For a 360° viewer, also save it as JPEG.
+
+Retouches…
+Retouching…
+
+L'image du nadir doit rester carrée : ne la recadrez pas ({0}).
+The nadir image must stay square: do not crop it ({0}).
+
+Sol enregistré : {0} ({1} × {2} pixels). Retouchez cette image sans la recadrer, puis choisissez « Remettre le nadir retouché… ».
+Nadir saved: {0} ({1} × {2} pixels). Retouch this image without cropping it, then choose "Put back the retouched nadir…".
+
+Enregistrement des six faces…
+Saving the six faces…
+
+Six faces de {0} × {1} pixels enregistrées, de {2} (devant) à {3} (sol).
+Six faces of {0} × {1} pixels saved, from {2} (front) to {3} (ground).
+
+Page web enregistrée : {0} ({1} Mo). Ouvrez-la dans un navigateur, envoyez-la ou mettez-la sur votre site : elle contient tout.
+Web page saved: {0} ({1} MB). Open it in a browser, send it or put it on your site: it contains everything.
+
+Fichiers illisibles : {0}.
+Unreadable files: {0}.
+
+Fichiers introuvables : {0}.
+Files not found: {0}.
+
+Il faut au moins deux photos{0}{1}
+At least two photos are needed{0}{1}
+
+non écartées.
+(not counting those set aside).
+
+Photos non raccordées : {0}.{1}
+Photos not connected: {0}.{1}
+
+Mémoire insuffisante : essayez avec moins de photos ou des photos plus petites.
+Not enough memory: try with fewer photos or smaller photos.
+
+Fichier ou dossier introuvable : {0}
+File or folder not found: {0}
+
+Accès refusé : {0}
+Access denied: {0}
+
+Lecture ou écriture impossible. {0}
+Unable to read or write. {0}
+
+Erreur inattendue : {0}
+Unexpected error: {0}
+
+Une partie de ce que vous effacez n'est visible sur aucune autre photo : elle reste dans l'image.
+Part of what you are erasing is not visible in any other photo: it stays in the image.
+
+Recherche des raccords…
+Finding the seams…
+
+JPEG : pour partager, imprimer ou publier
+JPEG: to share, print or publish
+
+Image JPEG
+JPEG image
+
+TIFF : pour la retouche
+TIFF: for retouching
+
+Image TIFF
+TIFF image
+
+PNG : sans perte
+PNG: lossless
+
+Image PNG
+PNG image
+
+Aucune : rapide, fichier lourd
+None: fast, large file
+
+Normale
+Normal
+
+Forte : plus lente, fichier plus petit
+Strong: slower, smaller file
+
+Taille réelle
+Full size
+
+Grande : 8192 pixels
+Large: 8192 pixels
+
+Écran 4K : 3840 pixels
+4K screen: 3840 pixels
+
+E-mail ou réseaux sociaux : 1920 pixels
+E-mail or social media: 1920 pixels
+
+Autre largeur…
+Other width…
+
+Aide de PanoCreator
+PanoCreator Help
+
+Fermer
+Close
+
+Luminosité
+Brightness
+
+plus sombre
+darker
+
+plus clair
+brighter
+
+Contraste
+Contrast
+
+plus doux
+softer
+
+plus marqué
+stronger
+
+Chaleur
+Warmth
+
+plus bleu
+bluer
+
+plus doré
+more golden
+
+Saturation
+Saturation
+
+noir et blanc
+black and white
+
+couleurs vives
+vivid colours
+
+Double-cliquez pour revenir au milieu
+Double-click to go back to the middle
+
+16 bits par couleur
+16 bits per colour
+
+Garder la date, l'appareil et le lieu des photos
+Keep the photos' date, camera and location
+
+Choisir le nom et enregistrer…
+Choose the name and save…
+
+Couper à gauche
+Crop the left
+
+Couper en haut
+Crop the top
+
+Couper à droite
+Crop the right
+
+Couper en bas
+Crop the bottom
+
+Enregistrer le panorama
+Save the panorama
+
+Décochez avant de partager une image prise chez vous : le lieu peut y figurer.
+Untick before sharing an image taken at home: the location may be included.
+
+Qualité (plus basse : fichier plus petit)
+Quality (lower: smaller file)
+
+Compression, sans perte de qualité
+Compression, with no loss of quality
+
+pixels de large
+pixels wide
+
+Largeur en pixels
+Width in pixels
+
+Gauche
+Left
+
+Droite
+Right
+
+Haut
+Top
+
+Bas
+Bottom
+
+Garder toute l'image
+Keep the whole image
+
+Couper les bords, en % de l'image
+Crop the edges, in % of the image
+
+Pour une visionneuse 360°, choisissez JPEG.
+For a 360° viewer, choose JPEG.
+
+Type de fichier
+File type
+
+Taille de l'image
+Image size
+
+Tirez les bords du cadre pour choisir ce qui sera enregistré.
+Drag the edges of the frame to choose what will be saved.
+
+Indiquez une largeur en pixels, par exemple 3000.
+Enter a width in pixels, for example 3000.
+
+Image obtenue : environ {0} × {1} pixels.
+Resulting image: about {0} × {1} pixels.
+
+Elle n'est jamais agrandie.
+It is never enlarged.
+
+{0}, en pourcentage
+{0}, as a percentage
+
+En attente
+Waiting
+
+Lancer
+Start
+
+Arrêter
+Stop
+
+Ajouter un dossier…
+Add a folder…
+
+Ajouter des projets…
+Add projects…
+
+Retirer
+Remove
+
+Reprendre ceux d'un projet…
+Reuse those of a project…
+
+Automatiques
+Automatic
+
+avec ses masques
+with its masks
+
+Traitement par lots
+Batch processing
+
+Chaque dossier de photos donne un panorama, reconnu et assemblé automatiquement. Un projet garde ses propres réglages. Le résultat est enregistré à côté du dossier ou du projet, sans remplacer de fichier.
+Each folder of photos produces one panorama, recognised and stitched automatically. A project keeps its own settings. The result is saved next to the folder or the project, without replacing any file.
+
+Ajoutez des dossiers ou des projets, ou déposez-les ici.
+Add folders or projects, or drop them here.
+
+Panoramas à faire
+Panoramas to make
+
+Choisissez un dossier de photos, ou un dossier qui en contient plusieurs
+Choose a folder of photos, or a folder containing several of them
+
+Choisissez des projets
+Choose projects
+
+Projet PanoCreator
+PanoCreator project
+
+Type de fichier des dossiers :
+File type for the folders:
+
+Reprendre les réglages d'un projet
+Reuse the settings of a project
+
+Utile si le trépied se trouve toujours au même endroit des photos.
+Useful if the tripod is always in the same place in the photos.
+
+Arrêt dès que possible…
+Stopping as soon as possible…
+
+Ce dossier ne peut pas être lu : {0}
+This folder cannot be read: {0}
+
+Rien de nouveau à ajouter : il faut au moins deux photos dans un dossier.
+Nothing new to add: a folder must contain at least two photos.
+
+Réglages des dossiers : automatiques
+Settings for the folders: automatic
+
+Réglages des dossiers : ceux de « {0} »
+Settings for the folders: those of "{0}"
+
+Vous pouvez laisser l'ordinateur travailler.
+You can leave the computer to work.
+
+Terminé : {0} réussi(s), {1} échec(s){2}
+Finished: {0} successful, {1} failed{2}
+
+, {0} non traité(s).
+, {0} not processed.
+
+Effacer
+Erase
+
+Garder
+Keep
+
+Gomme
+Eraser
+
+Annuler le trait
+Undo the stroke
+
+Tout enlever sur cette photo
+Clear everything on this photo
+
+Choisissez une photo, puis peignez en rouge ce qui doit disparaître du panorama, par exemple un passant : une autre photo montrera cet endroit. Peignez en vert ce que cette photo doit montrer. Molette : zoom. Bouton droit : déplacer.
+Choose a photo, then paint in red what must disappear from the panorama, for example a passer-by: another photo will show that area. Paint in green what this photo must show. Wheel: zoom. Right button: move.
+
+Pinceau :
+Brush:
+
+Taille du pinceau
+Brush size
+
+, avec un masque
+, with a mask
+
+D'après les fichiers : {0} mm en équivalent 24×36{1}.
+According to the files: {0} mm in 35 mm equivalent{1}.
+
+Les fichiers n'indiquent pas la focale{0}
+The files do not give the focal length{0}
+
+, mais il s'agit d'un fisheye.
+, but it is a fisheye.
+
+ex. 16
+e.g. 16
+
+Focale
+Focal length
+
+Capteur
+Sensor
+
+Valider
+OK
+
+Objectif des photos
+Lens used for the photos
+
+Certaines photos ne disent pas avec quel objectif elles ont été prises. Si vous le savez, indiquez-le : l'assemblage sera plus sûr. Sinon, passez : le programme cherche déjà par lui-même.
+Some photos do not say which lens was used. If you know, specify it: the stitching will be more reliable. Otherwise, skip this: the program already searches on its own.
+
+Le programme reconnaît l'objectif tout seul. Corrigez-le ici si le résultat est déformé.
+The program recognises the lens by itself. Correct it here if the result is distorted.
+
+Un fisheye courbe fortement les lignes droites. La focale est écrite sur l'objectif ; laissez la case vide si vous ne la connaissez pas.
+A fisheye bends straight lines strongly. The focal length is written on the lens; leave the box empty if you do not know it.
+
+Passer
+Skip
+
+Indiquez la focale en millimètres, par exemple 16.
+Enter the focal length in millimetres, for example 16.
+
+Je ne sais pas
+I don't know
+
+Objectif classique
+Standard lens
+
+Fisheye
+Fisheye
+
+Plein format 24×36
+Full frame 24×36
+
+APS-C
+APS-C
+
+APS-C Canon
+APS-C Canon
+
+Micro 4/3
+Micro 4/3
+
+Afficher « À propos » au démarrage
+Show "About" at startup
+
+Les calculs sont plus rapides. Décochez-la si l'aperçu s'affiche mal ou si le programme s'arrête.
+This makes calculations faster. Untick it if the preview looks wrong or if the program stops.
+
+Langue
+Language
+
+Couleurs des fenêtres
+Window colours
+
+Calculs
+Calculations
+
+Démarrage
+Startup
+
+Placer la photo de gauche
+Place the left photo
+
+Annuler ce placement
+Cancel this placement
+
+Appliquer
+Apply
+
+Ajouter ce point
+Add this point
+
+Abandonner
+Discard
+
+Loupe sous la souris
+Magnifier under the mouse
+
+Montrer les points trouvés par le programme
+Show the points found by the program
+
+Supprimer la sélection
+Delete the selection
+
+Supprimer les mauvais
+Delete the bad ones
+
+Rétablir les points supprimés
+Restore the deleted points
+
+Points de contrôle
+Control points
+
+Choisissez deux photos qui se chevauchent, puis cliquez sur un détail d'un côté. Le programme propose le même détail de l'autre côté : ajoutez le point s'il est juste, sinon cliquez au bon endroit. Il faut au moins 2 points par photo, 3 ou 4 bien écartés de préférence. Molette : zoom. Glisser : déplacer.
+Choose two overlapping photos, then click a detail on one side. The program suggests the same detail on the other side: add the point if it is right, otherwise click the right spot. At least 2 points per photo are needed, preferably 3 or 4 well spread out. Wheel: zoom. Drag: move.
+
+Photo sans aucun détail (ciel, plafond) : indiquez où elle visait.
+Photo without any detail (sky, ceiling): say where it was pointing.
+
+Azimut
+Azimuth
+
+Élévation
+Elevation
+
+Roulis
+Roll
+
+0° au centre du panorama, positif vers la droite
+0° at the centre of the panorama, positive to the right
+
+0° à l'horizon, 90° au zénith, -90° au sol
+0° at the horizon, 90° at the zenith, -90° at the ground
+
+Placement enregistré. Cliquez sur « Appliquer » pour voir le résultat.
+Placement saved. Click "Apply" to see the result.
+
+Qualité
+Quality
+
+Écart (pixels)
+Error (pixels)
+
+Origine
+Origin
+
+À la main, point {0}
+By hand, point {0}
+
+Programme
+Program
+
+Photo
+Photo
+
+Photo voisine
+Neighbouring photo
+
+Points de contrôle et leur qualité
+Control points and their quality
+
+Aucun point entre ces photos.
+No points between these photos.
+
+{0} Cliquez sur « Appliquer » pour voir le résultat.
+{0} Click "Apply" to see the result.
+
+1 point supprimé.
+1 point deleted.
+
+{0} points supprimés.
+{0} points deleted.
+
+Retire les points de mauvaise qualité de la liste, puis recalcule l'aperçu
+Removes the poor-quality points from the list, then recalculates the preview
+
+Rend au programme tous les points que vous lui avez retirés
+Gives the program back all the points you took away
+
+Les points reviendront dans la liste quand vous aurez cliqué sur « Appliquer ».
+The points will come back to the list once you have clicked "Apply".
+
+Points :
+Points:
+
+1 point
+1 point
+
+{0} points
+{0} points
+
+, aucun mauvais
+, none bad
+
+, dont {0} mauvais
+, {0} of them bad
+
+1 a été gardé : sans lui, des photos risqueraient de ne plus se raccorder.
+1 was kept: without it, some photos might no longer connect.
+
+{0} ont été gardés : sans eux, des photos risqueraient de ne plus se raccorder.
+{0} were kept: without them, some photos might no longer connect.
+
+Aucun point supprimé.{0}
+No points deleted.{0}
+
+1 mauvais point supprimé.
+1 bad point deleted.
+
+{0} mauvais points supprimés.
+{0} bad points deleted.
+
+(non placée)
+(not placed)
+
+Choisissez deux photos différentes.
+Choose two different photos.
+
+à droite
+on the right
+
+à gauche
+on the left
+
+Détail retrouvé {0}. S'il est juste, cliquez sur « Ajouter ce point » ; sinon, cliquez au bon endroit.
+Detail found {0}. If it is right, click "Add this point"; otherwise, click the right spot.
+
+Position approximative {0} : vérifiez-la, et cliquez au bon endroit si besoin.
+Approximate position {0}: check it, and click the right spot if needed.
+
+Ce détail ne semble pas visible {0}. S'il l'est, cliquez dessus ; sinon, choisissez-en un autre.
+This detail does not seem visible {0}. If it is, click it; otherwise, choose another one.
+
+Cliquez maintenant sur le même détail {0}.
+Now click the same detail {0}.
+
+Point ajouté. Cliquez sur « Appliquer » quand vous avez terminé.
+Point added. Click "Apply" when you have finished.
+
+Aucun entre ces deux photos.
+None between these two photos.
+
+1 trouvé entre ces deux photos
+1 found between these two photos
+
+{0} trouvés entre ces deux photos
+{0} found between these two photos
+
+, dont {0} affichés.
+, {0} of them shown.
+
+Écart de ce point : {0} px
+Error of this point: {0} px
+
+Pas encore appliqué
+Not applied yet
+
+Mauvaise
+Bad
+
+Moyenne
+Fair
+
+Bonne
+Good
+
+Ces deux photos
+These two photos
+
+Toutes les photos
+All the photos
+
+Glissez pour regarder autour de vous, tournez la molette pour zoomer.
+Drag to look around, turn the wheel to zoom.
+
+Plein écran
+Full screen
+
+Quitter le plein écran
+Exit full screen
+
+Appuyez sur Échap pour quitter le plein écran.
+Press Esc to exit full screen.
+
+Préparation de la vue…
+Preparing the view…
+
+Mémoire insuffisante pour afficher ce panorama.
+Not enough memory to show this panorama.
+
+Impossible d'afficher ce panorama : le fichier est illisible ou n'est pas une image.
+Unable to show this panorama: the file is unreadable or is not an image.
+
+La photo a changé depuis son ajout : {0}
+The photo has changed since it was added: {0}
+
+Fichier vide : {0}
+Empty file: {0}
+
+Image illisible : {0}
+Unreadable image: {0}
+
+Profondeur de couleur non prise en charge : {0}
+Colour depth not supported: {0}
+
+L'image n'a pas pu être encodée.
+The image could not be encoded.
+
+Panorama trop grand pour le format JPEG : choisissez PNG ou TIFF.
+Panorama too large for the JPEG format: choose PNG or TIFF.
+
+Comme l'ordinateur
+Same as the computer
+
+Français
+Français
+
+English
+English
+
+HEIC illisible ou non pris en charge : {0}
+HEIC unreadable or not supported: {0}
+
+Image trop grande : {0}
+Image too large: {0}
+
+RAW illisible : {0}
+Unreadable RAW file: {0}
+
+RAW non pris en charge ou abîmé (code {0}) : {1}
+RAW file not supported or damaged (code {0}): {1}
+
+Utiliser la carte graphique ({0})
+Use the graphics card ({0})
+
+Aucune carte graphique compatible
+No compatible graphics card
+
+Photos
+Photos
+
+Format non pris en charge
+Format not supported
+
+{0} JPEG ou HEIC ignoré(s) : le RAW de même nom est utilisé.
+{0} JPEG or HEIC file(s) ignored: the RAW file with the same name is used.
+
+Ajoutez encore au moins une photo.{0}
+Add at least one more photo.{0}
+
+Fichiers ignorés (format non pris en charge ou illisible) : {0}.
+Files ignored (format not supported or unreadable): {0}.
+
+Enregistrer
+Save
+
+Ne pas enregistrer
+Don't save
+
+Le projet garde vos points, vos masques et vos réglages, pour reprendre plus tard.
+The project keeps your points, masks and settings, so that you can continue later.
+
+Enregistrer le projet avant de continuer ?
+Save the project before continuing?
+
+Le fichier {0} existe déjà : choisissez un autre nom.
+The file {0} already exists: choose another name.
+
+Le projet n'a pas pu être enregistré dans {0}. Essayez un autre dossier.
+The project could not be saved in {0}. Try another folder.
+
+Projet enregistré : {0}. Il ne contient pas les photos : gardez-les.
+Project saved: {0}. It does not contain the photos: keep them.
+
+Ouvrir un projet
+Open project
+
+Fichiers du projet introuvables : {0}. Remettez-les à côté du fichier du projet, puis rouvrez-le.
+Project files not found: {0}. Put them back next to the project file, then open it again.
+
+Avec les masques
+With the masks
+
+Sans les masques
+Without the masks
+
+C'est utile si le trépied se trouve toujours au même endroit des photos, mais pas pour un passant.
+This is useful if the tripod is always in the same place in the photos, but not for a passer-by.
+
+Reprendre aussi ce qui est peint sur les photos ?
+Also reuse what is painted on the photos?
+
+Gardez au moins deux photos cochées.
+Keep at least two photos ticked.
+
+Ajoutez au moins deux photos qui se chevauchent.
+Add at least two overlapping photos.
+
+Ajoutez encore au moins une photo.
+Add at least one more photo.
+
+Photo sphérique 360° reconnue.
+360° spherical photo recognised.
+
+Surface plate reconnue.
+Flat surface recognised.
+
+Panorama simple reconnu.
+Simple panorama recognised.
+
+Photos non raccordées, absentes du panorama : {0}.{1}
+Photos not connected, missing from the panorama: {0}.{1}
+
+Utilisez « Points de contrôle… », dans le menu Options, pour les placer.
+Use "Control points…", in the Options menu, to place them.
+
+Si d'autres murs penchent encore, suivez-en un deuxième, loin du premier.
+If other walls still lean, follow a second one, far from the first.
+
+Cette zone est trop grande : entourez le défaut de plus près, ou recouvrez-le en plusieurs fois.
+This area is too large: circle the blemish more closely, or cover it in several goes.
+
+Tracez une ligne assez longue, du haut en bas d'un mur. Si l'image est couchée, tournez-la d'abord de 90° avec les flèches.
+Draw a fairly long line, from top to bottom along a wall. If the image is lying on its side, first turn it by 90° with the arrows.
+
+{0} photos, de {1} à {2}
+{0} photos, from {1} to {2}
+
+Calcul en cours…
+Calculating…
+
+Recherche des points en cours…
+Looking for points…
+
+Le calcul a échoué : voir le message de la fenêtre principale.
+The calculation failed: see the message in the main window.
+
+Toutes les photos sont placées.
+All the photos are placed.
+
+Encore {0} à placer : {1}.
+{0} still to be placed: {1}.
+
+Visualisation du résultat
+Viewing the result
+
+Choisissez un panorama
+Choose a panorama
+
+Images
+Images
+
+Ce fichier n'indique pas son champ visuel : les formes peuvent paraître déformées.
+This file does not give its field of view: shapes may look distorted.
+
+planete
+planet
+
+Ce fichier est une de vos photos d'origine : choisissez un autre nom.
+This file is one of your original photos: choose another name.
+
+Publier en page web
+Publish as a web page
+
+Page web
+Web page
+
+Nom commun aux six faces
+Common name for the six faces
+
+Enregistrer l'image du nadir
+Save the nadir image
+
+Choisissez l'image du nadir retouchée
+Choose the retouched nadir image
+
+Attendez la fin de l'enregistrement en cours.
+Wait until the current saving is finished.
+
+Traitement par lots : {0} ({1} sur {2})…
+Batch processing: {0} ({1} of {2})…
+
+Arrêté, à refaire
+Stopped, to be redone
+
+Traitement par lots arrêté.
+Batch processing stopped.
+
+Traitement par lots terminé.
+Batch processing finished.
+
+Redressement de la photo {0} sur {1}…
+Straightening photo {0} of {1}…
+
+Fusion…
+Blending…
+
+objectif classique
+standard lens
+
+fisheye
+fisheye
+
+L'assemblage a échoué : ces photos sont peut-être trop différentes ou trop lourdes.
+Stitching failed: these photos may be too different or too large.
+
+Impossible d'aligner ces photos. Essayez des photos prises du même endroit, au même zoom, avec environ un tiers de zone commune.
+Unable to align these photos. Try photos taken from the same spot, at the same zoom, with about a third in common.
+
+(objectif gauche)
+(left lens)
+
+(objectif droit)
+(right lens)
+
+Sphérique
+Spherical
+
+Convient à tous les panoramas.
+Suits all panoramas.
+
+Cylindrique
+Cylindrical
+
+Garde leur hauteur aux bâtiments. Jusqu'à un tour complet, si la vue n'est pas trop haute.
+Preserves the height of buildings. Up to a full turn, if the view is not too tall.
+
+Largeur de la vue
+Width of the view
+
+Panini
+Panini
+
+Aspect naturel pour une rue, une place ou une pièce, jusqu'à 220° de large.
+Natural look for a street, a square or a room, up to 220° wide.
+
+Effet Panini
+Panini effect
+
+Plane
+Flat
+
+Toutes les lignes droites restent droites. Pour une vue de moins de 100° : au-delà, les bords s'étirent.
+All straight lines stay straight. For a view of less than 100°: beyond that, the edges stretch.
+
+Image 360°
+360° image
+
+La seule que les visionneuses 360° reconnaissent.
+The only one that 360° viewers recognise.
+
+Petite planète
+Little planet
+
+Le sol forme une boule au milieu de l'image, le ciel l'entoure.
+The ground forms a ball in the middle of the image, surrounded by the sky.
+
+Taille de la planète
+Size of the planet
+
+Planète inversée
+Inverted planet
+
+Le ciel est au milieu de l'image, le sol l'entoure.
+The sky is in the middle of the image, surrounded by the ground.
+
+Taille du ciel
+Size of the sky
+
+Le projet repris compte {0} photos et non {1} : ses réglages sont repris, mais pas la place des photos.
+The reused project has {0} photos, not {1}: its settings are reused, but not the placement of the photos.
+
+Ce projet vient d'une version plus récente de PanoCreator : mettez le programme à jour.
+This project comes from a more recent version of PanoCreator: update the program.
+
+Ce fichier n'est pas un projet PanoCreator, ou il est abîmé : {0}
+This file is not a PanoCreator project, or it is damaged: {0}
+
+Répartition des photos…
+Assigning the photos…
+
+Projection de la photo {0} sur {1}…
+Projecting photo {0} of {1}…
+
+Trop de photos : {0} au maximum.
+Too many photos: {0} at most.
+
+Fusion des expositions…
+Merging the exposures…
+
+Harmonisation de la luminosité…
+Evening out the brightness…
+
+Clair
+Light
+
+Sombre
+Dark
+
+fr
+en
+
+panorama à explorer
+panorama to explore
+
+Glissez pour regarder autour de vous, molette ou deux doigts pour zoomer
+Drag to look around, use the wheel or two fingers to zoom
+
+L'image n'a pas pu être affichée.
+The image could not be displayed.
+
+Annuler|renoncer
+Cancel
+
+{0} %
+{0}%
+

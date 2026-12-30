@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.IntStream;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_calib3d.RANSAC;
 import static org.bytedeco.opencv.global.opencv_calib3d.findHomography;
 import static org.bytedeco.opencv.global.opencv_core.*;
@@ -427,7 +428,7 @@ final class MosaiquePlate {
             fusion.prepare(new Rect(0, 0, l, h));
             int faites = 0;
             for (int i : photos) {
-                suivi.etape("Redressement de la photo " + ++faites + " sur " + photos.size() + "…", 0.85 * faites / photos.size());
+                suivi.etape(t("Redressement de la photo {0} sur {1}…", ++faites, photos.size()), 0.85 * faites / photos.size());
                 int[] c = cadres[i];
                 if (c[2] < c[0]) continue;                        // entièrement cachée par ses voisines
                 int x = Math.max(0, c[0] - MARGE), y = Math.max(0, c[1] - MARGE), cl = Math.min(l, c[2] + 1 + MARGE) - x, ch = Math.min(h, c[3] + 1 + MARGE) - y;
@@ -446,7 +447,7 @@ final class MosaiquePlate {
                     fusion.feed(image, masque, new Point(x, y));
                 }
             }
-            suivi.etape("Fusion…", 0.87);
+            suivi.etape(t("Fusion…"), 0.87);
             Mat fusionnee = new Mat(), masque = new Mat();
             fusion.blend(fusionnee, masque);
             fusionnee.convertTo(resultat, fin ? CV_16U : CV_8U, (fin ? 65535.0 / 255 : 1) / PRECISION, 0);

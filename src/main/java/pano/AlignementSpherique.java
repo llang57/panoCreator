@@ -12,6 +12,7 @@ import java.util.concurrent.CancellationException;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_core.*;
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
 
@@ -149,7 +150,7 @@ class AlignementSpherique {
 
     /** @param groupes numéro d'objectif de chaque photo, à partir de 0 */
     Detection detecter(List<Mat> photos, int[] groupes, Suivi suivi) throws StitchException {
-        if (photos.size() < 2) throw new StitchException("Il faut au moins deux photos.");
+        if (photos.size() < 2) throw new StitchException(t("Il faut au moins deux photos."));
         Objectif[] gabarits = new Objectif[Arrays.stream(groupes).max().orElse(0) + 1];
         for (int g = 0; g < gabarits.length; g++) {
             int groupe = g;
@@ -167,10 +168,10 @@ class AlignementSpherique {
 
         IndiceObjectif[] indices = IntStream.range(0, detection.gabarits.length)
                 .mapToObj(g -> g < connus.size() ? connus.get(g) : IndiceObjectif.INCONNU).toArray(IndiceObjectif[]::new);
-        suivi.etape("Estimation de l'objectif…", 0.5);
+        suivi.etape(t("Estimation de l'objectif…"), 0.5);
         Objectif[] objectifs = chercherObjectifs(paires, groupes, detection.gabarits, indices);
 
-        suivi.etape("Placement des photos…", 0.6);
+        suivi.etape(t("Placement des photos…"), 0.6);
         List<Lien> liens = valider(paires, objectifs, groupes, SEUIL_LARGE);
         if (liens.isEmpty()) throw sansChevauchement();
         Ajustement a = placer(liens, manuels, objectifs, groupes, suivi);
@@ -178,7 +179,7 @@ class AlignementSpherique {
         groupes = a.groupes;
 
         // Second passage : l'objectif étant mieux connu, on retrie toutes les paires plus sévèrement.
-        suivi.etape("Ajustement global…", 0.85);
+        suivi.etape(t("Ajustement global…"), 0.85);
         List<Lien> fins = valider(paires, a.objectifs, groupes, SEUIL_FIN);
         if (!fins.isEmpty()) {
             Ajustement b = placer(fins, manuels, a.objectifs.clone(), groupes, suivi);
@@ -201,7 +202,7 @@ class AlignementSpherique {
 
     private static StitchException sansChevauchement() {
         return new StitchException(
-                "Ces photos ne semblent pas se chevaucher. Vérifiez qu'elles montrent une zone commune.");
+                t("Ces photos ne semblent pas se chevaucher. Vérifiez qu'elles montrent une zone commune."));
     }
 
     // ---- Points communs ----
@@ -212,7 +213,7 @@ class AlignementSpherique {
         try (PointerScope memoire = new PointerScope()) {
             Mat[] descripteurs = new Mat[n];
             for (int i = 0; i < n; i++) {
-                suivi.etape("Recherche de détails, photo " + (i + 1) + " sur " + n + "…", 0.3 * i / n);
+                suivi.etape(t("Recherche de détails, photo {0} sur {1}…", (i + 1), n), 0.3 * i / n);
                 Mat photo = photos.get(i), d = new Mat();
                 KeyPointVector cles = new KeyPointVector();
                 // Le bord d'un disque image est identique sur toutes les photos : il tromperait la comparaison.
@@ -268,7 +269,7 @@ class AlignementSpherique {
         List<Paire> paires = new ArrayList<>();
         int lot = 4 * Runtime.getRuntime().availableProcessors();
         for (int debut = 0; debut < combinaisons.size(); debut += lot) {
-            suivi.etape("Comparaison des photos…", 0.3 + 0.2 * debut / combinaisons.size());
+            suivi.etape(t("Comparaison des photos…"), 0.3 + 0.2 * debut / combinaisons.size());
             paires.addAll(combinaisons.subList(debut, Math.min(combinaisons.size(), debut + lot)).parallelStream()
                     .map(c -> {
                         try (PointerScope memoire = new PointerScope()) {
@@ -292,7 +293,7 @@ class AlignementSpherique {
         List<Paire> paires = new ArrayList<>();
         BFMatcher comparateur = new BFMatcher(NORM_L2, false);
         for (int[] c : combinaisons) {
-            suivi.etape("Comparaison des photos (carte graphique)…", 0.3 + 0.2 * paires.size() / combinaisons.size());
+            suivi.etape(t("Comparaison des photos (carte graphique)…"), 0.3 + 0.2 * paires.size() / combinaisons.size());
             try (PointerScope memoire = new PointerScope()) {
                 DMatchVectorVector voisins = new DMatchVectorVector();
                 comparateur.knnMatch(surCarte[c[0]], surCarte[c[1]], voisins, 2);
@@ -413,7 +414,7 @@ class AlignementSpherique {
                     .max(Comparator.comparingInt(i -> soutien[i])).orElse(-1);
             if (photo < 0) return a;
             essayees.add(photo);
-            suivi.etape("Recherche d'un autre objectif…", 0.8);
+            suivi.etape(t("Recherche d'un autre objectif…"), 0.8);
 
             int nouveau = a.objectifs.length;
             int[] groupes = a.groupes.clone();
@@ -638,7 +639,7 @@ class AlignementSpherique {
                 a.optimiser(30, 0.002, Ajustement.DISTORSION);
                 return a;
             }
-            suivi.etape("Placement des photos…", 0.6 + 0.2 * a.nombre() / nombre);
+            suivi.etape(t("Placement des photos…"), 0.6 + 0.2 * a.nombre() / nombre);
 
             int photo = choix;
             List<Lien> voisins = liens.stream().filter(l -> l.i == photo && a.rotations[l.j] != null

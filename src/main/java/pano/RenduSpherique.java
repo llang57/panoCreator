@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_core.*;
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
 
@@ -86,7 +87,7 @@ class RenduSpherique {
         Mat resultat = new Mat(), presence = new Mat();
         double couverture;
         try (PointerScope memoire = new PointerScope()) {
-            suivi.etape("Répartition des photos…", 0);
+            suivi.etape(t("Répartition des photos…"), 0);
             Mat zones = new Mat(hauteur, largeur, CV_8U);
             couverture = repartir(projections, coutures, zones.createBuffer(), sin, cos, largeur, hauteur);
 
@@ -96,7 +97,7 @@ class RenduSpherique {
             fusion.prepare(new Rect(0, 0, largeur + 2 * DEBORD, hauteur));
             for (int i = 0; i < n; i++) {
                 if (projections[i] == null) continue;
-                suivi.etape("Projection de la photo " + (i + 1) + " sur " + n + "…", 0.05 + 0.8 * i / n);
+                suivi.etape(t("Projection de la photo {0} sur {1}…", (i + 1), n), 0.05 + 0.8 * i / n);
                 List<int[]> cadres = cadres(zones.createBuffer(), i, largeur, hauteur);
                 if (cadres.isEmpty()) continue;
                 try (PointerScope parPhoto = new PointerScope()) {
@@ -105,7 +106,7 @@ class RenduSpherique {
                         projeter(photo, projections[i], exposition, i, zones, c, sin, cos, largeur, hauteur, fusion);
                 }
             }
-            suivi.etape("Fusion…", 0.87);
+            suivi.etape(t("Fusion…"), 0.87);
             Mat fusionnee = new Mat(), masque = new Mat();
             fusion.blend(fusionnee, masque);
             new Mat(fusionnee, new Rect(DEBORD, 0, largeur, hauteur))

@@ -32,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_core.*;
 import static org.bytedeco.opencv.global.opencv_imgcodecs.*;
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
@@ -130,7 +131,7 @@ class ImageService {
             pleine.close();
         }
         if (image.cols() != photo.largeur() || image.rows() != photo.hauteur())
-            throw new IOException("La photo a changé depuis son ajout : " + photo.fichier());
+            throw new IOException(t("La photo a changé depuis son ajout : {0}", photo.fichier()));
         return image;
     }
 
@@ -171,10 +172,10 @@ class ImageService {
         if (estRaw(fichier)) return LecteurRaw.lire(fichier, false);
         if (LecteurHeic.EXTENSIONS.contains(extension(fichier))) return LecteurHeic.lire(fichier);
         byte[] octets = Files.readAllBytes(fichier);
-        if (octets.length == 0) throw new IOException("Fichier vide : " + fichier);
+        if (octets.length == 0) throw new IOException(t("Fichier vide : {0}", fichier));
         try (Mat tampon = new Mat(octets)) {
             Mat image = imdecode(tampon, IMREAD_COLOR | IMREAD_ANYDEPTH);
-            if (image == null || image.empty()) throw new IOException("Image illisible : " + fichier);
+            if (image == null || image.empty()) throw new IOException(t("Image illisible : {0}", fichier));
             if (image.depth() == CV_8U) {
                 ProfilCouleur.versSrvb(image, octets);
                 return image;
@@ -182,7 +183,7 @@ class ImageService {
             double echelle = switch (image.depth()) {
                 case CV_16U -> extension(fichier).startsWith("tif") && maximum(image) <= 4095 ? 65535 / 4095.0 : 1;
                 case CV_32F, CV_64F -> 65535;     // nombres à virgule, de 0 à 1
-                default -> throw new IOException("Profondeur de couleur non prise en charge : " + fichier);
+                default -> throw new IOException(t("Profondeur de couleur non prise en charge : {0}", fichier));
             };
             if (image.depth() != CV_16U || echelle != 1) image.convertTo(image, CV_16U, echelle, 0);
             ProfilCouleur.versSrvb(image, octets);
@@ -222,7 +223,7 @@ class ImageService {
             try (BytePointer tampon = new BytePointer();
                  IntPointer options = new IntPointer(png ? IMWRITE_PNG_COMPRESSION : IMWRITE_TIFF_COMPRESSION,
                          png ? choix.compression().png : choix.compression().tiff)) {
-                if (!imencode(png ? ".png" : ".tif", image, tampon, options)) throw new IOException("L'image n'a pas pu être encodée.");
+                if (!imencode(png ? ".png" : ".tif", image, tampon, options)) throw new IOException(t("L'image n'a pas pu être encodée."));
                 try (FileChannel sortie = FileChannel.open(fichier, StandardOpenOption.CREATE,
                         StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
                     ByteBuffer octets = tampon.asByteBuffer();
@@ -264,12 +265,12 @@ class ImageService {
 
     private byte[] encoderJpeg(Mat image, int qualite) throws IOException {
         if (Math.max(image.cols(), image.rows()) > 65_500)
-            throw new IOException("Panorama trop grand pour le format JPEG : choisissez PNG ou TIFF.");
+            throw new IOException(t("Panorama trop grand pour le format JPEG : choisissez PNG ou TIFF."));
 
         try (Mat image8 = en8Bits(image); BytePointer tampon = new BytePointer();
              IntPointer options = new IntPointer(IMWRITE_JPEG_QUALITY, qualite)) {
             if (!imencode(".jpg", image8, tampon, options))
-                throw new IOException("L'image n'a pas pu être encodée.");
+                throw new IOException(t("L'image n'a pas pu être encodée."));
             byte[] octets = new byte[Math.toIntExact(tampon.limit())];
             tampon.get(octets);
             return octets;

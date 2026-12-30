@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleStringProperty;
@@ -39,7 +41,7 @@ class FenetreLots extends Stage {
     /** Un panorama à faire. Ne change que sur le thread de JavaFX. */
     static class Travail {
         final Path source;
-        final StringProperty detail = new SimpleStringProperty("En attente");
+        final StringProperty detail = new SimpleStringProperty(t("En attente"));
         Etat etat = Etat.ATTENTE;
 
         Travail(Path source) {
@@ -50,12 +52,12 @@ class FenetreLots extends Stage {
     final ObservableList<Travail> travaux = FXCollections.observableArrayList();
     private final ReadOnlyBooleanWrapper occupee = new ReadOnlyBooleanWrapper();
     private final ListView<Travail> liste = new ListView<>(travaux);
-    final Button lancer = new Button("Lancer"), arreter = new Button("Arrêter");
-    private final Button dossier = new Button("Ajouter un dossier…"), projets = new Button("Ajouter des projets…"), retirer = new Button("Retirer");
+    final Button lancer = new Button(t("Lancer")), arreter = new Button(t("Arrêter"));
+    private final Button dossier = new Button(t("Ajouter un dossier…")), projets = new Button(t("Ajouter des projets…")), retirer = new Button(t("Retirer"));
     final ComboBox<Enregistrement.Format> format = new ComboBox<>();
-    private final Button choisirModele = new Button("Reprendre ceux d'un projet…"), automatiques = new Button("Automatiques");
+    private final Button choisirModele = new Button(t("Reprendre ceux d'un projet…")), automatiques = new Button(t("Automatiques"));
     private final Label nomModele = new Label();
-    final CheckBox masques = new CheckBox("avec ses masques");
+    final CheckBox masques = new CheckBox(t("avec ses masques"));
     private Projet modele;                                 // null : tout est automatique
     final Label message = new Label();
     private File dernier;
@@ -66,27 +68,28 @@ class FenetreLots extends Stage {
      */
     FenetreLots(Window parent, Consumer<List<Travail>> traiter, Runnable arret) {
         initOwner(parent);
-        setTitle("Traitement par lots");
-        Label aide = new Label("Chaque dossier de photos donne un panorama, reconnu et assemblé automatiquement. Un projet garde ses propres "
-                + "réglages. Le résultat est enregistré à côté du dossier ou du projet, sans remplacer de fichier.");
+        setTitle(t("Traitement par lots"));
+        Label aide = new Label(t("Chaque dossier de photos donne un panorama, reconnu et assemblé automatiquement. Un projet garde "
+                + "ses propres réglages. Le résultat est enregistré à côté du dossier ou du projet, sans remplacer de "
+                + "fichier."));
         aide.setWrapText(true);
         aide.setMinHeight(Region.USE_PREF_SIZE);
-        liste.setPlaceholder(new Label("Ajoutez des dossiers ou des projets, ou déposez-les ici."));
-        liste.setAccessibleText("Panoramas à faire");
+        liste.setPlaceholder(new Label(t("Ajoutez des dossiers ou des projets, ou déposez-les ici.")));
+        liste.setAccessibleText(t("Panoramas à faire"));
         liste.setCellFactory(l -> new Ligne());
         VBox.setVgrow(liste, Priority.ALWAYS);
 
         dossier.setOnAction(e -> {
             DirectoryChooser choix = new DirectoryChooser();
-            choix.setTitle("Choisissez un dossier de photos, ou un dossier qui en contient plusieurs");
+            choix.setTitle(t("Choisissez un dossier de photos, ou un dossier qui en contient plusieurs"));
             if (dernier != null && dernier.isDirectory()) choix.setInitialDirectory(dernier);
             File f = choix.showDialog(this);
             if (f != null) ajouter(List.of(f.toPath()));
         });
         projets.setOnAction(e -> {
             FileChooser choix = new FileChooser();
-            choix.setTitle("Choisissez des projets");
-            choix.getExtensionFilters().add(new FileChooser.ExtensionFilter("Projet PanoCreator", "*." + Projet.EXTENSION));
+            choix.setTitle(t("Choisissez des projets"));
+            choix.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Projet PanoCreator"), "*." + Projet.EXTENSION));
             if (dernier != null && dernier.isDirectory()) choix.setInitialDirectory(dernier);
             List<File> f = choix.showOpenMultipleDialog(this);
             if (f != null) ajouter(f.stream().map(File::toPath).toList());
@@ -98,7 +101,7 @@ class FenetreLots extends Stage {
         format.getItems().setAll(Enregistrement.Format.values());
         format.setValue(Enregistrement.Format.JPEG);
         format.disableProperty().bind(occupee);
-        Label nomFormat = new Label("Type de fichier des dossiers :");
+        Label nomFormat = new Label(t("Type de fichier des dossiers :"));
         nomFormat.setLabelFor(format);
         Region ressort = new Region();
         HBox.setHgrow(ressort, Priority.ALWAYS);
@@ -107,14 +110,14 @@ class FenetreLots extends Stage {
 
         choisirModele.setOnAction(e -> {
             FileChooser choix = new FileChooser();
-            choix.setTitle("Reprendre les réglages d'un projet");
-            choix.getExtensionFilters().add(new FileChooser.ExtensionFilter("Projet PanoCreator", "*." + Projet.EXTENSION));
+            choix.setTitle(t("Reprendre les réglages d'un projet"));
+            choix.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Projet PanoCreator"), "*." + Projet.EXTENSION));
             if (dernier != null && dernier.isDirectory()) choix.setInitialDirectory(dernier);
             File f = choix.showOpenDialog(this);
             if (f != null) reprendre(f.toPath());
         });
         automatiques.setOnAction(e -> reprendre(null));
-        masques.setTooltip(new Tooltip("Utile si le trépied se trouve toujours au même endroit des photos."));
+        masques.setTooltip(new Tooltip(t("Utile si le trépied se trouve toujours au même endroit des photos.")));
         for (Region r : new Region[]{choisirModele, automatiques, masques}) {
             r.disableProperty().bind(occupee);
             r.setMinWidth(Region.USE_PREF_SIZE);
@@ -128,13 +131,13 @@ class FenetreLots extends Stage {
         lancer.getStyleClass().add("principal");
         lancer.setOnAction(e -> {
             // Relancer reprend aussi les échecs : la cause a pu être corrigée.
-            for (Travail t : travaux) if (t.etat != Etat.FAIT) changer(t, Etat.ATTENTE, "En attente");
+            for (Travail t : travaux) if (t.etat != Etat.FAIT) changer(t, Etat.ATTENTE, t("En attente"));
             traiter.accept(travaux.stream().filter(t -> t.etat == Etat.ATTENTE).toList());
         });
         lancer.disableProperty().bind(occupee.or(javafx.beans.binding.Bindings.isEmpty(travaux)));
         arreter.disableProperty().bind(occupee.not());
         arreter.setOnAction(e -> {
-            message.setText("Arrêt dès que possible…");
+            message.setText(t("Arrêt dès que possible…"));
             arret.run();
         });
         message.setWrapText(true);
@@ -170,11 +173,11 @@ class FenetreLots extends Stage {
                 for (Path p : Lots.trouver(s))
                     if (travaux.stream().noneMatch(t -> t.source.equals(p))) travaux.add(new Travail(p));
             } catch (IOException e) {
-                message.setText("Ce dossier ne peut pas être lu : " + s);
+                message.setText(t("Ce dossier ne peut pas être lu : {0}", s));
                 return;
             }
         }
-        message.setText(travaux.size() > avant ? "" : "Rien de nouveau à ajouter : il faut au moins deux photos dans un dossier.");
+        message.setText(travaux.size() > avant ? "" : t("Rien de nouveau à ajouter : il faut au moins deux photos dans un dossier."));
     }
 
     /** Projet dont les dossiers reprennent les réglages ; null pour revenir à l'automatique. */
@@ -186,7 +189,8 @@ class FenetreLots extends Stage {
             return;
         }
         message.setText("");
-        nomModele.setText("Réglages des dossiers : " + (modele == null ? "automatiques" : "ceux de « " + projet.getFileName() + " »"));
+        nomModele.setText(modele == null ? t("Réglages des dossiers : automatiques")
+                : t("Réglages des dossiers : ceux de « {0} »", projet.getFileName()));
         automatiques.setVisible(modele != null);
         masques.setVisible(modele != null && !modele.masques().isEmpty());
         masques.setSelected(false);
@@ -204,12 +208,11 @@ class FenetreLots extends Stage {
     void occuper(boolean oui) {
         occupee.set(oui);
         if (oui) {
-            message.setText("Vous pouvez laisser l'ordinateur travailler.");
+            message.setText(t("Vous pouvez laisser l'ordinateur travailler."));
             return;
         }
         long faits = travaux.stream().filter(t -> t.etat == Etat.FAIT).count(), echecs = travaux.stream().filter(t -> t.etat == Etat.ECHEC).count();
-        message.setText("Terminé : " + faits + " réussi(s), " + echecs + " échec(s)"
-                + (faits + echecs < travaux.size() ? ", " + (travaux.size() - faits - echecs) + " non traité(s)." : "."));
+        message.setText(t("Terminé : {0} réussi(s), {1} échec(s){2}", faits, echecs, (faits + echecs < travaux.size() ? t(", {0} non traité(s).", (travaux.size() - faits - echecs)) : ".")));
     }
 
     void changer(Travail t, Etat etat, String detail) {

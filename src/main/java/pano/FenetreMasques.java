@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -32,9 +34,9 @@ class FenetreMasques extends Stage {
     private Photo choisie;
 
     final VueMasque vue = new VueMasque(this::tracer);
-    final ToggleButton effacer = new ToggleButton("Effacer"), garder = new ToggleButton("Garder"), gomme = new ToggleButton("Gomme");
+    final ToggleButton effacer = new ToggleButton(t("Effacer")), garder = new ToggleButton(t("Garder")), gomme = new ToggleButton(t("Gomme"));
     final Slider taille = new Slider(4, 100, 25);
-    final Button annuler = new Button("Annuler le trait"), vider = new Button("Tout enlever sur cette photo");
+    final Button annuler = new Button(t("Annuler le trait")), vider = new Button(t("Tout enlever sur cette photo"));
     final Label message = new Label();
 
     /** @param masques modifiés directement, par identifiant de photo ; {@code modifie} est appelé après chaque trait */
@@ -43,11 +45,11 @@ class FenetreMasques extends Stage {
         this.masques = masques;
         this.modifie = modifie;
         initOwner(parent);
-        setTitle("Masques");
+        setTitle(t("Masques"));
 
-        Label aide = new Label("Choisissez une photo, puis peignez en rouge ce qui doit disparaître du panorama, par exemple un passant : "
-                + "une autre photo montrera cet endroit. Peignez en vert ce que cette photo doit montrer. "
-                + "Molette : zoom. Bouton droit : déplacer.");
+        Label aide = new Label(t("Choisissez une photo, puis peignez en rouge ce qui doit disparaître du panorama, par exemple un "
+                + "passant : une autre photo montrera cet endroit. Peignez en vert ce que cette photo doit montrer. "
+                + "Molette : zoom. Bouton droit : déplacer."));
         aide.setWrapText(true);
         aide.setMinHeight(Region.USE_PREF_SIZE);
         ScrollPane defilement = new ScrollPane(bande);
@@ -66,9 +68,9 @@ class FenetreMasques extends Stage {
             if (apres == null) avant.setSelected(true);          // un outil reste toujours choisi
             else vue.teinte = apres == effacer ? Masque.EFFACER : apres == garder ? Masque.GARDER : Masque.RIEN;
         });
-        Label nomTaille = new Label("Pinceau :");
+        Label nomTaille = new Label(t("Pinceau :"));
         nomTaille.setLabelFor(taille);
-        taille.setAccessibleText("Taille du pinceau");
+        taille.setAccessibleText(t("Taille du pinceau"));
         taille.valueProperty().addListener((o, avant, v) -> vue.rayon = v.doubleValue());
         annuler.setOnAction(e -> annulerTrait());
         vider.setOnAction(e -> tracer(Masque.vierge(choisie.reduite().cols(), choisie.reduite().rows())));
@@ -78,7 +80,7 @@ class FenetreMasques extends Stage {
         HBox barre = new HBox(8, effacer, garder, gomme, nomTaille, taille, ressort, annuler, vider);
         barre.setAlignment(Pos.CENTER_LEFT);
 
-        Button fermer = new Button("Fermer");
+        Button fermer = new Button(t("Fermer"));
         fermer.setCancelButton(true);
         fermer.setMinWidth(Region.USE_PREF_SIZE);
         fermer.setOnAction(e -> hide());
@@ -155,7 +157,7 @@ class FenetreMasques extends Stage {
             b.getStyleClass().add("vignette");
             b.setMaxWidth(130);
             b.setSelected(p == choisie);
-            b.setAccessibleText(p.nom() + (masques.containsKey(p.id()) ? ", avec un masque" : ""));
+            b.setAccessibleText(p.nom() + (masques.containsKey(p.id()) ? t(", avec un masque") : ""));
             b.setOnAction(e -> choisir(p));
             return b;
         }).toList());

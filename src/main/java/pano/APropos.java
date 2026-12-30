@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.scene.control.Alert;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
@@ -24,21 +26,21 @@ final class APropos {
 
     /** @param navigateur ouvre une adresse Internet hors du programme */
     static Alert creer(Window parent, Consumer<String> navigateur) {
-        Label role = texte("Assemble vos photos en panorama ou en photo sphérique 360°.\n"
-                + "Logiciel libre et gratuit, sous licence MIT. © 2026 Laurent LANG");
-        Hyperlink projet = new Hyperlink("Page du projet et nouvelles versions");
+        Label role = texte(t("Assemble vos photos en panorama ou en photo sphérique 360°.\nLogiciel libre et gratuit, sous "
+                + "licence MIT. © 2026 Laurent LANG"));
+        Hyperlink projet = new Hyperlink(t("Page du projet et nouvelles versions"));
         projet.setOnAction(e -> navigateur.accept(PROJET + "/releases"));
-        Hyperlink probleme = new Hyperlink("Signaler un problème");
+        Hyperlink probleme = new Hyperlink(t("Signaler un problème"));
         probleme.setOnAction(e -> navigateur.accept(PROJET + "/issues"));
-        Label merci = texte("""
+        Label merci = texte(t("""
                 PanoCreator utilise ces logiciels libres :
                 • OpenCV et OpenBLAS : calage et assemblage
                 • LibRaw : lecture des fichiers RAW
                 • FFmpeg : lecture des photos HEIC
                 • metadata-extractor : informations des photos
-                • JavaCPP et JavaFX : fonctionnement et fenêtres""");
+                • JavaCPP et JavaFX : fonctionnement et fenêtres"""));
 
-        CheckBox demarrage = new CheckBox("Afficher au démarrage");
+        CheckBox demarrage = new CheckBox(t("Afficher au démarrage"));
         demarrage.setSelected(Parametres.aProposAuDemarrage());
         demarrage.setOnAction(e -> Parametres.aProposAuDemarrage(demarrage.isSelected()));
 
@@ -47,8 +49,8 @@ final class APropos {
         Alert boite = new Alert(Alert.AlertType.INFORMATION);
         boite.initOwner(parent);
         boite.initModality(Modality.NONE);          // on peut déposer ses photos sans la fermer
-        boite.setTitle("À propos de PanoCreator");
-        boite.setHeaderText("PanoCreator " + version());
+        boite.setTitle(t("À propos de PanoCreator"));
+        boite.setHeaderText(t("PanoCreator {0}", version()));
         boite.setGraphic(Icone.vue(64));
         boite.getDialogPane().setContent(contenu);
         boite.getDialogPane().setStyle("-fx-font-size: 14px;");
@@ -58,6 +60,7 @@ final class APropos {
     private static Label texte(String t) {
         Label l = new Label(t);
         l.setWrapText(true);
+        l.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);      // la boîte ne compte pas la ligne ajoutée par le retour automatique
         return l;
     }
 

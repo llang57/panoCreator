@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -45,7 +47,7 @@ class FenetreObjectifs extends Stage {
 
         @Override
         public String toString() {
-            return libelle;
+            return t(libelle);
         }
     }
 
@@ -62,7 +64,7 @@ class FenetreObjectifs extends Stage {
 
         @Override
         public String toString() {
-            return libelle;
+            return t(libelle);
         }
     }
 
@@ -82,13 +84,13 @@ class FenetreObjectifs extends Stage {
             nom.setWrapText(true);
             nom.setStyle("-fx-font-weight: bold;");
             Label lu = new Label(g.lu().focaleConnue()
-                    ? "D'après les fichiers : %.0f mm en équivalent 24×36%s.".formatted(g.lu().equivalente(), g.lu().type() == null ? "" : ", fisheye")
-                    : "Les fichiers n'indiquent pas la focale" + (g.lu().type() == null ? "." : ", mais il s'agit d'un fisheye."));
+                    ? t("D'après les fichiers : {0} mm en équivalent 24×36{1}.", Math.round(g.lu().equivalente()), g.lu().type() == null ? "" : ", fisheye")
+                    : t("Les fichiers n'indiquent pas la focale{0}", (g.lu().type() == null ? "." : t(", mais il s'agit d'un fisheye."))));
             reponse.getItems().setAll(Reponse.values());
             capteur.getItems().setAll(Capteur.values());
             capteur.setValue(dernierCapteur);
             focale.setPrefColumnCount(5);
-            focale.setPromptText("ex. 16");
+            focale.setPromptText(t("ex. 16"));
             IndiceObjectif connu = g.choix() != null ? g.choix() : g.lu();
             reponse.setValue(connu.type() == null ? Reponse.AUTO
                     : connu.type() == Objectif.Type.RECTILIGNE ? Reponse.CLASSIQUE : Reponse.FISHEYE);
@@ -99,7 +101,7 @@ class FenetreObjectifs extends Stage {
             var inutile = reponse.valueProperty().isEqualTo(Reponse.AUTO);
             focale.disableProperty().bind(inutile);
             capteur.disableProperty().bind(inutile);
-            Label titreFocale = new Label("Focale"), titreCapteur = new Label("Capteur");
+            Label titreFocale = new Label(t("Focale")), titreCapteur = new Label(t("Capteur"));
             titreFocale.setLabelFor(focale);
             titreCapteur.setLabelFor(capteur);
             HBox saisie = new HBox(8, reponse, titreFocale, focale, new Label("mm"), titreCapteur, capteur);
@@ -120,7 +122,7 @@ class FenetreObjectifs extends Stage {
     }
 
     final List<Ligne> lignes = new ArrayList<>();
-    final Button valider = new Button("Valider");
+    final Button valider = new Button(t("Valider"));
     private final Label erreur = new Label();
 
     /**
@@ -129,14 +131,14 @@ class FenetreObjectifs extends Stage {
      */
     FenetreObjectifs(Window parent, List<Groupe> groupes, boolean question, Consumer<Map<String, IndiceObjectif>> reponses) {
         initOwner(parent);
-        setTitle("Objectif des photos");
+        setTitle(t("Objectif des photos"));
         Label intro = new Label(question
-                ? "Certaines photos ne disent pas avec quel objectif elles ont été prises. Si vous le savez, indiquez-le : "
-                + "l'assemblage sera plus sûr. Sinon, passez : le programme cherche déjà par lui-même."
-                : "Le programme reconnaît l'objectif tout seul. Corrigez-le ici si le résultat est déformé.");
+                ? t("Certaines photos ne disent pas avec quel objectif elles ont été prises. Si vous le savez, "
+                + "indiquez-le : l'assemblage sera plus sûr. Sinon, passez : le programme cherche déjà par lui-même.")
+                : t("Le programme reconnaît l'objectif tout seul. Corrigez-le ici si le résultat est déformé."));
         intro.setWrapText(true);
-        Label astuce = new Label("Un fisheye courbe fortement les lignes droites. La focale est écrite sur l'objectif ; "
-                + "laissez la case vide si vous ne la connaissez pas.");
+        Label astuce = new Label(t("Un fisheye courbe fortement les lignes droites. La focale est écrite sur l'objectif ; laissez la "
+                + "case vide si vous ne la connaissez pas."));
         astuce.setWrapText(true);
         VBox liste = new VBox(18);
         for (Groupe g : groupes) lignes.add(new Ligne(g));
@@ -150,7 +152,7 @@ class FenetreObjectifs extends Stage {
         erreur.getStyleClass().add("erreur");
         HBox.setHgrow(erreur, Priority.ALWAYS);
         erreur.setMaxWidth(Double.MAX_VALUE);
-        Button passer = new Button(question ? "Passer" : "Annuler");
+        Button passer = new Button(question ? t("Passer") : t("Annuler|renoncer"));
         passer.setCancelButton(true);
         passer.setOnAction(e -> hide());
         valider.setDefaultButton(true);
@@ -161,7 +163,7 @@ class FenetreObjectifs extends Stage {
                     lues.put(ligne.groupe.optique(), ligne.lire());
                     if (!ligne.capteur.isDisabled()) dernierCapteur = ligne.capteur.getValue();
                 } catch (NumberFormatException x) {
-                    erreur.setText("Indiquez la focale en millimètres, par exemple 16.");
+                    erreur.setText(t("Indiquez la focale en millimètres, par exemple 16."));
                     ligne.focale.requestFocus();
                     return;
                 }

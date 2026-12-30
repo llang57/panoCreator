@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.concurrent.Worker;
 import javafx.scene.Scene;
 import javafx.scene.input.DragEvent;
@@ -23,7 +25,7 @@ class FenetreAide extends Stage {
     /** @param navigateur ouvre une adresse Internet hors du programme */
     FenetreAide(Window parent, Consumer<String> navigateur) {
         initOwner(parent);
-        setTitle("Aide de PanoCreator");
+        setTitle(t("Aide de PanoCreator"));
         page.setContextMenuEnabled(false);
         // Une photo lâchée ici remplacerait l'aide.
         page.addEventFilter(DragEvent.ANY, DragEvent::consume);
@@ -33,7 +35,7 @@ class FenetreAide extends Stage {
             colorer();
         });
         Theme.sombre().addListener((o, avant, apres) -> colorer());
-        page.getEngine().load(FenetreAide.class.getResource("aide/aide.html").toExternalForm());
+        page.getEngine().load(FenetreAide.class.getResource(Langue.anglais() ? "aide/aide-en.html" : "aide/aide.html").toExternalForm());
 
         Scene scene = new Scene(page, 1080, 760);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.ESCAPE), this::hide);

@@ -5,7 +5,7 @@ des utilisateurs non techniques. L'automatique passe avant les réglages ; tout 
 compréhensible sans vocabulaire technique.
 
 Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dans [README.md](README.md) : le tenir
-à jour avec le code.
+à jour avec le code, ainsi que sa traduction [README.en.md](README.en.md).
 
 ## Conventions
 
@@ -15,7 +15,10 @@ Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dan
 - `Assemblage` fait tout le calcul à partir d'une `Demande` (un `Projet` et ses photos), sans toucher à l'interface : la fenêtre et
   le traitement par lots passent par lui. Aucun calcul dans `MainController`.
 - Les commentaires expliquent pourquoi, pas quoi.
-- `docs/aide.html` est le mode d'emploi affiché par le programme : le tenir à jour, avec `docs/captures`, comme le README.
+- `docs/aide.html` est le mode d'emploi affiché par le programme : le tenir à jour, avec `docs/captures`, comme le README. Même chose pour la
+  version anglaise, `docs/aide-en.html` et `docs/captures/en`.
+- Tout texte affiché passe par `Langue.t("…")`, en français dans le code, avec sa traduction dans `resources/pano/anglais.txt` (la phrase,
+  sa traduction, une ligne vide). `LangueTest` signale les oublis et les traductions devenues inutiles.
 
 ## Commandes
 
@@ -79,6 +82,9 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
 - `Theme` : aucune couleur d'interface en dur dans `style.css` ; passer par les variables `-pano-*`, définies là pour le clair et dans `sombre.css`
   pour le sombre. Les fenêtres et les alertes sont habillées toutes seules à leur ouverture. Ce qui se pose sur une photo garde ses couleurs.
 - `Parametres` : préférences du programme, à ne pas confondre avec `Projet`. Les tests ont les leurs (`pano.preferences`, dans `pom.xml`).
+- `Langue` : traduire au moment d'afficher, jamais dans une constante (la langue change sans redémarrer) ; un libellé d'énumération reste donc
+  en français dans la constante. `{0}` pour les valeurs, sans couper une phrase quand c'est évitable ; `"Annuler|renoncer"` distingue deux sens. Nombres à
+  virgule par `Langue.decimal`, car le Java embarqué ne connaît pas les formats français. Rien de traduit dans un fichier `.pano`.
 - `Icone` : les originaux sont `icone/icone.svg` et `icone/icone-petite.svg` (32 pixels et moins). En cas de changement, refaire les `.ico`, `.icns`
   et `.png` de `icone/` (exécutables) et `resources/pano/icone-*.png` (fenêtres).
 - `PageWeb` : un seul fichier, sans aucune adresse extérieure.

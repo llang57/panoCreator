@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_imgproc.boundingRect;
 
 /** Assemble une photo sphérique 360° × 180° : calage sur les photos réduites, rendu à la taille voulue. */
@@ -101,7 +102,7 @@ class SphereStitcher {
 
     AlignementSpherique.Detection detecter(List<Mat> reduites, int[] groupes, boolean carteGraphique, Suivi suivi) throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
-            throw new StitchException("Trop de photos : " + RenduSpherique.PHOTOS_MAX + " au maximum.");
+            throw new StitchException(t("Trop de photos : {0} au maximum.", RenduSpherique.PHOTOS_MAX));
         Memoire memoire = memoires.stream().filter(m -> m.photos.equals(reduites)).findFirst().orElse(null);
         if (memoire == null) memoire = new Memoire(List.copyOf(reduites), new AlignementSpherique(carteGraphique).detecter(reduites, groupes, suivi));
         memoires.remove(memoire);
@@ -129,14 +130,14 @@ class SphereStitcher {
     /** Seconde partie : luminosité et raccords. */
     Calage completer(List<Mat> reduites, AlignementSpherique.Resultat alignement, Suivi suivi) {
         List<FusionExpositions.Pile> piles = FusionExpositions.detecter(reduites, alignement);
-        if (!piles.isEmpty()) suivi.etape("Fusion des expositions…", 0.93);
+        if (!piles.isEmpty()) suivi.etape(t("Fusion des expositions…"), 0.93);
         List<Mat> vues = fusionner(reduites, piles, Tons.NEUTRE);
         double[][] rotations = alignement.rotations().clone();
         for (var pile : piles) {
             for (int i : pile.autres()) rotations[i] = null;
         }
         var retenues = alignement.avec(rotations);
-        suivi.etape("Harmonisation de la luminosité…", 0.95);
+        suivi.etape(t("Harmonisation de la luminosité…"), 0.95);
         Exposition exposition = Exposition.estimer(vues, retenues);
         return new Calage(retenues, exposition,
                 Coutures.calculer(vues, retenues, exposition, Map.of(), (m, f) -> suivi.etape(m, 0.95 + 0.05 * f)), piles, vues, Tons.NEUTRE, Map.of());

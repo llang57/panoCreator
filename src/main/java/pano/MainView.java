@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Insets;
@@ -22,32 +24,32 @@ import java.util.function.Consumer;
 /** Fenêtre principale : photos en haut, aperçu au centre, actions en bas. Aucune logique ici. */
 class MainView extends BorderPane {
 
-    final MenuItem parcourir = new MenuItem("Ajouter des photos…");
-    final MenuItem objectifs = new MenuItem("Objectif des photos…");
-    final MenuItem ouvrirProjet = new MenuItem("Ouvrir un projet…");
-    final MenuItem enregistrerProjet = new MenuItem("Enregistrer le projet");
-    final MenuItem reprendreReglages = new MenuItem("Reprendre les réglages d'un projet…");
-    final MenuItem enregistrerProjetSous = new MenuItem("Enregistrer le projet sous…");
-    final MenuItem publier = new MenuItem("Publier en page web…"), lots = new MenuItem("Traitement par lots…");
-    final MenuItem cube = new MenuItem("Exporter en faces de cube…");
-    final MenuItem extraireSol = new MenuItem("Extraire le nadir…"), remettreSol = new MenuItem("Remettre le nadir retouché…"),
-            retirerSol = new MenuItem("Retirer la retouche");
-    private final Menu sol = new Menu("Retouche du nadir", null, extraireSol, remettreSol, retirerSol);
-    final MenuItem annuler = new MenuItem("Annuler"), retablir = new MenuItem("Rétablir");
-    final MenuItem voir = new MenuItem("Visualiser le résultat");
-    final MenuItem ouvrirPanorama = new MenuItem("Visualiser un panorama enregistré…");
-    final MenuItem vider = new MenuItem("Tout retirer");
-    final Button enregistrer = new Button("Enregistrer le panorama…");
-    final MenuItem aide = new MenuItem("Mode d'emploi");
-    final MenuItem aPropos = new MenuItem("À propos de PanoCreator");
+    final MenuItem parcourir = new MenuItem(t("Ajouter des photos…"));
+    final MenuItem objectifs = new MenuItem(t("Objectif des photos…"));
+    final MenuItem ouvrirProjet = new MenuItem(t("Ouvrir un projet…"));
+    final MenuItem enregistrerProjet = new MenuItem(t("Enregistrer le projet"));
+    final MenuItem reprendreReglages = new MenuItem(t("Reprendre les réglages d'un projet…"));
+    final MenuItem enregistrerProjetSous = new MenuItem(t("Enregistrer le projet sous…"));
+    final MenuItem publier = new MenuItem(t("Publier en page web…")), lots = new MenuItem(t("Traitement par lots…"));
+    final MenuItem cube = new MenuItem(t("Exporter en faces de cube…"));
+    final MenuItem extraireSol = new MenuItem(t("Extraire le nadir…")), remettreSol = new MenuItem(t("Remettre le nadir retouché…")),
+            retirerSol = new MenuItem(t("Retirer la retouche"));
+    private final Menu sol = new Menu(t("Retouche du nadir"), null, extraireSol, remettreSol, retirerSol);
+    final MenuItem annuler = new MenuItem(t("Annuler")), retablir = new MenuItem(t("Rétablir"));
+    final MenuItem voir = new MenuItem(t("Visualiser le résultat"));
+    final MenuItem ouvrirPanorama = new MenuItem(t("Visualiser un panorama enregistré…"));
+    final MenuItem vider = new MenuItem(t("Tout retirer"));
+    final Button enregistrer = new Button(t("Enregistrer le panorama…"));
+    final MenuItem aide = new MenuItem(t("Mode d'emploi"));
+    final MenuItem aPropos = new MenuItem(t("À propos de PanoCreator"));
     /** Vrai pour une photo sphérique, choisie ou reconnue : ses options diffèrent de celles d'un panorama. */
     final BooleanProperty enSphere = new SimpleBooleanProperty();
     /** Vrai pour une surface plate : ni orientation, ni projection, ni visite. */
     final BooleanProperty enPlat = new SimpleBooleanProperty();
-    final MenuItem points = new MenuItem("Points de contrôle…");
-    final MenuItem masques = new MenuItem("Masques…");
-    final MenuItem couleurs = new MenuItem("Couleurs…");
-    final MenuItem defaut = new MenuItem("Effacer un défaut…");
+    final MenuItem points = new MenuItem(t("Points de contrôle…"));
+    final MenuItem masques = new MenuItem(t("Masques…"));
+    final MenuItem couleurs = new MenuItem(t("Couleurs…"));
+    final MenuItem defaut = new MenuItem(t("Effacer un défaut…"));
     final ToggleButton effacer = new ToggleButton();       // le même outil, dans le ruban
     final Ruban ruban = new Ruban();
     /** Remplace la barre d'orientation pendant qu'on entoure des défauts. */
@@ -55,36 +57,36 @@ class MainView extends BorderPane {
     /** Forme du morceau copié : étirements en puissances de deux, rotation en degrés, trapèze en centièmes. */
     final Slider largeurCopie = new Slider(-100, 100, 0), hauteurCopie = new Slider(-100, 100, 0), rotationCopie = new Slider(-90, 90, 0),
             trapezeCopie = new Slider(-100, 100, 0);
-    final Button formeNeutre = new Button("Réinitialiser");
+    final Button formeNeutre = new Button(t("Réinitialiser"));
     final HBox deformation = new HBox(10);
-    final Button ailleurs = new Button("Copier un autre endroit"), oterDefaut = new Button("Retirer la dernière retouche"),
-            terminerDefauts = new Button("Terminer");
-    final CheckMenuItem recadrer = new CheckMenuItem("Retirer les bords noirs");
+    final Button ailleurs = new Button(t("Copier un autre endroit")), oterDefaut = new Button(t("Retirer la dernière retouche")),
+            terminerDefauts = new Button(t("Terminer"));
+    final CheckMenuItem recadrer = new CheckMenuItem(t("Retirer les bords noirs"));
     final ChoiceBox<Type> type = new ChoiceBox<>();
     final ChoiceBox<ProjectionSortie> projection = new ChoiceBox<>();
     final Slider reglage = new Slider();
     final HBox reglageProjection = new HBox(10);
     private final Label nomReglage = new Label(), valeurReglage = new Label();
-    final CheckBox carteGraphique = new CheckBox("Utiliser la carte graphique");      // montrée dans les paramètres
-    final MenuItem parametres = new MenuItem("Paramètres…");
+    final CheckBox carteGraphique = new CheckBox(t("Utiliser la carte graphique"));      // montrée dans les paramètres
+    final MenuItem parametres = new MenuItem(t("Paramètres…"));
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
     /** Reçoit la position d'un clic dans l'aperçu, de 0 à 1. */
     BiConsumer<Double, Double> pointer = (u, v) -> { };
     final VueApercu apercu = new VueApercu((u, v) -> pointer.accept(u, v));
-    final Button zoomMoins = fleche("−", "Réduire"), zoomPlus = fleche("+", "Agrandir"), imageEntiere = new Button("Image entière");
-    final Slider clairs = curseur("Tons clairs"), moyens = curseur("Tons moyens"), fonces = curseur("Tons foncés");
-    final Button tonsNeutres = new Button("Réinitialiser");
+    final Button zoomMoins = fleche("−", t("Réduire")), zoomPlus = fleche("+", t("Agrandir")), imageEntiere = new Button(t("Image entière"));
+    final Slider clairs = curseur(t("Tons clairs")), moyens = curseur(t("Tons moyens")), fonces = curseur(t("Tons foncés"));
+    final Button tonsNeutres = new Button(t("Réinitialiser"));
     final HBox melangeur = new HBox(10);
     final ToggleButton centrer = new ToggleButton(), tourner = new ToggleButton(), suivre = new ToggleButton();
-    final CheckBox horizonDroit = new CheckBox("Garder l'horizon droit");
-    final Button pencherGauche = fleche("↺", "Pencher l'image vers la gauche"), pencherDroite = fleche("↻", "Pencher l'image vers la droite"),
-            monter = fleche("▲", "Faire monter l'image"), descendre = fleche("▼", "Faire descendre l'image");
+    final CheckBox horizonDroit = new CheckBox(t("Garder l'horizon droit"));
+    final Button pencherGauche = fleche("↺", t("Pencher l'image vers la gauche")), pencherDroite = fleche("↻", t("Pencher l'image vers la droite")),
+            monter = fleche("▲", t("Faire monter l'image")), descendre = fleche("▼", t("Faire descendre l'image"));
     final ChoiceBox<Double> pas = new ChoiceBox<>();
-    final Button orientationNeutre = new Button("Orientation automatique");
+    final Button orientationNeutre = new Button(t("Orientation automatique"));
     final FlowPane orientation = new FlowPane(10, 6);          // passe à la ligne dans une petite fenêtre
     private final HBox vignettes = new HBox(10);
-    private final Label invite = new Label("Déposez vos photos ici,\nou cliquez pour les choisir");
+    private final Label invite = new Label(t("Déposez vos photos ici,\nou cliquez pour les choisir"));
 
     /** Nature de l'image à produire. */
     enum Type {
@@ -99,7 +101,7 @@ class MainView extends BorderPane {
 
         @Override
         public String toString() {
-            return libelle;
+            return t(libelle);
         }
     }
 
@@ -111,9 +113,9 @@ class MainView extends BorderPane {
         type.setValue(Type.AUTO);
         cube.visibleProperty().bind(enSphere);
         sol.visibleProperty().bind(enSphere);
-        type.setAccessibleText("Type d'image à créer");
-        type.setTooltip(new Tooltip("Laissez « Automatique » pour un panorama. Choisissez « Document ou mur » pour une carte, une affiche ou une "
-                + "fresque photographiée en plusieurs fois, en vous déplaçant devant elle."));
+        type.setAccessibleText(t("Type d'image à créer"));
+        type.setTooltip(new Tooltip(t("Laissez « Automatique » pour un panorama. Choisissez « Document ou mur » pour une carte, une "
+                + "affiche ou une fresque photographiée en plusieurs fois, en vous déplaçant devant elle.")));
         carteGraphique.setDisable(true);          // activée si une carte compatible est détectée
 
         MenuItem enregistrerMenu = new MenuItem(enregistrer.getText());
@@ -129,32 +131,32 @@ class MainView extends BorderPane {
         voir.setAccelerator(new KeyCodeCombination(KeyCode.F5));
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
-                new Menu("Fichier", null, parcourir, enregistrerMenu, publier, cube, new SeparatorMenuItem(),
+                new Menu(t("Fichier"), null, parcourir, enregistrerMenu, publier, cube, new SeparatorMenuItem(),
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, reprendreReglages, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
-                new Menu("Édition", null, annuler, retablir),
-                new Menu("Options", null, couleurs, defaut, masques, points, sol, objectifs, recadrer, new SeparatorMenuItem(), parametres),
-                new Menu("Aide", null, aide, new SeparatorMenuItem(), aPropos));
+                new Menu(t("Édition"), null, annuler, retablir),
+                new Menu(t("Options"), null, couleurs, defaut, masques, points, sol, objectifs, recadrer, new SeparatorMenuItem(), parametres),
+                new Menu(t("Aide"), null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);
         Region ressort = new Region();
         HBox.setHgrow(ressort, Priority.ALWAYS);
-        Label creer = new Label("Image à créer :");
+        Label creer = new Label(t("Image à créer :"));
         creer.setLabelFor(type);
-        Label maniere = new Label("Projection :");
+        Label maniere = new Label(t("Projection :"));
         maniere.setLabelFor(projection);
         projection.setMinWidth(Region.USE_PREF_SIZE);
         Tooltip explication = new Tooltip();
         explication.setWrapText(true);
         explication.setMaxWidth(340);
-        explication.textProperty().bind(projection.valueProperty().map(p -> p.description).orElse(""));
+        explication.textProperty().bind(projection.valueProperty().map(p -> t(p.description)).orElse(""));
         projection.setTooltip(explication);
         projection.accessibleHelpProperty().bind(explication.textProperty());
         for (Region r : new Region[]{maniere, projection}) {
             r.visibleProperty().bind(enPlat.not());
             r.managedProperty().bind(r.visibleProperty());
         }
-        HBox outils = new HBox(10, menus, ressort, creer, type, maniere, projection, Ruban.seul("Paramètres", Ruban.ROUE, parametres));
+        HBox outils = new HBox(10, menus, ressort, creer, type, maniere, projection, Ruban.seul(t("Paramètres"), Ruban.ROUE, parametres));
         outils.setAlignment(Pos.CENTER_LEFT);
 
         preparerRuban();
@@ -167,7 +169,7 @@ class MainView extends BorderPane {
         bande.managedProperty().bind(bande.visibleProperty());
         bande.visibleProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(vignettes.getChildren()));
         reglage.setPrefWidth(260);
-        reglage.setTooltip(new Tooltip("Double-cliquez pour revenir à la valeur de départ"));
+        reglage.setTooltip(new Tooltip(t("Double-cliquez pour revenir à la valeur de départ")));
         nomReglage.setLabelFor(reglage);
         valeurReglage.setMinWidth(48);
         reglageProjection.getChildren().setAll(nomReglage, reglage, valeurReglage);
@@ -230,18 +232,18 @@ class MainView extends BorderPane {
         melangeur.setVisible(false);                  // utile seulement si des expositions sont fusionnées
         melangeur.managedProperty().bind(melangeur.visibleProperty());
         preparerOrientation();
-        Label consigne = new Label("Entourez un défaut avec la souris : il est recouvert par un endroit voisin. Si le résultat ne convient pas, "
-                + "cliquez sur l'endroit à copier. Molette : zoom. Bouton droit : déplacer.");
+        Label consigne = new Label(t("Entourez un défaut avec la souris : il est recouvert par un endroit voisin. Si le résultat ne "
+                + "convient pas, cliquez sur l'endroit à copier. Molette : zoom. Bouton droit : déplacer."));
         consigne.setWrapText(true);
         consigne.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(consigne, Priority.ALWAYS);
         for (Button b : new Button[]{ailleurs, oterDefaut, terminerDefauts}) b.setMinWidth(Region.USE_PREF_SIZE);
         HBox gestes = new HBox(10, consigne, ailleurs, oterDefaut, terminerDefauts);
         gestes.setAlignment(Pos.CENTER_LEFT);
-        deformer("Largeur", largeurCopie, "Rétrécit ou élargit le morceau copié", v -> Math.round(100 * Math.pow(2, v / 100)) + " %");
-        deformer("Hauteur", hauteurCopie, "Tasse ou allonge le morceau copié", v -> Math.round(100 * Math.pow(2, v / 100)) + " %");
-        deformer("Rotation", rotationCopie, "Tourne le morceau copié", v -> Math.round(v) + "°");
-        deformer("Trapèze", trapezeCopie, "Élargit le haut (à gauche) ou le bas (à droite) du morceau copié", v -> Math.round(v) + " %");
+        deformer(t("Largeur"), largeurCopie, t("Rétrécit ou élargit le morceau copié"), v -> pourcent(100 * Math.pow(2, v / 100)));
+        deformer(t("Hauteur"), hauteurCopie, t("Tasse ou allonge le morceau copié"), v -> pourcent(100 * Math.pow(2, v / 100)));
+        deformer(t("Rotation"), rotationCopie, t("Tourne le morceau copié"), v -> Math.round(v) + "°");
+        deformer(t("Trapèze"), trapezeCopie, t("Élargit le haut (à gauche) ou le bas (à droite) du morceau copié"), MainView::pourcent);
         formeNeutre.setMinWidth(Region.USE_PREF_SIZE);
         deformation.getChildren().add(formeNeutre);
         deformation.setAlignment(Pos.CENTER_LEFT);
@@ -252,22 +254,22 @@ class MainView extends BorderPane {
     }
 
     private void preparerRuban() {
-        ruban.ajouter("Ouvrir\nun projet", Ruban.OUVRIR, "Reprendre un travail enregistré", ouvrirProjet);
-        ruban.ajouter("Enregistrer\nle projet", Ruban.DISQUETTE, "Garder la liste des photos et vos réglages, pour reprendre plus tard", enregistrerProjet);
+        ruban.ajouter(t("Ouvrir\nun projet"), Ruban.OUVRIR, t("Reprendre un travail enregistré"), ouvrirProjet);
+        ruban.ajouter(t("Enregistrer\nle projet"), Ruban.DISQUETTE, t("Garder la liste des photos et vos réglages, pour reprendre plus tard"), enregistrerProjet);
         ruban.separer();
-        ruban.ajouter("Ajouter\ndes photos", Ruban.PHOTOS, "Choisir les photos à assembler", parcourir);
-        ruban.ajouter("Annuler\n", Ruban.ANNULER, "Revenir en arrière", annuler);
-        ruban.ajouter("Rétablir\n", Ruban.RETABLIR, "Refaire ce qui vient d'être annulé", retablir);
+        ruban.ajouter(t("Ajouter\ndes photos"), Ruban.PHOTOS, t("Choisir les photos à assembler"), parcourir);
+        ruban.ajouter(t("Annuler\n"), Ruban.ANNULER, t("Revenir en arrière"), annuler);
+        ruban.ajouter(t("Rétablir\n"), Ruban.RETABLIR, t("Refaire ce qui vient d'être annulé"), retablir);
         ruban.separer();
-        ruban.ajouter("Choisir\nle centre", Ruban.CENTRE, "Cliquez ensuite dans l'image sur le point à placer au centre", centrer);
-        ruban.ajouter("Tourner\nà la souris", Ruban.TOURNER, "Faites glisser l'image : en largeur pour changer le centre, en hauteur pour monter ou "
-                + "descendre l'horizon, avec le bouton droit pour pencher.", tourner);
-        ruban.ajouter("Redresser\nles murs", Ruban.MUR, "Tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau : il sera remis d'aplomb. "
-                + "Une seconde ligne, loin de la première, corrige aussi les murs qui penchent en avant ou en arrière.", suivre);
+        ruban.ajouter(t("Choisir\nle centre"), Ruban.CENTRE, t("Cliquez ensuite dans l'image sur le point à placer au centre"), centrer);
+        ruban.ajouter(t("Tourner\nà la souris"), Ruban.TOURNER, t("Faites glisser l'image : en largeur pour changer le centre, en hauteur pour monter ou descendre "
+                + "l'horizon, avec le bouton droit pour pencher."), tourner);
+        ruban.ajouter(t("Redresser\nles murs"), Ruban.MUR, t("Tracez une ligne du haut en bas d'un mur, d'une porte ou d'un poteau : il sera remis d'aplomb. Une "
+                + "seconde ligne, loin de la première, corrige aussi les murs qui penchent en avant ou en arrière."), suivre);
         for (ToggleButton b : new ToggleButton[]{centrer, tourner, suivre}) b.disableProperty().bind(orientation.disabledProperty().or(enPlat));
         ruban.separer();
-        ruban.ajouter("Couleurs\n", Ruban.PALETTE, "Luminosité, contraste, chaleur et saturation de l'image", couleurs);
-        ruban.ajouter("Effacer\nun défaut", Ruban.PANSEMENT, "Entourez un câble, une tache ou un trépied : il est recouvert par un endroit voisin", effacer);
+        ruban.ajouter(t("Couleurs\n"), Ruban.PALETTE, t("Luminosité, contraste, chaleur et saturation de l'image"), couleurs);
+        ruban.ajouter(t("Effacer\nun défaut"), Ruban.PANSEMENT, t("Entourez un câble, une tache ou un trépied : il est recouvert par un endroit voisin"), effacer);
         effacer.disableProperty().bind(defaut.disableProperty());
         apercu.entourant.addListener((o, avant, oui) -> effacer.setSelected(oui));
         effacer.setOnAction(e -> {
@@ -275,25 +277,26 @@ class MainView extends BorderPane {
             else defaut.fire();
             effacer.setSelected(apercu.entourant.get());
         });
-        ruban.ajouter("Masques\n", Ruban.PINCEAU, "Peignez un passant sur une photo : le panorama montrera cet endroit d'après une autre", masques);
-        ruban.ajouter("Points de\ncontrôle", Ruban.POINTS, "Raccorder à la main une photo mal placée, ou retirer les mauvais points", points);
-        ruban.ajouter("Objectif\ndes photos", Ruban.APPAREIL, "Indiquer l'objectif, si le programme ne l'a pas reconnu", objectifs);
-        ruban.ajouter("Retouche\ndu nadir", Ruban.SOL, "Le nadir est ce qui se trouve sous l'appareil : effacez-y le trépied dans un autre logiciel, puis remettez l'image à sa place", sol);
+        ruban.ajouter(t("Masques\n"), Ruban.PINCEAU, t("Peignez un passant sur une photo : le panorama montrera cet endroit d'après une autre"), masques);
+        ruban.ajouter(t("Points de\ncontrôle"), Ruban.POINTS, t("Raccorder à la main une photo mal placée, ou retirer les mauvais points"), points);
+        ruban.ajouter(t("Objectif\ndes photos"), Ruban.APPAREIL, t("Indiquer l'objectif, si le programme ne l'a pas reconnu"), objectifs);
+        ruban.ajouter(t("Retouche\ndu nadir"), Ruban.SOL, t("Le nadir est ce qui se trouve sous l'appareil : effacez-y le trépied dans un autre logiciel, puis "
+                + "remettez l'image à sa place"), sol);
         ruban.separer();
-        ruban.ajouter("Visualiser\nle résultat", Ruban.OEIL, "Regarder autour de soi dans le panorama", voir);
-        ruban.ajouter("Publier en\npage web", Ruban.GLOBE, "Créer une page à envoyer ou à mettre en ligne", publier);
+        ruban.ajouter(t("Visualiser\nle résultat"), Ruban.OEIL, t("Regarder autour de soi dans le panorama"), voir);
+        ruban.ajouter(t("Publier en\npage web"), Ruban.GLOBE, t("Créer une page à envoyer ou à mettre en ligne"), publier);
     }
 
     private void preparerOrientation() {
         horizonDroit.setSelected(true);
-        horizonDroit.setTooltip(new Tooltip("Sert avec « Choisir le centre » et « Tourner à la souris ». Cochée : le point est centré en largeur seulement. "
-                + "Décochée : aussi en hauteur, mais l'horizon se courbe."));
+        horizonDroit.setTooltip(new Tooltip(t("Sert avec « Choisir le centre » et « Tourner à la souris ». Cochée : le point est centré en largeur "
+                + "seulement. Décochée : aussi en hauteur, mais l'horizon se courbe.")));
         pas.getItems().setAll(0.2, 1.0, 5.0, 45.0, 90.0);
         pas.setValue(1.0);
         pas.setConverter(new StringConverter<>() {
             @Override
             public String toString(Double d) {
-                return d == null ? "" : (d < 1 ? "0,2" : String.valueOf(d.intValue())) + "°";
+                return d == null ? "" : (d < 1 ? t("0,2") : String.valueOf(d.intValue())) + "°";
             }
 
             @Override
@@ -301,9 +304,9 @@ class MainView extends BorderPane {
                 return null;
             }
         });
-        pas.setAccessibleText("Angle de chaque clic");
-        pas.setTooltip(new Tooltip("Angle de chaque clic"));
-        Label redresser = new Label("Redresser :");
+        pas.setAccessibleText(t("Angle de chaque clic"));
+        pas.setTooltip(new Tooltip(t("Angle de chaque clic")));
+        Label redresser = new Label(t("Redresser :"));
         for (Region r : new Region[]{horizonDroit, redresser, pas, orientationNeutre}) r.setMinWidth(Region.USE_PREF_SIZE);
         Separator trait = new Separator(Orientation.VERTICAL);
         trait.setPrefHeight(28);
@@ -330,9 +333,9 @@ class MainView extends BorderPane {
         reglage.setMax(max);
         reglage.setBlockIncrement(type.enLargeur() ? 5 : 2);
         reglage.setValue(mise.reglage());
-        nomReglage.setText(type.reglage + " :");
-        reglage.setAccessibleText(type.reglage);
-        valeurReglage.textProperty().bind(reglage.valueProperty().map(v -> Math.round(v.doubleValue()) + type.unite));
+        nomReglage.setText(t("{0} :", t(type.reglage)));
+        reglage.setAccessibleText(t(type.reglage));
+        valeurReglage.textProperty().bind(reglage.valueProperty().map(v -> type.enDegres() ? Math.round(v.doubleValue()) + "°" : pourcent(v.doubleValue())));
     }
 
     private static Slider curseur(String nom) {
@@ -340,9 +343,12 @@ class MainView extends BorderPane {
         s.setBlockIncrement(10);
         s.setMinWidth(60);
         s.setAccessibleText(nom);
-        s.setTooltip(new Tooltip("À gauche : " + nom.toLowerCase() + " repris de la photo la plus sombre. "
-                + "À droite : de la plus claire."));
+        s.setTooltip(new Tooltip(t("À gauche : {0} repris de la photo la plus sombre. À droite : de la plus claire.", nom.toLowerCase())));
         return s;
+    }
+
+    private static String pourcent(double v) {
+        return t("{0} %", Math.round(v));
     }
 
     private void deformer(String nom, Slider s, String bulle, java.util.function.DoubleFunction<String> valeur) {
@@ -353,7 +359,7 @@ class MainView extends BorderPane {
         s.setBlockIncrement(1);
         s.setMinWidth(50);
         s.setAccessibleText(nom);
-        s.setTooltip(new Tooltip(bulle + ". Double-cliquez pour revenir au milieu."));
+        s.setTooltip(new Tooltip(t("{0}. Double-cliquez pour revenir au milieu.", bulle)));
         s.setOnMouseClicked(e -> {
             if (e.getClickCount() == 2) s.setValue(0);
         });
@@ -403,13 +409,13 @@ class MainView extends BorderPane {
 
             Button croix = new Button("✕");
             croix.getStyleClass().add("croix");
-            croix.setTooltip(new Tooltip("Retirer cette photo"));
-            croix.setAccessibleText("Retirer " + nom);
+            croix.setTooltip(new Tooltip(t("Retirer cette photo")));
+            croix.setAccessibleText(t("Retirer {0}", nom));
             croix.setOnAction(e -> retirer.accept(photo));
             CheckBox utilisee = new CheckBox();
             utilisee.getStyleClass().add("utilisee");
-            utilisee.setTooltip(new Tooltip("Décochez pour faire le panorama sans cette photo, sans la retirer"));
-            utilisee.setAccessibleText("Utiliser " + nom);
+            utilisee.setTooltip(new Tooltip(t("Décochez pour faire le panorama sans cette photo, sans la retirer")));
+            utilisee.setAccessibleText(t("Utiliser {0}", nom));
             utilisee.setSelected(!exclues.contains(photo.id()));
             image.opacityProperty().bind(utilisee.selectedProperty().map(oui -> oui ? 1 : 0.3));
             utilisee.setOnAction(e -> utiliser.accept(photo, utilisee.isSelected()));

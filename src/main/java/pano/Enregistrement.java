@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import org.bytedeco.opencv.opencv_core.Rect;
 
 import java.nio.file.Path;
@@ -43,7 +45,7 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
 
         @Override
         public String toString() {
-            return libelle;
+            return t(libelle);
         }
     }
 
@@ -62,7 +64,7 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
 
         @Override
         public String toString() {
-            return libelle;
+            return t(libelle);
         }
     }
 
@@ -81,7 +83,7 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
 
         @Override
         public String toString() {
-            return libelle;
+            return t(libelle);
         }
     }
 

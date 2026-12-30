@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -20,7 +22,7 @@ import java.util.List;
 class FenetreCouleurs extends Stage {
 
     final Slider luminosite = curseur(), contraste = curseur(), chaleur = curseur(), saturation = curseur();
-    final Button neutre = new Button("Réinitialiser"), fermer = new Button("Fermer");
+    final Button neutre = new Button(t("Réinitialiser")), fermer = new Button(t("Fermer"));
     private final Runnable modifie;
     private boolean silencieux;
 
@@ -28,12 +30,12 @@ class FenetreCouleurs extends Stage {
     FenetreCouleurs(Window parent, Runnable modifie) {
         this.modifie = modifie;
         initOwner(parent);
-        setTitle("Couleurs");
+        setTitle(t("Couleurs"));
         GridPane grille = new GridPane(12, 14);
-        ligne(grille, 0, "Luminosité", luminosite, "plus sombre", "plus clair");
-        ligne(grille, 1, "Contraste", contraste, "plus doux", "plus marqué");
-        ligne(grille, 2, "Chaleur", chaleur, "plus bleu", "plus doré");
-        ligne(grille, 3, "Saturation", saturation, "noir et blanc", "couleurs vives");
+        ligne(grille, 0, t("Luminosité"), luminosite, t("plus sombre"), t("plus clair"));
+        ligne(grille, 1, t("Contraste"), contraste, t("plus doux"), t("plus marqué"));
+        ligne(grille, 2, t("Chaleur"), chaleur, t("plus bleu"), t("plus doré"));
+        ligne(grille, 3, t("Saturation"), saturation, t("noir et blanc"), t("couleurs vives"));
 
         neutre.setOnAction(e -> {
             regler(Couleurs.NEUTRE);
@@ -63,10 +65,10 @@ class FenetreCouleurs extends Stage {
     }
 
     private void ligne(GridPane grille, int rang, String nom, Slider s, String moins, String plus) {
-        Label titre = new Label(nom + " :"), gauche = new Label(moins), droite = new Label(plus);
+        Label titre = new Label(t("{0} :", nom)), gauche = new Label(moins), droite = new Label(plus);
         titre.setLabelFor(s);
         s.setAccessibleText(nom);
-        s.setTooltip(new Tooltip("Double-cliquez pour revenir au milieu"));
+        s.setTooltip(new Tooltip(t("Double-cliquez pour revenir au milieu")));
         for (Label l : List.of(gauche, droite)) l.getStyleClass().add("discret");
         GridPane.setHalignment(gauche, javafx.geometry.HPos.RIGHT);
         grille.addRow(rang, titre, gauche, s, droite);

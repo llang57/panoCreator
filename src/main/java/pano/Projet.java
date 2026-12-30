@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringReader;
@@ -154,8 +156,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
 
     /** Explique que la place des photos n'a pas pu être reprise de ce projet ; vide si elle l'a été. */
     String ecartDeNombre(int nombre) {
-        return nombre == photos.size() ? "" : " Le projet repris compte " + photos.size() + " photos et non " + nombre
-                + " : ses réglages sont repris, mais pas la place des photos.";
+        return nombre == photos.size() ? "" : t(" Le projet repris compte {0} photos et non {1} : ses réglages sont repris, mais pas la place des photos.", photos.size(), nombre);
     }
 
     /** Assemblage automatique, sans aucun choix de l'utilisateur. */
@@ -273,10 +274,10 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
             Properties p = new Properties();
             p.load(new StringReader(Files.readString(fichier)));
             if (entier(p, "version") > VERSION)
-                throw new IOException("Ce projet vient d'une version plus récente de PanoCreator : mettez le programme à jour.");
+                throw new IOException(t("Ce projet vient d'une version plus récente de PanoCreator : mettez le programme à jour."));
             return lire(p, fichier.toAbsolutePath().getParent());
         } catch (java.nio.charset.CharacterCodingException | RuntimeException | DataFormatException e) {
-            throw new IOException("Ce fichier n'est pas un projet PanoCreator, ou il est abîmé : " + fichier.getFileName(), e);
+            throw new IOException(t("Ce fichier n'est pas un projet PanoCreator, ou il est abîmé : {0}", fichier.getFileName()), e);
         }
     }
 

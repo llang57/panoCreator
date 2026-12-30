@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_core.CV_16UC;
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
 
@@ -50,7 +51,7 @@ final class LecteurRaw {
             verifier(raw.dcraw_process(), fichier);
             int[] erreur = new int[1];
             libraw_processed_image_t image = raw.dcraw_make_mem_image(erreur);
-            if (image == null || image.isNull()) throw new IOException("RAW illisible : " + fichier);
+            if (image == null || image.isNull()) throw new IOException(t("RAW illisible : {0}", fichier));
             try (Mat rvb = new Mat(image.height(), image.width(), CV_16UC(image.colors()), image.data())) {
                 Mat bgr = new Mat();
                 cvtColor(rvb, bgr, image.colors() == 1 ? COLOR_GRAY2BGR : COLOR_RGB2BGR);
@@ -87,7 +88,7 @@ final class LecteurRaw {
     }
 
     private static void verifier(int code, Path fichier) throws IOException {
-        if (code < 0) throw new IOException("RAW non pris en charge ou abîmé (code " + code + ") : " + fichier);
+        if (code < 0) throw new IOException(t("RAW non pris en charge ou abîmé (code {0}) : {1}", code, fichier));
     }
 
     /**

@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -36,6 +38,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 /** Relie la vue aux services. Les calculs passent un par un sur un thread de fond. */
@@ -81,6 +84,8 @@ class MainController {
     private Couleurs couleurs = Couleurs.NEUTRE;
     FenetreCouleurs fenetreCouleurs;
     FenetreParametres fenetreParametres;
+    /** Refait la fenêtre dans une autre langue ; fourni par le programme. */
+    BooleanSupplier traduire = () -> false;
     private final List<double[]> murs = new ArrayList<>();     // suivis à la souris depuis que l'outil est choisi
     private final List<Tampon> tampons = new ArrayList<>();   // défauts recouverts
     private Retouche retouche;                            // du sol ; null si on n'y a pas touché
@@ -175,7 +180,7 @@ class MainController {
         vue.couleurs.setOnAction(e -> ouvrirCouleurs());
         vue.carteGraphique.setOnAction(e -> Parametres.carteGraphique(vue.carteGraphique.isSelected()));
         vue.parametres.setOnAction(e -> {
-            if (fenetreParametres == null) fenetreParametres = new FenetreParametres(vue.getScene().getWindow(), vue.carteGraphique);
+            if (fenetreParametres == null) fenetreParametres = new FenetreParametres(vue.getScene().getWindow(), vue.carteGraphique, () -> vierge() && traduire.getAsBoolean());
             fenetreParametres.ouvrir();
         });
         vue.defaut.setOnAction(e -> {
@@ -241,14 +246,19 @@ class MainController {
             boolean trouvee = tache.getValue().isPresent();
             vue.carteGraphique.setSelected(trouvee && Parametres.carteGraphique());
             vue.carteGraphique.setDisable(!trouvee);
-            vue.carteGraphique.setText(tache.getValue().map(nom -> "Utiliser la carte graphique (" + nom + ")")
-                    .orElse("Aucune carte graphique compatible"));
+            vue.carteGraphique.setText(tache.getValue().map(nom -> t("Utiliser la carte graphique ({0})", nom))
+                    .orElse(t("Aucune carte graphique compatible")));
         });
         fond.execute(tache);
     }
 
     boolean peutFermer() {
         return !exportEnCours && peutAbandonner();          // la ligne d'état montre déjà où en est l'enregistrement
+    }
+
+    /** Vrai si refaire la fenêtre ne ferait rien perdre. */
+    private boolean vierge() {
+        return photos.isEmpty() && importsEnCours == 0 && !exportEnCours && (fenetreLots == null || fenetreLots.travaux.isEmpty());
     }
 
     void arreter() {
@@ -271,9 +281,9 @@ class MainController {
 
     private void parcourir() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Choisir les photos à assembler");
+        dialogue.setTitle(t("Choisir les photos à assembler"));
         dialogue.setInitialDirectory(dossierInitial());
-        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter("Photos",
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Photos"),
                 ImageService.EXTENSIONS.stream().map(x -> "*." + x).toList()));
         List<File> choix = dialogue.showOpenMultipleDialog(vue.getScene().getWindow());
         if (choix != null) importer(choix.stream().map(File::toPath).toList());
@@ -296,11 +306,11 @@ class MainController {
                 List<Path> fichiers = sansDoublonsRaw(deposes);
                 for (int i = 0; i < fichiers.size(); i++) {
                     Path fichier = fichiers.get(i);
-                    updateMessage("Lecture de " + fichier.getFileName() + "…");
+                    updateMessage(t("Lecture de {0}…", fichier.getFileName()));
                     updateProgress(i, fichiers.size());
                     try {
                         if (!ImageService.EXTENSIONS.contains(ImageService.extension(fichier)))
-                            throw new IOException("Format non pris en charge");
+                            throw new IOException(t("Format non pris en charge"));
                         lues.addAll(images.importer(fichier));
                     } catch (IOException | RuntimeException e) {
                         refusees.add(fichier.getFileName().toString());
@@ -316,8 +326,8 @@ class MainController {
             photosModifiees(tache.getValue().refusees());
             demanderObjectifs();
             if (tache.getValue().doublons() > 0) {
-                avertissementImport += " " + tache.getValue().doublons() + " JPEG ou HEIC ignoré(s) : le RAW de même nom est utilisé.";
-                if (photos.size() < 2) vue.afficherStatut("Ajoutez encore au moins une photo." + avertissementImport, false);
+                avertissementImport += t(" {0} JPEG ou HEIC ignoré(s) : le RAW de même nom est utilisé.", tache.getValue().doublons());
+                if (photos.size() < 2) vue.afficherStatut(t("Ajoutez encore au moins une photo.{0}", avertissementImport), false);
             }
         });
         tache.setOnFailed(e -> {
@@ -346,7 +356,7 @@ class MainController {
 
     private void photosModifiees(List<String> refusees) {
         avertissementImport = refusees.isEmpty() ? ""
-                : " Fichiers ignorés (format non pris en charge ou illisible) : " + String.join(", ", refusees) + ".";
+                : t(" Fichiers ignorés (format non pris en charge ou illisible) : {0}.", String.join(", ", refusees));
         Set<String> presentes = photos.stream().map(Photo::id).collect(Collectors.toSet());
         for (List<PointControle> liste : List.of(points, pointsEcartes))
             liste.removeIf(p -> !presentes.contains(p.photoA()) || !presentes.contains(p.photoB()));
@@ -434,13 +444,13 @@ class MainController {
 
     private boolean peutAbandonner() {
         if (!travailNonEnregistre()) return true;
-        ButtonType oui = new ButtonType("Enregistrer", ButtonBar.ButtonData.YES), non = new ButtonType("Ne pas enregistrer", ButtonBar.ButtonData.NO);
+        ButtonType oui = new ButtonType(t("Enregistrer"), ButtonBar.ButtonData.YES), non = new ButtonType(t("Ne pas enregistrer"), ButtonBar.ButtonData.NO);
         Alert question = new Alert(Alert.AlertType.CONFIRMATION,
-                "Le projet garde vos points, vos masques et vos réglages, pour reprendre plus tard.", oui, non,
-                new ButtonType("Annuler", ButtonBar.ButtonData.CANCEL_CLOSE));
+                t("Le projet garde vos points, vos masques et vos réglages, pour reprendre plus tard."), oui, non,
+                new ButtonType(t("Annuler|renoncer"), ButtonBar.ButtonData.CANCEL_CLOSE));
         question.initOwner(vue.getScene().getWindow());
         question.setTitle("Pano Creator");
-        question.setHeaderText("Enregistrer le projet avant de continuer ?");
+        question.setHeaderText(t("Enregistrer le projet avant de continuer ?"));
         question.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);      // sinon le texte est coupé à une ligne
         ButtonType reponse = question.showAndWait().orElse(null);
         return reponse == non || reponse == oui && enregistrerProjet();
@@ -456,7 +466,7 @@ class MainController {
     }
 
     private boolean enregistrerProjetSous() {
-        FileChooser dialogue = dialogueProjet("Enregistrer le projet");
+        FileChooser dialogue = dialogueProjet(t("Enregistrer le projet"));
         // À côté des photos : l'ensemble pourra être déplacé ou copié.
         Path dossier = fichierProjet != null ? fichierProjet.getParent() : photos.getFirst().fichier().toAbsolutePath().getParent();
         if (dossier != null && Files.isDirectory(dossier)) dialogue.setInitialDirectory(dossier.toFile());
@@ -467,7 +477,7 @@ class MainController {
         if (!ImageService.extension(fichier).equals(Projet.EXTENSION)) {
             fichier = fichier.resolveSibling(fichier.getFileName() + "." + Projet.EXTENSION);
             if (Files.exists(fichier)) {                     // Windows n'a demandé confirmation que pour le nom saisi
-                annoncer("Le fichier " + fichier.getFileName() + " existe déjà : choisissez un autre nom.", true);
+                annoncer(t("Le fichier {0} existe déjà : choisissez un autre nom.", fichier.getFileName()), true);
                 return false;
             }
         }
@@ -480,13 +490,13 @@ class MainController {
             projet.ecrire(fichier.toAbsolutePath());
         } catch (IOException | RuntimeException e) {
             e.printStackTrace();
-            annoncer("Le projet n'a pas pu être enregistré dans " + fichier + ". Essayez un autre dossier.", true);
+            annoncer(t("Le projet n'a pas pu être enregistré dans {0}. Essayez un autre dossier.", fichier), true);
             return false;
         }
         nommerProjet(fichier.toAbsolutePath());
         projetEnregistre = projet.empreinte();
         orientationsEnregistrees = orientations;
-        annoncer("Projet enregistré : " + fichier + ". Il ne contient pas les photos : gardez-les.", false);
+        annoncer(t("Projet enregistré : {0}. Il ne contient pas les photos : gardez-les.", fichier), false);
         return true;
     }
 
@@ -505,12 +515,12 @@ class MainController {
     private static FileChooser dialogueProjet(String titre) {
         FileChooser dialogue = new FileChooser();
         dialogue.setTitle(titre);
-        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter("Projet PanoCreator", "*." + Projet.EXTENSION));
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Projet PanoCreator"), "*." + Projet.EXTENSION));
         return dialogue;
     }
 
     private void choisirProjet() {
-        FileChooser dialogue = dialogueProjet("Ouvrir un projet");
+        FileChooser dialogue = dialogueProjet(t("Ouvrir un projet"));
         dialogue.setInitialDirectory(dossierInitial());
         File choix = dialogue.showOpenDialog(vue.getScene().getWindow());
         if (choix != null && peutAbandonner()) ouvrirProjet(choix.toPath());
@@ -532,8 +542,7 @@ class MainController {
             if (lu.absentes().isEmpty()) nommerProjet(fichier.toAbsolutePath());
             projetEnregistre = projet().empreinte();
             if (lu.absentes().isEmpty()) return;
-            avertissementImport = " Fichiers du projet introuvables : " + String.join(", ", lu.absentes())
-                    + ". Remettez-les à côté du fichier du projet, puis rouvrez-le.";
+            avertissementImport = t(" Fichiers du projet introuvables : {0}. Remettez-les à côté du fichier du projet, puis rouvrez-le.", String.join(", ", lu.absentes()));
             if (photos.size() < 2) vue.afficherStatut(avertissementImport.strip(), true);
         });
         tache.setOnFailed(e -> {
@@ -556,7 +565,7 @@ class MainController {
     }
 
     private void choisirModele() {
-        FileChooser dialogue = dialogueProjet("Reprendre les réglages d'un projet");
+        FileChooser dialogue = dialogueProjet(t("Reprendre les réglages d'un projet"));
         dialogue.setInitialDirectory(dossierInitial());
         File choix = dialogue.showOpenDialog(vue.getScene().getWindow());
         if (choix == null) return;
@@ -572,12 +581,11 @@ class MainController {
             reprendreReglages(modele, false);
             return;
         }
-        ButtonType avec = new ButtonType("Avec les masques", ButtonBar.ButtonData.YES), sans = new ButtonType("Sans les masques", ButtonBar.ButtonData.NO);
-        Alert question = new Alert(Alert.AlertType.CONFIRMATION, "C'est utile si le trépied se trouve toujours au même endroit des photos, "
-                + "mais pas pour un passant.", avec, sans, new ButtonType("Annuler", ButtonBar.ButtonData.CANCEL_CLOSE));
+        ButtonType avec = new ButtonType(t("Avec les masques"), ButtonBar.ButtonData.YES), sans = new ButtonType(t("Sans les masques"), ButtonBar.ButtonData.NO);
+        Alert question = new Alert(Alert.AlertType.CONFIRMATION, t("C'est utile si le trépied se trouve toujours au même endroit des photos, mais pas pour un passant."), avec, sans, new ButtonType(t("Annuler|renoncer"), ButtonBar.ButtonData.CANCEL_CLOSE));
         question.initOwner(vue.getScene().getWindow());
         question.setTitle("Pano Creator");
-        question.setHeaderText("Reprendre aussi ce qui est peint sur les photos ?");
+        question.setHeaderText(t("Reprendre aussi ce qui est peint sur les photos ?"));
         question.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         ButtonType reponse = question.showAndWait().orElse(null);
         if (reponse == avec || reponse == sans) reprendreReglages(modele, reponse == avec);
@@ -707,9 +715,9 @@ class MainController {
             detacherProgression();
             vue.melangeur.setVisible(false);
             montrerOutils(false);
-            vue.afficherStatut((photos.size() >= 2 ? "Gardez au moins deux photos cochées." : photos.isEmpty()
-                    ? "Ajoutez au moins deux photos qui se chevauchent."
-                    : "Ajoutez encore au moins une photo.") + avertissementImport, !avertissementImport.isEmpty());
+            vue.afficherStatut((photos.size() >= 2 ? t("Gardez au moins deux photos cochées.") : photos.isEmpty()
+                    ? t("Ajoutez au moins deux photos qui se chevauchent.")
+                    : t("Ajoutez encore au moins une photo.")) + avertissementImport, !avertissementImport.isEmpty());
             return;
         }
 
@@ -750,7 +758,7 @@ class MainController {
         sphere = apercu.sphere();
         if (projetOuvert) imageDecoupee = apercu.image();
         projetOuvert = false;
-        if (fenetreMasques != null) fenetreMasques.message.setText(apercu.message().contains(Assemblage.RESTE) ? Assemblage.RESTE : "");
+        if (fenetreMasques != null) fenetreMasques.message.setText(apercu.message().contains(t(Assemblage.RESTE)) ? t(Assemblage.RESTE) : "");
         boolean enSphere = photo360();
         vue.enSphere.set(enSphere);
         vue.enPlat.set(apercu.plat() != null);
@@ -769,11 +777,10 @@ class MainController {
         montrerTampon();
         String ecartees = Assemblage.nomsEcartes(selection, apercu.utilisees());
         String reconnu = vue.type.getValue() != MainView.Type.AUTO ? ""
-                : enSphere ? "Photo sphérique 360° reconnue. " : apercu.plat() != null ? "Surface plate reconnue. " : "Panorama simple reconnu. ";
+                : enSphere ? t("Photo sphérique 360° reconnue. ") : apercu.plat() != null ? t("Surface plate reconnue. ") : t("Panorama simple reconnu. ");
         String message = reconnu + apercu.message() + (ecartees.isEmpty() ? ""
-                : " Photos non raccordées, absentes du panorama : " + ecartees + "."
-                + (apercu.plat() != null ? "" : " Utilisez « Points de contrôle… », dans le menu Options, pour les placer."));
-        if (murs.size() == 1) message += " Si d'autres murs penchent encore, suivez-en un deuxième, loin du premier.";
+                : t(" Photos non raccordées, absentes du panorama : {0}.{1}", ecartees, (apercu.plat() != null ? "" : t(" Utilisez « Points de contrôle… », dans le menu Options, pour les placer."))));
+        if (murs.size() == 1) message += t(" Si d'autres murs penchent encore, suivez-en un deuxième, loin du premier.");
         vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
         actualiserBoutons();
         if (!reglageAJour()) attenteReglages.playFromStart();      // réglage modifié pendant le calcul
@@ -822,7 +829,7 @@ class MainController {
         if (sphere == null || apercu.pivot() == null || exportEnCours) return;
         Tampon t = Tampon.entourer(tour.stream().map(p -> apercu.pivot().vise(sphere.cadrage(), p)).toList());
         if (t == null) {
-            annoncer("Cette zone est trop grande : entourez le défaut de plus près, ou recouvrez-le en plusieurs fois.", true);
+            annoncer(t("Cette zone est trop grande : entourez le défaut de plus près, ou recouvrez-le en plusieurs fois."), true);
             return;
         }
         tampons.add(t);
@@ -871,7 +878,8 @@ class MainController {
         if (sphere == null || apercu.pivot() == null || vue.orientation.isDisabled() || !reglageAJour()) return;
         double[] mur = apercu.pivot().mur(sphere.cadrage(), a, b);
         if (mur == null) {
-            annoncer("Tracez une ligne assez longue, du haut en bas d'un mur. Si l'image est couchée, tournez-la d'abord de 90° avec les flèches.", true);
+            annoncer(t("Tracez une ligne assez longue, du haut en bas d'un mur. Si l'image est couchée, tournez-la d'abord "
+                + "de 90° avec les flèches."), true);
             return;
         }
         murs.add(mur);
@@ -1015,7 +1023,7 @@ class MainController {
         List<FenetreObjectifs.Groupe> groupes = parOptique.entrySet().stream().map(e -> {
             List<Photo> g = e.getValue();
             String nom = g.size() == 1 ? g.getFirst().nom()
-                    : g.size() + " photos, de " + g.getFirst().nom() + " à " + g.getLast().nom();
+                    : t("{0} photos, de {1} à {2}", g.size(), g.getFirst().nom(), g.getLast().nom());
             return new FenetreObjectifs.Groupe(e.getKey(), nom, g.getFirst().indice(), objectifsChoisis.get(e.getKey()));
         }).toList();
         fenetreObjectifs = new FenetreObjectifs(vue.getScene().getWindow(), groupes, question, this::choisirObjectifs);
@@ -1065,7 +1073,7 @@ class MainController {
     private void ouvrirPoints() {
         if (fenetrePoints == null)
             fenetrePoints = new FenetrePoints(vue.getScene().getWindow(), images, points, pointsEcartes, positions, liaison, () -> cadrage.rotation(), () -> {
-                fenetrePoints.afficherMessage("Calcul en cours…", false);
+                fenetrePoints.afficherMessage(t("Calcul en cours…"), false);
                 fenetrePoints.appliquer.setDisable(true);
                 actualiserApercu();
             });
@@ -1075,7 +1083,7 @@ class MainController {
         fenetrePoints.show();
         fenetrePoints.toFront();
         if (sphere == null && vue.apercu.getImage() != null) {      // le Stitcher d'OpenCV ne dit rien de ses points
-            fenetrePoints.afficherMessage("Recherche des points en cours…", false);
+            fenetrePoints.afficherMessage(t("Recherche des points en cours…"), false);
             rendreOrientable();
         }
     }
@@ -1087,9 +1095,9 @@ class MainController {
         fenetrePoints.actualiser(utiles, placees, ecarts(), photo360());
         List<String> restantes = utiles.stream().filter(p -> !placees.contains(p.id()))
                 .map(p -> p.nom()).toList();
-        fenetrePoints.afficherResultat(placees.isEmpty() ? "Le calcul a échoué : voir le message de la fenêtre principale."
-                : restantes.isEmpty() ? "Toutes les photos sont placées."
-                : "Encore " + restantes.size() + " à placer : " + String.join(", ", restantes) + ".", !restantes.isEmpty());
+        fenetrePoints.afficherResultat(placees.isEmpty() ? t("Le calcul a échoué : voir le message de la fenêtre principale.")
+                : restantes.isEmpty() ? t("Toutes les photos sont placées.")
+                : t("Encore {0} à placer : {1}.", restantes.size(), String.join(", ", restantes)), !restantes.isEmpty());
     }
 
     private final FenetrePoints.Liaison liaison = new FenetrePoints.Liaison() {
@@ -1135,7 +1143,7 @@ class MainController {
     private void visualiserResultat() {
         Sphere calee = sphere;
         Assemblage.Demande demande = demande();
-        visualiser("Visualisation du résultat", new Task<>() {
+        visualiser(t("Visualisation du résultat"), new Task<>() {
             @Override
             protected FenetreVisionneuse.Contenu call() throws Exception {
                 try (Assemblage.Vue interieur = assemblage.interieur(calee, demande, LARGEUR_VISIONNEUSE)) {
@@ -1147,9 +1155,9 @@ class MainController {
 
     private void choisirPanorama() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Choisissez un panorama");
+        dialogue.setTitle(t("Choisissez un panorama"));
         dialogue.setInitialDirectory(dossierInitial());
-        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter("Images", "*.jpg", "*.jpeg", "*.png", "*.tif", "*.tiff", "*.webp"));
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Images"), "*.jpg", "*.jpeg", "*.png", "*.tif", "*.tiff", "*.webp"));
         File choix = dialogue.showOpenDialog(vue.getScene().getWindow());
         if (choix != null) visualiser(choix.toPath());
     }
@@ -1177,7 +1185,7 @@ class MainController {
         int l = image.cols(), h = image.rows();
         if (l == 2 * h) return new FenetreVisionneuse.Contenu(images.panorama(image, Champ.complet(l, h)), "");
         return new FenetreVisionneuse.Contenu(images.panorama(image, Champ.suppose(l, h)),
-                "Ce fichier n'indique pas son champ visuel : les formes peuvent paraître déformées.");
+                t("Ce fichier n'indique pas son champ visuel : les formes peuvent paraître déformées."));
     }
 
     // ---- Export ----
@@ -1200,11 +1208,11 @@ class MainController {
 
     private void choisirDestination(Enregistrement choix) {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Enregistrer le panorama");
+        dialogue.setTitle(t("Enregistrer le panorama"));
         dialogue.setInitialDirectory(dossierInitial());
-        dialogue.setInitialFileName((!photo360() ? "panorama." : sphere.projection().planete() ? "planete." : "sphere.")
+        dialogue.setInitialFileName((!photo360() ? "panorama." : sphere.projection().planete() ? t("planete") + "." : "sphere.")
                 + choix.format().extensions.getFirst());
-        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(choix.format().nom,
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t(choix.format().nom),
                 choix.format().extensions.stream().map(x -> "*." + x).toList()));
         File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
         if (fichier == null) return;
@@ -1212,7 +1220,7 @@ class MainController {
         Path voulue = fichier.toPath(), destination = avecExtension(voulue, choix.format());
         // Windows n'a demandé confirmation que pour le nom saisi.
         if (!destination.equals(voulue) && Files.exists(destination)) {
-            vue.afficherStatut("Le fichier " + destination.getFileName() + " existe déjà : choisissez un autre nom.", true);
+            vue.afficherStatut(t("Le fichier {0} existe déjà : choisissez un autre nom.", destination.getFileName()), true);
             return;
         }
         exporter(destination, choix);
@@ -1233,7 +1241,7 @@ class MainController {
 
     void exporter(Path destination, Enregistrement choix) {
         if (photos.stream().anyMatch(p -> p.fichier().toAbsolutePath().equals(destination.toAbsolutePath()))) {
-            vue.afficherStatut("Ce fichier est une de vos photos d'origine : choisissez un autre nom.", true);
+            vue.afficherStatut(t("Ce fichier est une de vos photos d'origine : choisissez un autre nom."), true);
             return;
         }
         Assemblage.Demande demande = demande();
@@ -1273,10 +1281,10 @@ class MainController {
 
     private void publier() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Publier en page web");
+        dialogue.setTitle(t("Publier en page web"));
         dialogue.setInitialDirectory(dossierInitial());
         dialogue.setInitialFileName((nomProjet.get().isEmpty() ? "panorama" : nomProjet.get()) + ".html");
-        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter("Page web", "*.html"));
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Page web"), "*.html"));
         File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
         if (fichier != null) publier(ImageService.extension(fichier.toPath()).equals("html") ? fichier.toPath() : Path.of(fichier + ".html"));
     }
@@ -1291,11 +1299,11 @@ class MainController {
 
     private void exporterCube() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Nom commun aux six faces");
+        dialogue.setTitle(t("Nom commun aux six faces"));
         dialogue.setInitialDirectory(dossierInitial());
         dialogue.setInitialFileName((nomProjet.get().isEmpty() ? "cube" : nomProjet.get()) + ".jpg");
         for (Enregistrement.Format f : Enregistrement.Format.values())
-            dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(f.nom, f.extensions.stream().map(x -> "*." + x).toList()));
+            dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t(f.nom), f.extensions.stream().map(x -> "*." + x).toList()));
         File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
         if (fichier != null) exporterCube(avecExtension(fichier.toPath(), Enregistrement.Format.values()[
                 Math.max(0, dialogue.getExtensionFilters().indexOf(dialogue.getSelectedExtensionFilter()))]));
@@ -1304,7 +1312,7 @@ class MainController {
     void exporterCube(Path nom) {
         for (Assemblage.Face f : Assemblage.Face.values())            // Windows n'a rien pu demander : ces noms ne sont pas celui saisi
             if (Files.exists(f.fichier(nom))) {
-                vue.afficherStatut("Le fichier " + f.fichier(nom).getFileName() + " existe déjà : choisissez un autre nom.", true);
+                vue.afficherStatut(t("Le fichier {0} existe déjà : choisissez un autre nom.", f.fichier(nom).getFileName()), true);
                 return;
             }
         Sphere calee = sphere;
@@ -1319,10 +1327,10 @@ class MainController {
 
     private void extraireSol() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Enregistrer l'image du nadir");
+        dialogue.setTitle(t("Enregistrer l'image du nadir"));
         dialogue.setInitialDirectory(dossierInitial());
         dialogue.setInitialFileName("nadir.png");
-        dialogue.getExtensionFilters().addAll(new FileChooser.ExtensionFilter("Image PNG", "*.png"), new FileChooser.ExtensionFilter("Image TIFF", "*.tif"));
+        dialogue.getExtensionFilters().addAll(new FileChooser.ExtensionFilter(t("Image PNG"), "*.png"), new FileChooser.ExtensionFilter(t("Image TIFF"), "*.tif"));
         File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
         if (fichier != null) extraireSol(fichier.toPath());
     }
@@ -1338,9 +1346,9 @@ class MainController {
 
     private void remettreSol() {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle("Choisissez l'image du nadir retouchée");
+        dialogue.setTitle(t("Choisissez l'image du nadir retouchée"));
         dialogue.setInitialDirectory(dossierInitial());
-        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter("Images", "*.png", "*.tif", "*.tiff", "*.jpg", "*.jpeg"));
+        dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Images"), "*.png", "*.tif", "*.tiff", "*.jpg", "*.jpeg"));
         File fichier = dialogue.showOpenDialog(vue.getScene().getWindow());
         if (fichier != null) remettreSol(fichier.toPath());
     }
@@ -1350,7 +1358,7 @@ class MainController {
         Task<Retouche> tache = new Task<>() {
             @Override
             protected Retouche call() throws Exception {
-                updateMessage("Lecture de " + fichier.getFileName() + "…");
+                updateMessage(t("Lecture de {0}…", fichier.getFileName()));
                 return assemblage.remettreSol(place, fichier.toAbsolutePath());
             }
         };
@@ -1377,7 +1385,7 @@ class MainController {
 
     private void traiterLots(List<FenetreLots.Travail> travaux) {
         if (exportEnCours || importsEnCours > 0) {
-            fenetreLots.message.setText("Attendez la fin de l'enregistrement en cours.");
+            fenetreLots.message.setText(t("Attendez la fin de l'enregistrement en cours."));
             return;
         }
         if (travaux.isEmpty()) return;
@@ -1394,7 +1402,7 @@ class MainController {
                 int faits = 0;
                 for (FenetreLots.Travail t : travaux) {
                     if (arretLots) break;
-                    updateMessage("Traitement par lots : " + t.source.getFileName() + " (" + ++faits + " sur " + travaux.size() + ")…");
+                    updateMessage(t("Traitement par lots : {0} ({1} sur {2})…", t.source.getFileName(), ++faits, travaux.size()));
                     updateProgress(faits - 1, travaux.size());
                     long[] dernier = {0};
                     Suivi suivi = (texte, fraction) -> {
@@ -1407,13 +1415,13 @@ class MainController {
                         String message = assemblage.traiter(t.source, format, modele, masques, carte, suivi);
                         Platform.runLater(() -> fenetre.changer(t, FenetreLots.Etat.FAIT, message));
                     } catch (CancellationException e) {
-                        Platform.runLater(() -> fenetre.changer(t, FenetreLots.Etat.ATTENTE, "Arrêté, à refaire"));
+                        Platform.runLater(() -> fenetre.changer(t, FenetreLots.Etat.ATTENTE, t("Arrêté, à refaire")));
                     } catch (Exception | OutOfMemoryError e) {              // un échec n'arrête pas les suivants
                         e.printStackTrace();
                         Platform.runLater(() -> fenetre.changer(t, FenetreLots.Etat.ECHEC, Assemblage.expliquer(e)));
                     }
                 }
-                return arretLots ? "Traitement par lots arrêté." : "Traitement par lots terminé.";
+                return arretLots ? t("Traitement par lots arrêté.") : t("Traitement par lots terminé.");
             }
         };
         tache.setOnSucceeded(e -> finirLots(fenetre, tache.getValue(), false));

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
+import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_core.CV_64F;
 import static org.bytedeco.opencv.global.opencv_core.setUseOpenCL;
 import static org.bytedeco.opencv.global.opencv_core.useOpenCL;
@@ -41,7 +42,7 @@ class PanoramaStitcher {
     }
 
     Resultat assembler(List<Mat> photos, boolean recadrer) throws StitchException {
-        if (photos.size() < 2) throw new StitchException("Il faut au moins deux photos.");
+        if (photos.size() < 2) throw new StitchException(t("Il faut au moins deux photos."));
 
         Stitcher stitcher = Stitcher.create(Stitcher.PANORAMA);
         Mat pano = new Mat();
@@ -54,7 +55,7 @@ class PanoramaStitcher {
             etat = stitcher.stitch(new MatVector(photos.toArray(Mat[]::new)), pano);
         } catch (RuntimeException e) {      // exception C++ levée par OpenCV
             StitchException erreur = new StitchException(
-                    "L'assemblage a échoué : ces photos sont peut-être trop différentes ou trop lourdes.");
+                    t("L'assemblage a échoué : ces photos sont peut-être trop différentes ou trop lourdes."));
             erreur.initCause(e);
             throw erreur;
         } finally {
@@ -124,9 +125,9 @@ class PanoramaStitcher {
 
     private static String expliquer(int etat) {
         if (etat == Stitcher.ERR_NEED_MORE_IMGS)
-            return "Ces photos ne semblent pas se chevaucher. Vérifiez qu'elles montrent une zone commune.";
-        return "Impossible d'aligner ces photos. Essayez des photos prises du même endroit, "
-                + "au même zoom, avec environ un tiers de zone commune.";
+            return t("Ces photos ne semblent pas se chevaucher. Vérifiez qu'elles montrent une zone commune.");
+        return t("Impossible d'aligner ces photos. Essayez des photos prises du même endroit, au même zoom, avec "
+                + "environ un tiers de zone commune.");
     }
 
     static Rect cadreUtile(Mat masque) {

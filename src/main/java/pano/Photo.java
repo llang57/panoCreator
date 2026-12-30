@@ -36,7 +36,7 @@ record Photo(Path fichier, Partie partie, String reglage, IndiceObjectif indice,
     }
 
     String nom() {
-        return fichier.getFileName() + partie.suffixe;
+        return fichier.getFileName() + Langue.t(partie.suffixe);
     }
 
     /** Deux photos de même signature sont supposées prises avec le même objectif. */

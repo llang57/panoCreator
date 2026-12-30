@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{fr}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,8 +16,8 @@
 </style>
 </head>
 <body>
-<canvas tabindex="0" role="img" aria-label="@TITRE@, panorama à explorer"></canvas>
-<button id="plein" type="button">Plein écran</button>
+<canvas tabindex="0" role="img" aria-label="@TITRE@, {{panorama à explorer}}"></canvas>
+<button id="plein" type="button">{{Plein écran}}</button>
 <div id="aide">Chargement…</div>
 <script>
 (function () {
@@ -38,9 +38,9 @@
       image.id = "plate"; image.alt = document.title; toile.replaceWith(image); aide.remove(); return;
     }
     preparer(); pret = true; dessiner();
-    aide.textContent = "Glissez pour regarder autour de vous, molette ou deux doigts pour zoomer";
+    aide.textContent = "{{Glissez pour regarder autour de vous, molette ou deux doigts pour zoomer}}";
   };
-  image.onerror = function () { aide.textContent = "L'image n'a pas pu être affichée."; };
+  image.onerror = function () { aide.textContent = "{{L'image n'a pas pu être affichée.}}"; };
   image.src = "data:image/jpeg;base64,@IMAGE@";
 
   function preparer() {
@@ -151,7 +151,7 @@
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
   });
   document.addEventListener("fullscreenchange", function () {
-    plein.textContent = document.fullscreenElement ? "Quitter le plein écran" : "Plein écran";
+    plein.textContent = document.fullscreenElement ? "{{Quitter le plein écran}}" : "{{Plein écran}}";
   });
 })();
 </script>

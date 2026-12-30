@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.scene.image.Image;
 import org.bytedeco.javacpp.PointerScope;
 import org.bytedeco.opencv.opencv_core.Mat;
@@ -173,25 +175,25 @@ class Assemblage {
             // Vues de si loin et sans EXIF pour trancher, les deux hypothèses se valent.
             if (plat != null && plat.utilisees().size() == d.photos.size() && plat.retenus() > 0.5 && plat.erreur() < 1.3 * essai.erreur()
                     && indices.stream().noneMatch(IndiceObjectif::focaleConnue) && essai.optiques().stream().allMatch(o -> o.angleDeVue() < 25))
-                conseil = " Si ces photos montrent un document ou un mur, choisissez « " + MainView.Type.PLAT + " » en haut de la fenêtre.";
+                conseil = t(" Si ces photos montrent un document ou un mur, choisissez « {0} » en haut de la fenêtre.", MainView.Type.PLAT);
         }
         Apercu special = apercuSimpleSpherique(d, indices, oriente, suivi);
         if (special != null) return special;
-        suivi.etape("Préparation de l'aperçu…", -1);
+        suivi.etape(t("Préparation de l'aperçu…"), -1);
         try (PointerScope memoire = new PointerScope()) {
             var resultat = assembleur.assembler(d.photos.stream().map(Photo::reduite).toList(), p.recadrer());
             Photo premiere = d.photos.getFirst();             // le Stitcher travaille à l'échelle des photos reçues
             double echelle = (double) premiere.largeur() / premiere.reduite().cols();
             int[] pleine = {(int) (echelle * resultat.image().cols()), (int) (echelle * resultat.image().rows())};
             return new Apercu(affichable(resultat.image()), detaillee(resultat.image()), resultat.utilisees(), null, null, pleine, 360,
-                    "Le panorama est prêt à être enregistré." + conseil
-                    + (oriente ? " Son orientation, sa projection, ses masques, ses points et ses défauts recouverts sont sans effet : le calage précis de ces photos a échoué." : ""), null);
+                    t("Le panorama est prêt à être enregistré.{0}{1}", conseil, (oriente ? t(" Son orientation, sa projection, ses masques, ses points et ses défauts recouverts sont sans effet "
+                + ": le calage précis de ces photos a échoué.") : "")), null);
         }
     }
 
     /** Reprend le calage de l'aperçu affiché : seuls l'orientation, la projection, les tons et les masques ont changé. */
     Apercu refaire(Sphere actuelle, Demande d, Suivi suivi) throws IOException {
-        suivi.etape("Mise à jour de l'aperçu…", -1);
+        suivi.etape(t("Mise à jour de l'aperçu…"), -1);
         Projet p = d.projet;
         List<Mat> reduites = actuelle.photos.stream().map(Photo::reduite).toList();
         var base = SphereStitcher.masquer(SphereStitcher.doser(actuelle.base, reduites, p.tons()), masques(p.masques(), actuelle.photos), suivi);
@@ -226,7 +228,8 @@ class Assemblage {
 
     private Apercu apercuPlat(Demande d, MosaiquePlate.Calage brut, Suivi suivi) throws StitchException, IOException {
         if (brut == null)
-            throw new StitchException("Ces photos ne semblent pas se chevaucher. Pour un document ou un mur, gardez environ un tiers de zone commune.");
+            throw new StitchException(t("Ces photos ne semblent pas se chevaucher. Pour un document ou un mur, gardez environ un tiers de "
+                + "zone commune."));
         List<Mat> reduites = d.photos.stream().map(Photo::reduite).toList();
         var calage = MosaiquePlate.harmoniser(brut, reduites);
         int[][] tailles = reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
@@ -236,7 +239,7 @@ class Assemblage {
             double l = rendu.image().cols(), h = rendu.image().rows();
             return new Apercu(affichable(image), detaillee(image), calage.utilisees(), null, null,
                     new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, 360,
-                    "Les photos sont assemblées à plat, vues bien de face." + bouches(rendu), null, calage);
+                    t("Les photos sont assemblées à plat, vues bien de face.{0}", bouches(rendu)), null, calage);
         }
     }
 
@@ -248,15 +251,15 @@ class Assemblage {
         boolean fin = choix.format() != Enregistrement.Format.JPEG && choix.seizeBits() && d.photos.stream().anyMatch(Photo::fine);
         try (var rendu = MosaiquePlate.dessiner(apercu.plat, i -> images.charger(d.photos.get(i)), tailles(d.photos), SphereStitcher.largeurMaxExport(), fin, suivi);
              Rect utile = cadrePlat(rendu, d.projet.recadrer())) {
-            suivi.etape("Enregistrement…", 0.95);
+            suivi.etape(t("Enregistrement…"), 0.95);
             Fichier ecrit = ecrire(rendu.image(), utile, null, prise(d.photos, choix), d.projet.couleurs(), choix, destination);
-            return "Image enregistrée : " + destination + " (" + ecrit + (fin ? ", 16 bits par couleur)." : ").");
+            return t("Image enregistrée : {0} ({1}{2}", destination, ecrit, (fin ? t(", 16 bits par couleur).") : ")."));
         }
     }
 
     private static String bouches(RenduSpherique.Resultat rendu) {
-        return rendu.bouches() == 0 ? "" : rendu.bouches() == 1 ? " Une petite fente entre les photos a été comblée."
-                : " " + rendu.bouches() + " petites fentes entre les photos ont été comblées.";
+        return rendu.bouches() == 0 ? "" : rendu.bouches() == 1 ? t(" Une petite fente entre les photos a été comblée.")
+                : t(" {0} petites fentes entre les photos ont été comblées.", rendu.bouches());
     }
 
     private static Prise prise(List<Photo> photos, Enregistrement choix) {
@@ -273,7 +276,7 @@ class Assemblage {
             calage = spherique.caler(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.positions(), d.gabarit(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
         } catch (StitchException e) {
             if (indices.stream().noneMatch(IndiceObjectif::impose)) throw e;
-            throw new StitchException(e.getMessage() + " Vérifiez aussi l'objectif indiqué dans le menu Options.");
+            throw new StitchException(t("{0} Vérifiez aussi l'objectif indiqué dans le menu Options.", e.getMessage()));
         }
         calage = SphereStitcher.masquer(SphereStitcher.doser(calage, reduites, p.tons()), masques(p.masques(), selection), (m, f) -> suivi.etape(m, 0.8));
         double[] pivot = pivot(p.reperes(), selection, calage, p.positions().keySet());
@@ -299,9 +302,9 @@ class Assemblage {
             return new Apercu(affichable(image), detaillee(image), calage.utilisees(), sphere, cadre,
                     new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, etendue,
                     message(sphere, projete.couverture(), perte) + bouches(projete) + (SphereStitcher.nonRemplace(sphere.base) < 1e-4 ? ""
-                            : " " + RESTE)
+                            : " " + t(RESTE))
                             + (sphere.tampons.stream().allMatch(t -> t.deplacement() != null) ? ""
-                            : " Rien ne ressemble au tour d'un des défauts entourés : cliquez sur l'endroit à copier.")
+                            : t(" Rien ne ressemble au tour d'un des défauts entourés : cliquez sur l'endroit à copier."))
                             + reprises(calage) + " " + optiques(calage), new Pivot(petit, sphere.projection, cadre));
         }
     }
@@ -325,18 +328,17 @@ class Assemblage {
 
     private static String reprises(SphereStitcher.Calage calage) {
         int n = calage.alignement().reprises().size();
-        return n == 0 ? "" : n == 1 ? " Une photo sans raccord est placée comme dans le projet repris."
-                : " " + n + " photos sans raccord sont placées comme dans le projet repris.";
+        return n == 0 ? "" : n == 1 ? t(" Une photo sans raccord est placée comme dans le projet repris.")
+                : t(" {0} photos sans raccord sont placées comme dans le projet repris.", n);
     }
 
     static String message(Sphere sphere, double couverture, double perte) {
         if (sphere.simple)
-            return "Le panorama est prêt à être enregistré." + (perte < 0.02 ? "" : " La projection « " + sphere.projection
-                    + " » ne montre pas tout : il manque environ " + Math.round(100 * perte) + " % de la vue.");
-        String vide = "les zones noires n'ont pas été photographiées ou pas raccordées.";
-        return (couverture > 0.9999 ? "Sphère complète, prête à être enregistrée."
-                : "Sphère couverte à " + Math.floor(couverture * 1000) / 10 + " % : " + vide)
-                + (sphere.projection.planete() ? " « Choisir le centre » fait tourner la planète." : "");
+            return t("Le panorama est prêt à être enregistré.{0}", (perte < 0.02 ? "" : t(" La projection « {0} » ne montre pas tout : il manque environ {1} % de la vue.", sphere.projection, Math.round(100 * perte))));
+        String vide = t("les zones noires n'ont pas été photographiées ou pas raccordées.");
+        return (couverture > 0.9999 ? t("Sphère complète, prête à être enregistrée.")
+                : t("Sphère couverte à {0} % : {1}", Langue.decimal(Math.floor(couverture * 1000) / 10), vide))
+                + (sphere.projection.planete() ? t(" « Choisir le centre » fait tourner la planète.") : "");
     }
 
     /** Panorama simple que le Stitcher d'OpenCV ne sait pas traiter, ou à orienter ; null s'il convient. */
@@ -380,9 +382,9 @@ class Assemblage {
 
     static String optiques(SphereStitcher.Calage calage) {
         List<String> noms = calage.alignement().optiques().stream()
-                .map(o -> "%s, %.0f°".formatted(o.type().libelle, o.angleDeVue())).distinct().toList();
-        return (noms.size() == 1 ? "Optique détectée : " : "Optiques détectées : ") + String.join(" ; ", noms) + "."
-                + (calage.piles().isEmpty() ? "" : " Expositions fusionnées pour " + calage.piles().size() + " vue(s).");
+                .map(o -> t(o.type().libelle) + ", %.0f°".formatted(o.angleDeVue())).distinct().toList();
+        return (noms.size() == 1 ? t("Optique détectée : ") : t("Optiques détectées : ")) + String.join(" ; ", noms) + "."
+                + (calage.piles().isEmpty() ? "" : t(" Expositions fusionnées pour {0} vue(s).", calage.piles().size()));
     }
 
     /** Numérote les objectifs : même numéro pour les photos de même signature. */
@@ -446,20 +448,19 @@ class Assemblage {
         try (PointerScope memoire = new PointerScope()) {
             List<Mat> pleines = new ArrayList<>();
             for (Photo photo : d.photos) {
-                suivi.etape("Lecture de " + photo.nom() + "…", (double) pleines.size() / (d.photos.size() + 1));
+                suivi.etape(t("Lecture de {0}…", photo.nom()), (double) pleines.size() / (d.photos.size() + 1));
                 try (Mat pleine = images.charger(photo)) {
                     pleines.add(ImageService.en8Bits(pleine));
                 }
             }
-            suivi.etape("Assemblage en pleine résolution…", -1);
+            suivi.etape(t("Assemblage en pleine résolution…"), -1);
             var resultat = assembleur.assembler(pleines, d.projet.recadrer());
-            suivi.etape("Enregistrement…", -1);
+            suivi.etape(t("Enregistrement…"), -1);
             Enregistrement.Limites limites = Reperage.reporter(choix.limites(), images.depuisImage(apercu.image), resultat.image());
             Fichier ecrit = ecrire(resultat.image(), new Rect(0, 0, resultat.image().cols(), resultat.image().rows()),
                     resultat.champ(), prise(d.photos, choix), d.projet.couleurs(), choix.avec(limites), destination);
             String ecartees = nomsEcartes(d.photos, resultat.utilisees());
-            return "Panorama enregistré : " + destination + " (" + ecrit + ")."
-                    + (ecartees.isEmpty() ? "" : " Photos non raccordées : " + ecartees + ".");
+            return t("Panorama enregistré : {0} ({1}).{2}", destination, ecrit, (ecartees.isEmpty() ? "" : t(" Photos non raccordées : {0}.", ecartees)));
         }
     }
 
@@ -496,7 +497,7 @@ class Assemblage {
     record Fichier(int largeur, int hauteur, Champ champ) {
         @Override
         public String toString() {
-            return largeur + " × " + hauteur + " pixels" + (champ == null ? "" : ", champ visuel " + champ);
+            return t("{0} × {1} pixels{2}", largeur, hauteur, (champ == null ? "" : t(", champ visuel {0}", champ)));
         }
     }
 
@@ -525,22 +526,19 @@ class Assemblage {
     private String exporterSphere(Sphere calee, Couleurs couleurs, Enregistrement choix, Path destination, Suivi suivi) throws IOException {
         boolean jpeg = choix.format() == Enregistrement.Format.JPEG;
         boolean fin = !jpeg && choix.seizeBits() && calee.photos.stream().anyMatch(Photo::fine);
-        String profondeur = fin ? ", 16 bits par couleur)." : ").";
+        String profondeur = fin ? t(", 16 bits par couleur).") : ").";
         var projection = calee.projection;
         var brut = dessiner(calee, fin, suivi);
-        if (!projection.directe()) suivi.etape("Mise à plat…", 0.93);
+        if (!projection.directe()) suivi.etape(t("Mise à plat…"), 0.93);
         try (var rendu = projection.appliquer(brut); Rect utile = calee.cadre(rendu)) {
-            suivi.etape("Enregistrement…", 0.95);
+            suivi.etape(t("Enregistrement…"), 0.95);
             // Hors projection directe, pas de métadonnées 360° : les visionneuses déformeraient l'image.
             Champ champ = projection.directe() ? Champ.complet(rendu.image().cols(), rendu.image().rows()) : null;
             Fichier ecrit = ecrire(rendu.image(), utile, champ, prise(calee.photos, choix), couleurs, choix, destination);
             if (!projection.directe())
-                return "Image enregistrée : " + destination + " (projection « " + projection + " », " + ecrit + profondeur
-                        + (calee.simple ? "" : " Pour une visionneuse 360°, choisissez la projection « "
-                        + ProjectionSortie.EQUIRECTANGULAIRE + " ».");
-            if (calee.simple) return "Panorama enregistré : " + destination + " (" + ecrit + profondeur;
-            return "Photo sphérique enregistrée : " + destination + " (" + ecrit + profondeur
-                    + (jpeg ? "" : " Pour une visionneuse 360°, enregistrez aussi en JPEG.");
+                return t("Image enregistrée : {0} (projection « {1} », {2}{3}{4}", destination, projection, ecrit, profondeur, (calee.simple ? "" : t(" Pour une visionneuse 360°, choisissez la projection « {0} ».", ProjectionSortie.EQUIRECTANGULAIRE)));
+            if (calee.simple) return t("Panorama enregistré : {0} ({1}{2}", destination, ecrit, profondeur);
+            return t("Photo sphérique enregistrée : {0} ({1}{2}{3}", destination, ecrit, profondeur, (jpeg ? "" : t(" Pour une visionneuse 360°, enregistrez aussi en JPEG.")));
         }
     }
 
@@ -549,7 +547,7 @@ class Assemblage {
         var brut = spherique.dessiner(i -> images.charger(calee.photos.get(i)), tailles(calee.photos), calee.calage,
                 SphereStitcher.largeurMaxExport(), fin, suivi);
         if (!calee.retouchee() && calee.tampons.isEmpty()) return brut;
-        suivi.etape("Retouches…", 0.92);
+        suivi.etape(t("Retouches…"), 0.92);
         if (!calee.retouchee()) return calee.retoucher(brut, null);
         try (Mat sol = lireSol(calee.retouche.fichier())) {
             return calee.retoucher(brut, sol);
@@ -563,7 +561,7 @@ class Assemblage {
         Mat image = images.charger(fichier);
         if (Math.abs((double) image.cols() / image.rows() - 1) > 0.005) {
             image.close();
-            throw new IOException("L'image du nadir doit rester carrée : ne la recadrez pas (" + fichier + ").");
+            throw new IOException(t("L'image du nadir doit rester carrée : ne la recadrez pas ({0}).", fichier));
         }
         return image;
     }
@@ -580,11 +578,11 @@ class Assemblage {
         CarteGraphique.activer(carteGraphique);
         boolean fin = Enregistrement.Format.de(destination) == Enregistrement.Format.TIFF && calee.photos.stream().anyMatch(Photo::fine);
         try (var brut = dessiner(calee, fin, suivi)) {
-            suivi.etape("Enregistrement…", 0.95);
+            suivi.etape(t("Enregistrement…"), 0.95);
             try (Mat image = place.extraire(brut, calee.cadrage, Retouche.cote(brut.image().cols()))) {
                 images.enregistrer(image, destination);
-                return "Sol enregistré : " + destination + " (" + image.cols() + " × " + image.rows() + " pixels). Retouchez cette image sans la "
-                        + "recadrer, puis choisissez « Remettre le nadir retouché… ».";
+                return t("Sol enregistré : {0} ({1} × {2} pixels). Retouchez cette image sans la recadrer, puis choisissez « "
+                + "Remettre le nadir retouché… ».", destination, image.cols(), image.rows());
             }
         }
     }
@@ -624,13 +622,12 @@ class Assemblage {
             int cote = Math.min(FACE_MAX, 2 * (int) Math.round(brut.image().cols() / (2 * Math.PI)));     // rien de perdu au milieu des faces
             Prise prise = prise(calee.photos, choix);
             for (Face f : Face.values()) {
-                suivi.etape("Enregistrement des six faces…", 0.94 + 0.01 * f.ordinal());
+                suivi.etape(t("Enregistrement des six faces…"), 0.94 + 0.01 * f.ordinal());
                 try (Mat image = Retouche.vue(brut.image(), f.versSphere, cote)) {
                     images.enregistrer(image, null, prise, choix, f.fichier(nom));
                 }
             }
-            return "Six faces de " + cote + " × " + cote + " pixels enregistrées, de " + Face.DEVANT.fichier(nom) + " (devant) à "
-                    + Face.BAS.fichier(nom).getFileName() + " (sol).";
+            return t("Six faces de {0} × {1} pixels enregistrées, de {2} (devant) à {3} (sol).", cote, cote, Face.DEVANT.fichier(nom), Face.BAS.fichier(nom).getFileName());
         }
     }
 
@@ -652,8 +649,8 @@ class Assemblage {
             }
             String nom = page.getFileName().toString();
             PageWeb.ecrire(page, nom.replaceFirst("\\.html?$", ""), Files.readAllBytes(image), champ);
-            return "Page web enregistrée : " + page + " (%.1f Mo).".formatted(Files.size(page) / 1048576.0)
-                    + " Ouvrez-la dans un navigateur, envoyez-la ou mettez-la sur votre site : elle contient tout.";
+            return t("Page web enregistrée : {0} ({1} Mo). Ouvrez-la dans un navigateur, envoyez-la ou mettez-la sur votre site : elle contient tout.",
+                    page, Langue.decimal(Files.size(page) / 1048576.0));
         } finally {
             Files.deleteIfExists(image);
         }
@@ -672,7 +669,7 @@ class Assemblage {
         Map<Path, List<Photo>> parFichier = new HashMap<>();      // deux photos peuvent venir du même fichier
         for (int i = 0; i < projet.photos().size(); i++) {
             Projet.Reference r = projet.photos().get(i);
-            suivi.etape("Lecture de " + r.fichier().getFileName() + "…", (double) i / projet.photos().size());
+            suivi.etape(t("Lecture de {0}…", r.fichier().getFileName()), (double) i / projet.photos().size());
             if (!parFichier.containsKey(r.fichier())) {
                 try {
                     parFichier.put(r.fichier(), images.importer(r.fichier()));
@@ -681,7 +678,7 @@ class Assemblage {
                 }
             }
             parFichier.get(r.fichier()).stream().filter(p -> p.partie() == r.partie()).findFirst()
-                    .ifPresentOrElse(lues::add, () -> absentes.add(r.fichier().getFileName() + r.partie().suffixe));
+                    .ifPresentOrElse(lues::add, () -> absentes.add(r.fichier().getFileName() + t(r.partie().suffixe)));
         }
         Retouche sol = projet.retouche();
         if (sol != null && sol.posee()) try {
@@ -712,14 +709,14 @@ class Assemblage {
             List<String> refusees = new ArrayList<>();
             List<Path> fichiers = Lots.photos(source);
             for (int i = 0; i < fichiers.size(); i++) {
-                suivi.etape("Lecture de " + fichiers.get(i).getFileName() + "…", (double) i / fichiers.size());
+                suivi.etape(t("Lecture de {0}…", fichiers.get(i).getFileName()), (double) i / fichiers.size());
                 try {
                     lues.addAll(images.importer(fichiers.get(i)));
                 } catch (IOException | RuntimeException e) {
                     refusees.add(fichiers.get(i).getFileName().toString());
                 }
             }
-            if (!refusees.isEmpty()) remarque = " Fichiers illisibles : " + String.join(", ", refusees) + ".";
+            if (!refusees.isEmpty()) remarque = t(" Fichiers illisibles : {0}.", String.join(", ", refusees));
             Projet projet = Projet.vierge(lues, Enregistrement.parDefaut(format));
             if (modele != null) {
                 projet = projet.selon(modele, lues, masques);
@@ -730,13 +727,13 @@ class Assemblage {
             d = new Demande(projet, lues, carteGraphique);
         } else {
             Ouvert o = ouvrir(source, suivi);
-            if (!o.absentes.isEmpty()) throw new StitchException("Fichiers introuvables : " + String.join(", ", o.absentes) + ".");
+            if (!o.absentes.isEmpty()) throw new StitchException(t("Fichiers introuvables : {0}.", String.join(", ", o.absentes)));
             d = new Demande(o.projet, o.photos, carteGraphique);
         }
-        if (d.photos.size() < 2) throw new StitchException("Il faut au moins deux photos" + (d.projet.exclues().isEmpty() ? "." : " non écartées.") + remarque);
+        if (d.photos.size() < 2) throw new StitchException(t("Il faut au moins deux photos{0}{1}", (d.projet.exclues().isEmpty() ? "." : t(" non écartées.")), remarque));
         Apercu apercu = calculer(d, suivi);
         String ecartees = nomsEcartes(d.photos, apercu.utilisees);
-        if ((apercu.sphere != null || apercu.plat != null) && !ecartees.isEmpty()) remarque = " Photos non raccordées : " + ecartees + "." + remarque;
+        if ((apercu.sphere != null || apercu.plat != null) && !ecartees.isEmpty()) remarque = t(" Photos non raccordées : {0}.{1}", ecartees, remarque);
         Enregistrement choix = d.projet.enregistrement();
         return enregistrer(apercu, d, choix, Lots.destination(source, choix.format()), suivi) + remarque;
     }
@@ -745,11 +742,11 @@ class Assemblage {
     static String expliquer(Throwable erreur) {
         return switch (erreur) {
             case StitchException e -> e.getMessage();
-            case OutOfMemoryError e -> "Mémoire insuffisante : essayez avec moins de photos ou des photos plus petites.";
-            case java.nio.file.NoSuchFileException e -> "Fichier ou dossier introuvable : " + e.getFile();
-            case java.nio.file.AccessDeniedException e -> "Accès refusé : " + e.getFile();
-            case IOException e -> "Lecture ou écriture impossible. " + e.getMessage();
-            default -> "Erreur inattendue : " + erreur;
+            case OutOfMemoryError e -> t("Mémoire insuffisante : essayez avec moins de photos ou des photos plus petites.");
+            case java.nio.file.NoSuchFileException e -> t("Fichier ou dossier introuvable : {0}", e.getFile());
+            case java.nio.file.AccessDeniedException e -> t("Accès refusé : {0}", e.getFile());
+            case IOException e -> t("Lecture ou écriture impossible. {0}", e.getMessage());
+            default -> t("Erreur inattendue : {0}", erreur);
         };
     }
 

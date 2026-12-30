@@ -7,7 +7,7 @@ final class Parametres {
 
     /** Les tests ont les leurs : ils ne doivent pas changer celles de l'utilisateur. */
     private static final Preferences PREFERENCES = Preferences.userRoot().node(System.getProperty("pano.preferences", "panocreator"));
-    private static final String THEME = "theme", CARTE = "carteGraphique", A_PROPOS = "aProposAuDemarrage";
+    private static final String THEME = "theme", LANGUE = "langue", CARTE = "carteGraphique", A_PROPOS = "aProposAuDemarrage";
 
     private Parametres() {
     }
@@ -20,6 +20,16 @@ final class Parametres {
 
     static void theme(Theme t) {
         PREFERENCES.put(THEME, t.name());
+    }
+
+    static Langue langue() {
+        String nom = PREFERENCES.get(LANGUE, "");
+        for (Langue l : Langue.values()) if (l.name().equals(nom)) return l;
+        return Langue.SYSTEME;
+    }
+
+    static void langue(Langue l) {
+        PREFERENCES.put(LANGUE, l.name());
     }
 
     static boolean carteGraphique() {

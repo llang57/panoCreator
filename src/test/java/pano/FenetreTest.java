@@ -600,10 +600,27 @@ class FenetreTest {
                 boolean affichee = reglages.aPropos.isSelected();
                 reglages.aPropos.fire();
                 assertEquals(!affichee, Parametres.aProposAuDemarrage());
+                assertFalse(reglages.redemarrage.isVisible());
+                reglages.langues.get(Langue.ANGLAIS).fire();
+                assertEquals(Langue.ANGLAIS, Parametres.langue());
+                assertTrue(reglages.redemarrage.isVisible(), "des photos sont ouvertes : la langue attend le prochain démarrage");
+                reglages.langues.get(Langue.FRANCAIS).fire();
+                assertFalse(reglages.redemarrage.isVisible());
                 reglages.fermer.fire();
                 assertFalse(reglages.isShowing());
                 return null;
             });
+            Langue.appliquer(Langue.ANGLAIS);
+            try {
+                assertEquals("Save the panorama…", surFenetre(() -> new MainView().enregistrer.getText()));
+                FenetreAide help = surFenetre(() -> new FenetreAide(null, adresse -> { }));
+                attendre(() -> help.page.getEngine().getLoadWorker().getState() == Worker.State.SUCCEEDED, vue);
+                assertEquals("en", surFenetre(() -> help.page.getEngine().executeScript("document.documentElement.lang")));
+                assertEquals(14, surFenetre(() -> help.page.getEngine().executeScript(
+                        "Array.from(document.images).filter(i => i.naturalWidth > 0 && i.src.includes('/en/')).length")), "captures en anglais");
+            } finally {
+                Langue.appliquer(Langue.FRANCAIS);
+            }
             assertTrue(APropos.version().matches("\\d+\\.\\d+\\.\\d+.*"), APropos.version());
         } finally {
             controleur.arreter();

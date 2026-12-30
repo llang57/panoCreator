@@ -2,6 +2,8 @@
 
 # Pano Creator
 
+*[Read in English](README.en.md)*
+
 Logiciel d'assemblage de photographies panoramiques : panoramas simples et photos
 sphériques 360° × 180°, avec calage entièrement automatique.
 
@@ -46,8 +48,10 @@ Sur Mac Intel, la lecture des RAW demande aussi `brew install jpeg-turbo jasper`
 
 ## Utiliser
 
+Le programme parle français ou anglais, selon la langue de l'ordinateur ; les [paramètres](#paramètres) permettent de choisir.
+
 Le mode d'emploi illustré s'ouvre dans le programme avec le menu « Aide » ou la touche F1. C'est la page
-[docs/aide.html](docs/aide.html), à tenir à jour avec l'interface.
+[docs/aide.html](docs/aide.html), ou [docs/aide-en.html](docs/aide-en.html) en anglais, à tenir à jour avec l'interface.
 
 1. Déposez vos photos dans la fenêtre, dans n'importe quel ordre, ou cliquez au milieu pour les choisir.
 2. Le type d'image (panorama ou photo 360°) est reconnu, et l'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
@@ -388,6 +392,8 @@ sur le processeur ; le résultat est équivalent.
 
 « Paramètres… », dans le menu Options ou par la roue dentée en haut à droite (Ctrl+virgule), règle le programme lui-même :
 
+- **Langue** : français, anglais, ou comme l'ordinateur (le choix de départ ; anglais s'il n'est pas en français). La fenêtre change
+  aussitôt, ou au prochain démarrage si des photos sont ouvertes.
 - **Couleurs des fenêtres** : claires, sombres, ou comme l'ordinateur (le choix de départ). Le changement est immédiat.
 - **Utiliser la carte graphique**.
 - **Afficher « À propos » au démarrage**.
@@ -410,7 +416,7 @@ L'enregistrement se fait en JPEG, TIFF ou PNG. Si au moins une photo a plus de 8
 PNG sont écrits par défaut en 16 bits, à choisir pour retoucher ensuite. Seul le JPEG porte les métadonnées 360°.
 
 Le JPEG indique aussi son champ visuel, même pour un panorama partiel : en clair dans la description EXIF
-(« Champ visuel : 203.2 x 48.9 degres »), et en XMP « GPano » (projection équirectangulaire, taille de la sphère
+(« Champ visuel : 203.2 x 48.9 degres », toujours en français), et en XMP « GPano » (projection équirectangulaire, taille de la sphère
 complète et place de l'image dedans), que lisent les visionneuses 360° et les logiciels de visite virtuelle.
 
 Les RAW sont développés de façon neutre, avec la balance des blancs de l'appareil et les mêmes réglages
@@ -446,9 +452,12 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 
 ## Code
 
+Les textes de l'interface sont écrits en français dans le code, et traduits par `src/main/resources/pano/anglais.txt`.
+
 | Classe | Rôle |
 |---|---|
 | `Launcher`, `PanoApp`, `MainView`, `MainController` | Démarrage, interface, tâches de fond |
+| `Langue` | Langue du programme et traduction de ses textes |
 | `Icone` | Icône des fenêtres |
 | `Ruban` | Boutons sous le menu, reliés à ses commandes, et leurs icônes |
 | `Assemblage` | Calcul de l'aperçu et des fichiers à partir des choix de l'utilisateur, sans interface |
@@ -471,7 +480,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 | `Theme` | Couleurs claires ou sombres de toutes les fenêtres, barre de titre de Windows comprise |
 | `Parametres`, `FenetreParametres` | Préférences du programme, gardées d'une fois sur l'autre |
 | `APropos` | Version, page du projet et logiciels utilisés ; affichée au démarrage |
-| `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html`, embarqué à la construction) |
+| `FenetreAide` | Fenêtre du mode d'emploi (`docs/aide.html` et `docs/aide-en.html`, embarqués à la construction) |
 | `FenetrePoints`, `PointControle`, `Position` | Raccord manuel des photos, liste des points et de leur qualité |
 | `Masque`, `FenetreMasques`, `VueMasque` | Zones à effacer ou à garder, peintes sur les photos |
 | `Projet` | Fichier `.pano` : photos et choix de l'utilisateur |

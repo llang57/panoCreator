@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -24,7 +26,6 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
-import java.util.Locale;
 import java.util.function.Consumer;
 
 /** Réglages du fichier à enregistrer : limites de l'image, format, compression et taille. */
@@ -34,14 +35,14 @@ class FenetreEnregistrement extends Stage {
     final ComboBox<Enregistrement.Format> format = new ComboBox<>();
     final Slider qualite = new Slider(50, 100, 95);
     final ComboBox<Enregistrement.Compression> compression = new ComboBox<>();
-    final CheckBox seizeBits = new CheckBox("16 bits par couleur"), informations = new CheckBox("Garder la date, l'appareil et le lieu des photos");
+    final CheckBox seizeBits = new CheckBox(t("16 bits par couleur")), informations = new CheckBox(t("Garder la date, l'appareil et le lieu des photos"));
     final ComboBox<Enregistrement.Taille> taille = new ComboBox<>();
     final TextField largeur = new TextField();
-    final Button valider = new Button("Choisir le nom et enregistrer…");
+    final Button valider = new Button(t("Choisir le nom et enregistrer…"));
     final Label resume = new Label();
     /** Part retirée de chaque côté, en pourcentage. */
-    final Spinner<Double> gauche = marge("Couper à gauche"), haut = marge("Couper en haut"),
-            droite = marge("Couper à droite"), bas = marge("Couper en bas");
+    final Spinner<Double> gauche = marge(t("Couper à gauche")), haut = marge(t("Couper en haut")),
+            droite = marge(t("Couper à droite")), bas = marge(t("Couper en bas"));
     private final int[] pleine;
     private final Label avis = new Label();
     private boolean synchronise;
@@ -56,7 +57,7 @@ class FenetreEnregistrement extends Stage {
         this.pleine = pleine;
         initOwner(parent);
         initModality(Modality.WINDOW_MODAL);
-        setTitle("Enregistrer le panorama");
+        setTitle(t("Enregistrer le panorama"));
         cadre = new VueCadre(apercu);
         cadre.getStyleClass().add("apercu");
         cadre.setPrefSize(560, 420);
@@ -70,7 +71,7 @@ class FenetreEnregistrement extends Stage {
         qualite.setBlockIncrement(5);
         seizeBits.setSelected(depart.seizeBits());
         informations.setSelected(depart.informations());
-        informations.setTooltip(new Tooltip("Décochez avant de partager une image prise chez vous : le lieu peut y figurer."));
+        informations.setTooltip(new Tooltip(t("Décochez avant de partager une image prise chez vous : le lieu peut y figurer.")));
         taille.getItems().setAll(Enregistrement.Taille.values());
         taille.setValue(depart.taille());
         largeur.setPrefColumnCount(6);
@@ -82,43 +83,43 @@ class FenetreEnregistrement extends Stage {
         valeur.textProperty().bind(Bindings.format("%.0f", qualite.valueProperty()));
         HBox.setHgrow(qualite, Priority.ALWAYS);
         HBox ligneQualite = new HBox(8, qualite, valeur);
-        VBox choixQualite = champ("Qualité (plus basse : fichier plus petit)", qualite, ligneQualite);
-        VBox choixCompression = champ("Compression, sans perte de qualité", compression, compression);
+        VBox choixQualite = champ(t("Qualité (plus basse : fichier plus petit)"), qualite, ligneQualite);
+        VBox choixCompression = champ(t("Compression, sans perte de qualité"), compression, compression);
         montrerSi(choixQualite, jpeg);
         montrerSi(choixCompression, jpeg.not());
         montrerSi(seizeBits, jpeg.not().and(Bindings.createBooleanBinding(() -> fine)));
-        Label unite = new Label("pixels de large");
+        Label unite = new Label(t("pixels de large"));
         HBox ligneLargeur = new HBox(8, largeur, unite);
-        largeur.setAccessibleText("Largeur en pixels");
+        largeur.setAccessibleText(t("Largeur en pixels"));
         ligneLargeur.setAlignment(Pos.CENTER_LEFT);
         montrerSi(ligneLargeur, taille.valueProperty().isEqualTo(Enregistrement.Taille.LIBRE));
         for (ComboBox<?> c : new ComboBox<?>[]{format, compression, taille}) c.setMaxWidth(Double.MAX_VALUE);
 
         GridPane marges = new GridPane(8, 6);
-        marges.addRow(0, nom("Gauche", gauche), gauche, nom("Droite", droite), droite);
-        marges.addRow(1, nom("Haut", haut), haut, nom("Bas", bas), bas);
-        Button entiere = new Button("Garder toute l'image");
+        marges.addRow(0, nom(t("Gauche"), gauche), gauche, nom(t("Droite"), droite), droite);
+        marges.addRow(1, nom(t("Haut"), haut), haut, nom(t("Bas"), bas), bas);
+        Button entiere = new Button(t("Garder toute l'image"));
         entiere.setOnAction(e -> cadre.limites.set(Enregistrement.Limites.ENTIERES));
         entiere.disableProperty().bind(cadre.limites.isEqualTo(Enregistrement.Limites.ENTIERES));
-        Label titreMarges = new Label("Couper les bords, en % de l'image");
+        Label titreMarges = new Label(t("Couper les bords, en % de l'image"));
         titreMarges.setStyle("-fx-font-weight: bold;");
 
         resume.setWrapText(true);
         avis.setWrapText(true);
-        avis.setText("Pour une visionneuse 360°, choisissez JPEG.");
+        avis.setText(t("Pour une visionneuse 360°, choisissez JPEG."));
         montrerSi(avis, jpeg.not().and(Bindings.createBooleanBinding(() -> vue360)));
-        VBox options = new VBox(12, champ("Type de fichier", format, format), choixQualite, choixCompression, seizeBits, informations,
-                champ("Taille de l'image", taille, taille), ligneLargeur, new VBox(6, titreMarges, marges, entiere), resume, avis);
+        VBox options = new VBox(12, champ(t("Type de fichier"), format, format), choixQualite, choixCompression, seizeBits, informations,
+                champ(t("Taille de l'image"), taille, taille), ligneLargeur, new VBox(6, titreMarges, marges, entiere), resume, avis);
         options.setPrefWidth(330);
         options.setMinWidth(330);
-        Label astuce = new Label("Tirez les bords du cadre pour choisir ce qui sera enregistré.");
+        Label astuce = new Label(t("Tirez les bords du cadre pour choisir ce qui sera enregistré."));
         VBox.setVgrow(cadre, Priority.ALWAYS);
         VBox image = new VBox(8, astuce, cadre);
         HBox.setHgrow(image, Priority.ALWAYS);
         HBox corps = new HBox(18, image, options);
         VBox.setVgrow(corps, Priority.ALWAYS);
 
-        Button annuler = new Button("Annuler");
+        Button annuler = new Button(t("Annuler|renoncer"));
         annuler.setCancelButton(true);
         annuler.setOnAction(e -> hide());
         valider.getStyleClass().add("principal");
@@ -171,14 +172,14 @@ class FenetreEnregistrement extends Stage {
         Enregistrement choix = lire();
         resume.getStyleClass().remove("erreur");
         if (choix == null) {
-            resume.setText("Indiquez une largeur en pixels, par exemple 3000.");
+            resume.setText(t("Indiquez une largeur en pixels, par exemple 3000."));
             resume.getStyleClass().add("erreur");
             return;
         }
         try (var c = choix.limites().dans(pleine[0], pleine[1])) {
             int[] t = choix.reduire(c.width(), c.height());
-            resume.setText("Image obtenue : environ %d × %d pixels.".formatted(t[0], t[1])
-                    + (choix.largeur() > c.width() ? " Elle n'est jamais agrandie." : ""));
+            resume.setText(t("Image obtenue : environ {0} × {1} pixels.", t[0], t[1])
+                    + (choix.largeur() > c.width() ? t(" Elle n'est jamais agrandie.") : ""));
         }
     }
 
@@ -215,7 +216,7 @@ class FenetreEnregistrement extends Stage {
         valeurs.setConverter(new StringConverter<>() {
             @Override
             public String toString(Double v) {
-                return v == null ? "0" : String.format(Locale.FRENCH, "%.1f", v).replace(",0", "");
+                return v == null ? "0" : Langue.decimal(v).replaceFirst("[.,]0$", "");
             }
 
             /** Une saisie illisible garde la valeur précédente. */
@@ -231,7 +232,7 @@ class FenetreEnregistrement extends Stage {
         Spinner<Double> s = new Spinner<>(valeurs);
         s.setEditable(true);
         s.setPrefWidth(92);
-        s.getEditor().setAccessibleText(role + ", en pourcentage");
+        s.getEditor().setAccessibleText(t("{0}, en pourcentage", role));
         s.focusedProperty().addListener((o, avant, actif) -> {
             if (!actif) s.commitValue();
         });

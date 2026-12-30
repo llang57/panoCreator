@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Writer;
@@ -8,12 +10,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Page web qui montre un panorama de l'intérieur. Tout est dans un seul fichier, image comprise : les navigateurs
  * refusent à une page ouverte depuis le disque de lire une image voisine, et un fichier seul ne se perd pas.
  */
 final class PageWeb {
+
+    /** Texte à traduire dans le modèle. */
+    private static final Pattern TEXTE = Pattern.compile("\\{\\{(.+?)}}");
 
     private PageWeb() {
     }
@@ -23,6 +30,7 @@ final class PageWeb {
         try (InputStream flux = PageWeb.class.getResourceAsStream("page.html")) {
             modele = new String(flux.readAllBytes(), StandardCharsets.UTF_8);
         }
+        modele = TEXTE.matcher(modele).replaceAll(m -> Matcher.quoteReplacement(t(m.group(1))));
         modele = modele.replace("@TITRE@", echapper(titre)).replace("@CHAMP@", "[%d, %d, %d, %d, %d]"
                 .formatted(champ.total(), champ.gauche(), champ.haut(), champ.largeur(), champ.hauteur()));
         int place = modele.indexOf("@IMAGE@");

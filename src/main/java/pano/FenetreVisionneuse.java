@@ -1,5 +1,7 @@
 package pano;
 
+import static pano.Langue.t;
+
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -20,7 +22,7 @@ import java.util.function.Consumer;
 /** Fenêtre où l'on regarde un panorama comme si l'on y était. */
 class FenetreVisionneuse extends Stage {
 
-    private static final String AIDE = "Glissez pour regarder autour de vous, tournez la molette pour zoomer.";
+    private final String consigne = t("Glissez pour regarder autour de vous, tournez la molette pour zoomer.");
 
     /** @param remarque avertissement à afficher, vide en général */
     record Contenu(Panorama panorama, String remarque) {
@@ -28,16 +30,16 @@ class FenetreVisionneuse extends Stage {
 
     final VuePanorama vue = new VuePanorama();
     final Label message = new Label();
-    private final Label conseil = new Label(AIDE);
+    private final Label conseil = new Label(consigne);
     private Task<Contenu> attendue;
 
     /** @param ouvrir appelé quand l'utilisateur dépose un fichier dans la fenêtre */
     FenetreVisionneuse(Window parent, Consumer<Path> ouvrir) {
         initOwner(parent);
-        Button pleinEcran = new Button("Plein écran");
+        Button pleinEcran = new Button(t("Plein écran"));
         pleinEcran.setFocusTraversable(false);
         pleinEcran.setOnAction(e -> setFullScreen(!isFullScreen()));
-        fullScreenProperty().addListener((o, avant, plein) -> pleinEcran.setText(plein ? "Quitter le plein écran" : "Plein écran"));
+        fullScreenProperty().addListener((o, avant, plein) -> pleinEcran.setText(plein ? t("Quitter le plein écran") : t("Plein écran")));
         HBox bas = new HBox(16, conseil, pleinEcran);
         bas.setAlignment(Pos.CENTER);
         bas.setMaxSize(HBox.USE_PREF_SIZE, HBox.USE_PREF_SIZE);
@@ -69,7 +71,7 @@ class FenetreVisionneuse extends Stage {
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.ESCAPE), () -> {
             if (!isFullScreen()) hide();
         });
-        setFullScreenExitHint("Appuyez sur Échap pour quitter le plein écran.");
+        setFullScreenExitHint(t("Appuyez sur Échap pour quitter le plein écran."));
         setMinWidth(420);
         setMinHeight(300);
         setScene(scene);
@@ -80,13 +82,13 @@ class FenetreVisionneuse extends Stage {
         attendue = tache;
         setTitle(titre);
         vue.setVisible(false);
-        message.setText("Préparation de la vue…");
-        conseil.setText(AIDE);
+        message.setText(t("Préparation de la vue…"));
+        conseil.setText(consigne);
         tache.setOnSucceeded(e -> {
             if (attendue != tache || !isShowing()) return;
             Contenu c = tache.getValue();
             message.setText("");
-            conseil.setText(c.remarque().isEmpty() ? AIDE : c.remarque());
+            conseil.setText(c.remarque().isEmpty() ? consigne : c.remarque());
             vue.setVisible(true);
             vue.montrer(c.panorama());
             vue.requestFocus();
@@ -96,8 +98,8 @@ class FenetreVisionneuse extends Stage {
             erreur.printStackTrace();
             if (attendue == tache) message.setText(switch (erreur) {
                 case StitchException s -> s.getMessage();
-                case OutOfMemoryError m -> "Mémoire insuffisante pour afficher ce panorama.";
-                default -> "Impossible d'afficher ce panorama : le fichier est illisible ou n'est pas une image.";
+                case OutOfMemoryError m -> t("Mémoire insuffisante pour afficher ce panorama.");
+                default -> t("Impossible d'afficher ce panorama : le fichier est illisible ou n'est pas une image.");
             });
         });
         show();
