@@ -255,6 +255,25 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
         }
     }
 
+    /** Partie d'une sphère large de {@code largeur} pixels où se trouve tout ce que montre la partie {@code f} de l'image. */
+    Fenetre source(Fenetre f, int largeur) {
+        int n = 32, hauteur = largeur / 2;
+        double g = Double.MAX_VALUE, h = g, d = -g, b = -g;
+        double[] p = new double[2];
+        for (int k = 0; k < (n + 1) * (n + 1); k++) {
+            double x = f.x() + (double) f.l() * (k % (n + 1)) / n, y = f.y() + (double) f.h() * (k / (n + 1)) / n;
+            versSphere((2 * x / f.largeur() - 1) * demiLargeur(), (2 * y / f.hauteur() - 1) * demiHauteur(), p);
+            g = Math.min(g, p[0]);
+            d = Math.max(d, p[0]);
+            h = Math.min(h, p[1]);
+            b = Math.max(b, p[1]);
+        }
+        double mx = 4.0 / largeur * Math.PI + 0.01 * (d - g), my = 4.0 / largeur * Math.PI + 0.01 * (b - h);      // entre deux points examinés
+        int x = (int) Math.floor(((g - mx) / (2 * Math.PI) + 0.5) * largeur), y = Math.max(0, (int) Math.floor(((h - my) / Math.PI + 0.5) * hauteur));
+        int x2 = (int) Math.ceil(((d + mx) / (2 * Math.PI) + 0.5) * largeur), y2 = Math.min(hauteur, (int) Math.ceil(((b + my) / Math.PI + 0.5) * hauteur));
+        return x2 - x >= largeur ? new Fenetre(largeur, hauteur, 0, y, largeur, y2 - y) : new Fenetre(largeur, hauteur, x, y, x2 - x, y2 - y);
+    }
+
     /** Calcule la partie {@code f} de l'image ; ce que le rendu ne contient pas reste noir. */
     RenduSpherique.Resultat convertir(RenduSpherique.Resultat rendu, Fenetre f) {
         double demiLargeur = demiLargeur(), demiHauteur = demiHauteur();

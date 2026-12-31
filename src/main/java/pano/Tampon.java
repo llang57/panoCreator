@@ -176,6 +176,22 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         return poses;
     }
 
+    /** Parties d'une sphère large de {@code largeur} pixels où se trouvent la zone à recouvrir, puis l'endroit copié, connu. */
+    Fenetre[] places(Cadrage cadrage, int largeur) {
+        Zone zone = new Zone(this, cadrage.niveau());
+        List<double[]> d = zone.origine(cadrage.rotation(), deplacement);
+        double[] milieu = d.get(d.size() / 2);
+        double angle = d.stream().mapToDouble(x -> Math.acos(Math.clamp(Rotation.scalaire(x, milieu), -1, 1))).max().orElse(0);
+        return new Fenetre[]{Fenetre.autour(Rotation.appliquer(cadrage.rotation(), zone.centre), 1.02 * Math.atan(zone.etendue * Math.sqrt(2)), largeur),
+                Fenetre.autour(milieu, 1.05 * angle, largeur)};
+    }
+
+    /** Recouvre le défaut quand la zone et l'endroit copié sont dans deux rendus ; {@code touches} reçoit 255 là où l'image a changé. */
+    void poser(RenduSpherique.Resultat rendu, RenduSpherique.Resultat origine, Cadrage cadrage, Mat touches) {
+        double[] r = cadrage.rotation();
+        new Zone(this, cadrage.niveau()).recouvrir(rendu, new Lecteur(rendu, r), origine, new Lecteur(origine, r), r, deplacement, touches);
+    }
+
     /** Lit la moyenne d'une petite surface du rendu, d'après une direction du repère du calage ; valeurs de 0 à 255. */
     private static final class Lecteur {
         private final Fenetre f;

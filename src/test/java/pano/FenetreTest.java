@@ -465,6 +465,18 @@ class FenetreTest {
             assertTrue(Files.exists(decoupee), surFenetre(vue.statut::getText));
             assertEquals(60, images.charger(decoupee).cols());
 
+            // Un long enregistrement peut être arrêté.
+            Path arretee = dossier.resolve("arretee.png");
+            surFenetre(() -> {
+                controleur.exporter(arretee, choix);
+                assertTrue(vue.arreter.isVisible());
+                vue.arreter.fire();
+                return null;
+            });
+            attendre(() -> !vue.enregistrer.isDisabled(), vue);
+            assertFalse(vue.arreter.isVisible());
+            assertEquals("Enregistrement arrêté.", surFenetre(vue.statut::getText));
+
             surFenetre(() -> {
                 controleur.visualiser(sortie);
                 return null;

@@ -216,10 +216,14 @@ class ImageService {
         enregistrer(image, champ, Prise.INCONNUE, choix, fichier);
     }
 
+    /** Champ visuel en clair, faute de balise EXIF prévue pour cela ; null s'il est inconnu. */
+    static String description(Champ champ) {
+        return champ == null ? null : String.format(Locale.ROOT, "Champ visuel : %.1f x %.1f degres", champ.horizontal(), champ.vertical());
+    }
+
     /** @param prise informations à inscrire dans le fichier */
     void enregistrer(Mat image, Champ champ, Prise prise, Enregistrement choix, Path fichier) throws IOException {
-        // En clair, faute de balise EXIF prévue pour cela.
-        String description = champ == null ? null : String.format(Locale.ROOT, "Champ visuel : %.1f x %.1f degres", champ.horizontal(), champ.vertical());
+        String description = description(champ);
         if (choix.format() == Enregistrement.Format.JPEG) enregistrerJpeg(image, champ, prise.exif(description), choix.qualite(), fichier);
         else {
             boolean png = choix.format() == Enregistrement.Format.PNG;
@@ -243,6 +247,18 @@ class ImageService {
     /** JPEG portant son champ visuel, s'il est connu, en XMP « Photo Sphere » de Google, pour les visionneuses 360°. */
     private void enregistrerJpeg(Mat image, Champ champ, byte[] tiff, int qualite, Path fichier) throws IOException {
         byte[] jpeg = encoderJpeg(image, qualite);
+        List<byte[]> segments = segments(champ, image.cols(), image.rows(), tiff);
+        int position = finEnTete(jpeg);
+        ByteBuffer sortie = ByteBuffer.allocate(jpeg.length + segments.stream().mapToInt(s -> s.length + 4).sum());
+        sortie.put(jpeg, 0, position);
+        for (byte[] segment : segments)
+            sortie.putShort((short) 0xFFE1).putShort((short) (segment.length + 2)).put(segment);
+        sortie.put(jpeg, position, jpeg.length - position);
+        Files.write(fichier, sortie.array());
+    }
+
+    /** Informations inscrites en tête d'un JPEG de cette taille : l'EXIF, puis le champ visuel s'il est connu. */
+    static List<byte[]> segments(Champ champ, int largeur, int hauteur, byte[] tiff) {
         List<byte[]> segments = new ArrayList<>();
         segments.add(ByteBuffer.allocate(6 + tiff.length).put("Exif\0\0".getBytes(StandardCharsets.US_ASCII)).put(tiff).array());
         if (champ != null) segments.add(("http://ns.adobe.com/xap/1.0/\0" + """
@@ -252,18 +268,14 @@ class ImageService {
                 GPano:FullPanoWidthPixels="%d" GPano:FullPanoHeightPixels="%d"
                 GPano:CroppedAreaImageWidthPixels="%d" GPano:CroppedAreaImageHeightPixels="%d"
                 GPano:CroppedAreaLeftPixels="%d" GPano:CroppedAreaTopPixels="%d"/></rdf:RDF></x:xmpmeta>
-                """.formatted(champ.total(), champ.total() / 2, image.cols(), image.rows(), champ.gauche(), champ.haut()))
+                """.formatted(champ.total(), champ.total() / 2, largeur, hauteur, champ.gauche(), champ.haut()))
                 .getBytes(StandardCharsets.UTF_8));
-        // Segments APP1 placés après le marqueur de début et l'en-tête JFIF.
-        int position = 2;
-        if ((jpeg[2] & 0xFF) == 0xFF && (jpeg[3] & 0xFF) == 0xE0)
-            position += 2 + ((jpeg[4] & 0xFF) << 8 | jpeg[5] & 0xFF);
-        ByteBuffer sortie = ByteBuffer.allocate(jpeg.length + segments.stream().mapToInt(s -> s.length + 4).sum());
-        sortie.put(jpeg, 0, position);
-        for (byte[] segment : segments)
-            sortie.putShort((short) 0xFFE1).putShort((short) (segment.length + 2)).put(segment);
-        sortie.put(jpeg, position, jpeg.length - position);
-        Files.write(fichier, sortie.array());
+        return segments;
+    }
+
+    /** Fin du marqueur de début et de l'en-tête JFIF d'un JPEG, où se placent les informations. */
+    static int finEnTete(byte[] jpeg) {
+        return (jpeg[2] & 0xFF) == 0xFF && (jpeg[3] & 0xFF) == 0xE0 ? 4 + ((jpeg[4] & 0xFF) << 8 | jpeg[5] & 0xFF) : 2;
     }
 
     private byte[] encoderJpeg(Mat image, int qualite) throws IOException {

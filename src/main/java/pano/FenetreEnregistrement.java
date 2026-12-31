@@ -43,18 +43,20 @@ class FenetreEnregistrement extends Stage {
     /** Part retirée de chaque côté, en pourcentage. */
     final Spinner<Double> gauche = marge(t("Couper à gauche")), haut = marge(t("Couper en haut")),
             droite = marge(t("Couper à droite")), bas = marge(t("Couper en bas"));
-    private final int[] pleine;
+    private final int[] pleine, detail;
     private final Label avis = new Label();
     private boolean synchronise;
 
     /**
      * @param pleine taille réelle de l'image entière, en pixels
+     * @param detail la même en gardant tous les détails des photos ; cette taille n'est proposée que si elle est plus grande
      * @param fine   vrai si l'image peut être enregistrée en 16 bits par couleur
      * @param vue360 vrai si l'image est destinée aux visionneuses 360°
      */
-    FenetreEnregistrement(Window parent, Image apercu, int[] pleine, boolean fine, boolean vue360, Enregistrement depart,
+    FenetreEnregistrement(Window parent, Image apercu, int[] pleine, int[] detail, boolean fine, boolean vue360, Enregistrement depart,
                           Consumer<Enregistrement> suite) {
         this.pleine = pleine;
+        this.detail = detail;
         initOwner(parent);
         initModality(Modality.WINDOW_MODAL);
         setTitle(t("Enregistrer le panorama"));
@@ -73,7 +75,8 @@ class FenetreEnregistrement extends Stage {
         informations.setSelected(depart.informations());
         informations.setTooltip(new Tooltip(t("Décochez avant de partager une image prise chez vous : le lieu peut y figurer.")));
         taille.getItems().setAll(Enregistrement.Taille.values());
-        taille.setValue(depart.taille());
+        if (detail[0] < 1.02 * pleine[0]) taille.getItems().remove(Enregistrement.Taille.DETAILS);
+        taille.setValue(taille.getItems().contains(depart.taille()) ? depart.taille() : Enregistrement.Taille.REELLE);
         largeur.setPrefColumnCount(6);
         if (depart.largeur() > 0) largeur.setText(String.valueOf(depart.largeur()));
 
@@ -145,6 +148,7 @@ class FenetreEnregistrement extends Stage {
             resumer();
         });
         largeur.textProperty().addListener((o, avant, apres) -> resumer());
+        format.valueProperty().addListener((o, avant, apres) -> resumer());
         cadre.limites.set(depart.limites());
         resumer();
 
@@ -174,6 +178,13 @@ class FenetreEnregistrement extends Stage {
         if (choix == null) {
             resume.setText(t("Indiquez une largeur en pixels, par exemple 3000."));
             resume.getStyleClass().add("erreur");
+            return;
+        }
+        if (choix.taille() == Enregistrement.Taille.DETAILS) {
+            int[] t = choix.detaillee(detail);
+            boolean reduite = t[0] < 0.98 * (choix.limites().droite() - choix.limites().gauche()) * detail[0];
+            resume.setText(t("Image obtenue : environ {0} × {1} pixels, soit {2} millions. Le calcul peut être long.", t[0], t[1], Math.round((double) t[0] * t[1] / 1e6))
+                    + (reduite ? t(" Le JPEG ne permet pas plus grand : choisissez TIFF pour garder tous les détails.") : ""));
             return;
         }
         try (var c = choix.limites().dans(pleine[0], pleine[1])) {

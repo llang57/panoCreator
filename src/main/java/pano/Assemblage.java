@@ -10,6 +10,7 @@ import org.bytedeco.opencv.opencv_core.Rect;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -97,15 +98,16 @@ class Assemblage {
      * @param fine    la même image en plus grand, pour le zoom ; null si {@code image} a déjà tous les détails
      * @param cadre   partie affichée du panorama entier : gauche, haut, largeur, hauteur, de 0 à 1
      * @param pleine  taille approximative de l'image enregistrée, en pixels
+     * @param detail  la même quand on garde tous les détails des photos, sans se limiter à la mémoire de l'ordinateur
      * @param etendue largeur de la vue qui contiendrait toutes les photos, en degrés
      * @param pivot   pour tourner l'aperçu à la souris ; null si le Stitcher l'a fait
      * @param plat    calage d'une surface plate ; null pour un panorama
      */
     record Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message, Pivot pivot,
-                  MosaiquePlate.Calage plat) {
-        /** Sans gabarit à signaler. */
-        Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message, Pivot pivot) {
-            this(image, fine, utilisees, sphere, cadre, pleine, etendue, message, pivot, null);
+                  MosaiquePlate.Calage plat, int[] detail) {
+        /** Panorama du Stitcher, qui garde toujours tous les détails. */
+        Apercu(Image image, Image fine, Set<Integer> utilisees, int[] pleine, String message) {
+            this(image, fine, utilisees, null, null, pleine, 360, message, null, null, pleine);
         }
     }
 
@@ -204,9 +206,9 @@ class Assemblage {
             Photo premiere = d.photos.getFirst();             // le Stitcher travaille à l'échelle des photos reçues
             double echelle = (double) premiere.largeur() / premiere.reduite().cols();
             int[] pleine = {(int) (echelle * resultat.image().cols()), (int) (echelle * resultat.image().rows())};
-            return new Apercu(affichable(resultat.image()), detaillee(resultat.image()), resultat.utilisees(), null, null, pleine, 360,
+            return new Apercu(affichable(resultat.image()), detaillee(resultat.image()), resultat.utilisees(), pleine,
                     t("Le panorama est prêt à être enregistré.{0}{1}", conseil, (oriente ? t(" Son orientation, sa projection, ses masques, ses points et ses défauts recouverts sont sans effet "
-                + ": le calage précis de ces photos a échoué.") : "")), null);
+                + ": le calage précis de ces photos a échoué.") : "")));
         }
     }
 
@@ -253,12 +255,14 @@ class Assemblage {
         var calage = MosaiquePlate.harmoniser(brut, reduites);
         int[][] tailles = reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
         int[] entiere = MosaiquePlate.taille(calage, tailles(d.photos), SphereStitcher.largeurMaxExport());
+        int[] detail = MosaiquePlate.tailleDetaillee(calage, tailles(d.photos), Double.MAX_VALUE);
         try (var rendu = MosaiquePlate.dessiner(calage, reduites::get, tailles, LARGEUR_APERCU, false, (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
              Rect c = cadrePlat(rendu, d.projet.recadrer()); Mat image = new Mat(rendu.image(), c).clone()) {
             double l = rendu.image().cols(), h = rendu.image().rows();
-            return new Apercu(affichable(image), detaillee(image), calage.utilisees(), null, null,
+            return new Apercu(affichable(image), detaillee(image), calage.utilisees(), null, new double[]{c.x() / l, c.y() / h, c.width() / l, c.height() / h},
                     new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, 360,
-                    t("Les photos sont assemblées à plat, vues bien de face.{0}", bouches(rendu)), null, calage);
+                    t("Les photos sont assemblées à plat, vues bien de face.{0}", bouches(rendu)), null, calage,
+                    new int[]{(int) Math.round(detail[0] * c.width() / l), (int) Math.round(detail[1] * c.height() / h)});
         }
     }
 
@@ -313,6 +317,7 @@ class Assemblage {
         Fenetre entiere = sphere.projection.cible(SphereStitcher.largeurExport(calage, tailles(sphere.photos), sphere.zone()),
                 sphere.projection.zone(rendu, sphere.cadrage), SphereStitcher.largeurMaxExport());
         Fenetre.Zone calculee = rendu.place().zone();
+        Fenetre detail = sphere.projection.planete() ? entiere : sphere.projection.cible(largeurDetaillee(sphere), Fenetre.Zone.ENTIERE, 0);
         Panorama.Niveau petit;
         try (Mat reduit = images.reduire(rendu.image(), Pivot.LARGEUR)) {
             petit = ImageService.niveau(reduit);
@@ -328,7 +333,8 @@ class Assemblage {
                             : " " + t(RESTE))
                             + (sphere.tampons.stream().allMatch(t -> t.deplacement() != null) ? ""
                             : t(" Rien ne ressemble au tour d'un des défauts entourés : cliquez sur l'endroit à copier."))
-                            + reprises(calage) + " " + optiques(calage), new Pivot(petit, calculee, sphere.projection, cadre));
+                            + reprises(calage) + " " + optiques(calage), new Pivot(petit, calculee, sphere.projection, cadre), null,
+                    new int[]{(int) Math.round(detail.largeur() * cadre[2]), (int) Math.round(detail.hauteur() * cadre[3])});
         }
     }
 
@@ -474,6 +480,10 @@ class Assemblage {
     /** Refait en pleine résolution l'image d'un aperçu, puis l'écrit ; renvoie un message pour l'utilisateur. */
     String enregistrer(Apercu apercu, Demande d, Enregistrement choix, Path destination, Suivi suivi) throws StitchException, IOException {
         CarteGraphique.activer(d.carteGraphique);
+        if (choix.taille() == Enregistrement.Taille.DETAILS) {
+            Fenetre place = placeDetaillee(apercu, d, choix, choix.format() == Enregistrement.Format.JPEG);
+            if (place != null && !tientEnMemoire(place, apercu.plat != null)) return exporterGrand(apercu, d, choix, place, destination, suivi);
+        }
         if (apercu.sphere != null) return exporterSphere(apercu.sphere, d.projet.couleurs(), choix, destination, suivi);
         if (apercu.plat != null) return exporterPlat(apercu, d, choix, destination, suivi);
         try (PointerScope memoire = new PointerScope()) {
@@ -586,6 +596,99 @@ class Assemblage {
         }
     }
 
+    // ---- Images plus grandes que la mémoire ----
+
+    /** Largeur de la sphère entière qui garde tous les détails des photos. */
+    private static int largeurDetaillee(Sphere s) {
+        return RenduSpherique.largeurIdeale(s.calage.alignement(), tailles(s.photos), 1 << 24);
+    }
+
+    /**
+     * Partie à enregistrer de l'image qui garde tous les détails ; null si le moteur ne sait pas la calculer par morceaux.
+     *
+     * @param jpeg réduit l'image à ce que permet ce format
+     */
+    static Fenetre placeDetaillee(Apercu apercu, Demande d, Enregistrement choix, boolean jpeg) {
+        Sphere s = apercu.sphere;
+        if (s == null && apercu.plat == null || s != null && s.projection.planete()) return null;
+        double[] c = apercu.cadre;
+        Enregistrement.Limites m = choix.limites();
+        // Sans bord noir, le cadre de l'aperçu est juste à un pixel près : un liseré apparaîtrait.
+        double retrait = d.projet.recadrer() && (s == null || s.simple) ? 1 / Math.max(apercu.image.getWidth(), apercu.image.getHeight()) : 0;
+        Fenetre.Zone zone = new Fenetre.Zone(c[0] + c[2] * Math.max(retrait, m.gauche()), c[1] + c[3] * Math.max(retrait, m.haut()),
+                c[0] + c[2] * Math.min(1 - retrait, m.droite()), c[1] + c[3] * Math.min(1 - retrait, m.bas()));
+        int[][] tailles = tailles(d.photos);
+        double echelle = 1;
+        for (int essai = 0; ; essai++) {
+            Fenetre f;
+            if (s != null) f = s.projection.cible((int) (largeurDetaillee(s) * echelle) / 64 * 64, zone, 0);
+            else {
+                int[] entiere = MosaiquePlate.tailleDetaillee(apercu.plat, tailles, Double.MAX_VALUE);
+                if (echelle < 1) entiere = MosaiquePlate.tailleDetaillee(apercu.plat, tailles, echelle * Math.max(entiere[0], entiere[1]));
+                f = zone.dans(entiere[0], entiere[1]);
+            }
+            double pixels = (double) f.l() * f.h(), trop = Math.min((double) Ecrivain.COTE_JPEG / Math.max(f.l(), f.h()), Math.sqrt(Ecrivain.PIXELS_JPEG / pixels));
+            if (jpeg && trop < 1 && essai < 5) {
+                echelle *= 0.999 * trop;
+                continue;
+            }
+            return f;
+        }
+    }
+
+    /** Vrai si cette partie peut être calculée d'un coup, sans rien perdre. */
+    private static boolean tientEnMemoire(Fenetre f, boolean plat) {
+        int max = SphereStitcher.largeurMaxExport(), cote = Math.max(f.l(), f.h());
+        return (double) f.l() * f.h() <= max / 2.0 * max && cote <= (plat ? max : RenduSpherique.COTE_MAX);
+    }
+
+    /** Prépare le calcul par morceaux de cette partie de l'image. */
+    GrandeImage grande(Apercu apercu, Demande d, Fenetre place, boolean fin, Suivi suivi) throws IOException {
+        long memoire = SphereStitcher.memoire() / 5;
+        suivi.etape(t("Préparation du calcul par morceaux…"), 0);
+        if (apercu.plat != null) {
+            List<Mat> reduites = d.photos.stream().map(Photo::reduite).toList();
+            int[][] petites = reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
+            int[] taille = MosaiquePlate.taille(apercu.plat, petites, LARGEUR_APERCU);
+            var petit = MosaiquePlate.assembler(apercu.plat, reduites::get, petites, Fenetre.entiere(taille[0], taille[1]), false, (m, f) -> { });
+            return new GrandeImage.Plate(apercu.plat, i -> images.charger(d.photos.get(i)), tailles(d.photos), memoire, place, petit, fin, d.projet.couleurs(), suivi);
+        }
+        Sphere s = apercu.sphere;
+        // De la partie on déduit la sphère : c'est elle qui fixe la finesse.
+        int largeur = s.projection.directe() ? place.largeur() : 64 * (int) Math.round(Math.PI * place.largeur() / s.projection.demiLargeur() / 64);
+        return new GrandeImage.Spherique(s, spherique, i -> images.charger(s.photos.get(i)), tailles(s.photos), memoire, largeur, place,
+                s.retouchee() ? lireSol(s.retouche.fichier()) : null, spherique.apercuBrut(s.calage, s.zone(), LARGEUR_APERCU), fin, d.projet.couleurs(), suivi);
+    }
+
+    String exporterGrand(Apercu apercu, Demande d, Enregistrement choix, Fenetre place, Path destination, Suivi suivi) throws IOException {
+        boolean jpeg = choix.format() == Enregistrement.Format.JPEG;
+        boolean fin = !jpeg && choix.seizeBits() && d.photos.stream().anyMatch(Photo::fine);
+        double octets = 3.0 * place.l() * place.h() * (fin ? 2 : 1) * (jpeg ? 0.1 : choix.compression() == Enregistrement.Compression.AUCUNE ? 1 : 0.4);
+        Path dossier = destination.toAbsolutePath().getParent(), provisoire = Files.createTempFile(dossier, "panorama", ".partiel");
+        try {
+            if (Files.getFileStore(dossier).getUsableSpace() < octets)
+                throw new IOException(t("Il n'y a pas assez de place sur le disque : il en faut environ {0} Go.", Langue.decimal(Math.ceil(octets / 1e8) / 10)));
+            Champ champ = apercu.sphere != null && apercu.sphere.projection.directe() ? Champ.de(place) : null;
+            Prise prise = prise(d.photos, choix);
+            String description = ImageService.description(champ);
+            try (GrandeImage image = grande(apercu, d, place, fin, suivi)) {
+                switch (choix.format()) {
+                    case JPEG -> Ecrivain.jpeg(image, choix.qualite(), ImageService.segments(champ, place.l(), place.h(), prise.exif(description)), provisoire);
+                    case PNG -> Ecrivain.png(image, choix.compression(), prise, description, provisoire);
+                    case TIFF -> Ecrivain.tiff(image, choix.compression(), prise, description, provisoire, false);
+                }
+            }
+            Files.move(provisoire, destination, StandardCopyOption.REPLACE_EXISTING);
+            int[] tout = apercu.detail;
+            boolean reduite = jpeg && place.l() < 0.98 * (choix.limites().droite() - choix.limites().gauche()) * tout[0];
+            return t("Image enregistrée : {0} ({1}, soit {2} millions de pixels).", destination, new Fichier(place.l(), place.h(), champ),
+                    Math.round((double) place.l() * place.h() / 1e6))
+                    + (reduite ? t(" Le JPEG ne permet pas plus grand : choisissez TIFF pour garder tous les détails.") : "");
+        } finally {
+            Files.deleteIfExists(provisoire);
+        }
+    }
+
     // ---- Retouche du sol ----
 
     /** Image du sol retouchée, vérifiée : une image recadrée ne se reposerait pas au bon endroit. */
@@ -673,7 +776,7 @@ class Assemblage {
         try {
             Sphere s = apercu.sphere;                      // la page montre l'intérieur : la projection n'y sert pas
             Apercu droit = s == null ? apercu : new Apercu(apercu.image, null, apercu.utilisees, s.avec(new MiseAPlat(
-                    s.simple ? ProjectionSortie.SPHERIQUE : ProjectionSortie.EQUIRECTANGULAIRE)), apercu.cadre, apercu.pleine, apercu.etendue, "", null);
+                    s.simple ? ProjectionSortie.SPHERIQUE : ProjectionSortie.EQUIRECTANGULAIRE)), apercu.cadre, apercu.pleine, apercu.etendue, "", null, null, apercu.pleine);
             // Plus grand, le fichier deviendrait lourd à charger et les téléphones le réduiraient. Sans le lieu : la page est publique.
             enregistrer(droit, d, new Enregistrement(Enregistrement.Format.JPEG, 88, Enregistrement.Compression.NORMALE, false,
                     Enregistrement.Taille.GRANDE, 0, Enregistrement.Limites.ENTIERES, false), image, suivi);
@@ -687,6 +790,47 @@ class Assemblage {
                     page, Langue.decimal(Files.size(page) / 1048576.0));
         } finally {
             Files.deleteIfExists(image);
+        }
+    }
+
+    /**
+     * Découpe l'image, avec tous ses détails, en petits carrés dans un dossier, et écrit à côté la page qui les montre ;
+     * renvoie un message pour l'utilisateur.
+     */
+    String publierDetails(Apercu apercu, Demande d, Path page, Suivi suivi) throws StitchException, IOException {
+        CarteGraphique.activer(d.carteGraphique);
+        String nom = page.getFileName().toString().replaceFirst("\\.html?$", "");
+        Path parent = page.toAbsolutePath().getParent(), carres = parent.resolve(nom + "-images");
+        if (Files.exists(carres)) throw new IOException(t("Le dossier {0} existe déjà : choisissez un autre nom de page.", carres.getFileName()));
+        var choix = new Enregistrement(Enregistrement.Format.JPEG, 97, Enregistrement.Compression.NORMALE, false, Enregistrement.Taille.DETAILS, 0,
+                d.projet.enregistrement().limites(), false);
+        Fenetre place = placeDetaillee(apercu, d, choix, false);
+        Path provisoire = Files.createTempDirectory(parent, "carres");
+        try {
+            boolean tour = apercu.sphere != null && apercu.sphere.projection.directe() && place.tour();
+            int nombre;
+            try (GrandeImage image = place != null ? grande(apercu, d, place, false, suivi) : enMemoire(apercu, d, choix, suivi)) {
+                nombre = Tuiles.ecrire(image, provisoire);
+                Tuiles.page(page, nom, carres.getFileName().toString(), image.largeur(), image.hauteur(), tour);
+            }
+            Files.move(provisoire, carres);
+            return t("Page web enregistrée : {0}, avec {1} petites images dans le dossier {2}. Gardez-les toujours ensemble, sur votre disque comme sur votre site.",
+                    page, nombre, carres.getFileName());
+        } finally {
+            if (Files.exists(provisoire)) try (var restes = Files.walk(provisoire)) {
+                for (Path p : restes.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(p);
+            }
+        }
+    }
+
+    /** Image que le moteur ne sait faire que d'un seul tenant. */
+    private GrandeImage enMemoire(Apercu apercu, Demande d, Enregistrement choix, Suivi suivi) throws StitchException, IOException {
+        Path fichier = Files.createTempFile("panocreator", ".jpg");
+        try {
+            enregistrer(apercu, d, choix, fichier, suivi);
+            return new GrandeImage.EnMemoire(images.charger(fichier), suivi);
+        } finally {
+            Files.deleteIfExists(fichier);
         }
     }
 

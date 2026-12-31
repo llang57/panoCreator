@@ -30,7 +30,7 @@ class MainView extends BorderPane {
     final MenuItem enregistrerProjet = new MenuItem(t("Enregistrer le projet"));
     final MenuItem reprendreReglages = new MenuItem(t("Reprendre les réglages d'un projet…"));
     final MenuItem enregistrerProjetSous = new MenuItem(t("Enregistrer le projet sous…"));
-    final MenuItem publier = new MenuItem(t("Publier en page web…")), lots = new MenuItem(t("Traitement par lots…"));
+    final MenuItem publier = new MenuItem(t("Publier en page web…")), publierDetails = new MenuItem(t("Publier avec tous les détails (gigapixel)…")), lots = new MenuItem(t("Traitement par lots…"));
     final MenuItem cube = new MenuItem(t("Exporter en faces de cube…"));
     final MenuItem extraireSol = new MenuItem(t("Extraire le nadir…")), remettreSol = new MenuItem(t("Remettre le nadir retouché…")),
             retirerSol = new MenuItem(t("Retirer la retouche"));
@@ -72,6 +72,7 @@ class MainView extends BorderPane {
     final CheckBox carteGraphique = new CheckBox(t("Utiliser la carte graphique"));
     final MenuItem parametres = new MenuItem(t("Paramètres…"));
     final ProgressBar progression = new ProgressBar();
+    final Button arreter = new Button(t("Arrêter"));
     final Label statut = new Label();
     /** Reçoit la position d'un clic dans l'aperçu, de 0 à 1. */
     BiConsumer<Double, Double> pointer = (u, v) -> { };
@@ -133,7 +134,7 @@ class MainView extends BorderPane {
         voir.setAccelerator(new KeyCodeCombination(KeyCode.F5));
         aide.setAccelerator(new KeyCodeCombination(KeyCode.F1));
         MenuBar menus = new MenuBar(
-                new Menu(t("Fichier"), null, parcourir, enregistrerMenu, publier, cube, new SeparatorMenuItem(),
+                new Menu(t("Fichier"), null, parcourir, enregistrerMenu, publier, publierDetails, cube, new SeparatorMenuItem(),
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, reprendreReglages, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
                 new Menu(t("Édition"), null, annuler, retablir),
@@ -214,9 +215,12 @@ class MainView extends BorderPane {
         HBox.setHgrow(statut, Priority.ALWAYS);
         progression.setPrefWidth(180);
         progression.setVisible(false);
+        arreter.setVisible(false);
+        arreter.managedProperty().bind(arreter.visibleProperty());
+        arreter.setMinWidth(Region.USE_PREF_SIZE);
         enregistrer.getStyleClass().add("principal");
         enregistrer.setMinWidth(Region.USE_PREF_SIZE);
-        HBox bas = new HBox(14, statut, progression, enregistrer);
+        HBox bas = new HBox(14, statut, progression, arreter, enregistrer);
         bas.setAlignment(Pos.CENTER_LEFT);
         for (Slider s : new Slider[]{fonces, moyens, clairs}) {
             Label nom = new Label(s.getAccessibleText()), valeur = new Label();

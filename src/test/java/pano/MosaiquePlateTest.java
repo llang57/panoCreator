@@ -44,6 +44,10 @@ class MosaiquePlateTest {
         Path source = Files.createDirectory(dossier.resolve("mur"));
         for (int i = 0; i < photos.size(); i++) images.enregistrer(photos.get(i), source.resolve(i + ".png"));
 
+        List<Photo> lues = new java.util.ArrayList<>();
+        for (int i = 0; i < photos.size(); i++) lues.addAll(images.importer(source.resolve(i + ".png")));
+        verifierLesMorceaux(images, lues);
+
         // Reconnue sans rien demander, assemblée en entier, à la taille des photos.
         String message = new Assemblage(images, new PanoramaStitcher()).traiter(source, Enregistrement.Format.PNG, false, (m, f) -> { });
         assertTrue(message.startsWith("Image enregistrée"), message);
@@ -59,6 +63,33 @@ class MosaiquePlateTest {
             minMaxLoc(ressemblance, new double[1], max, null, null, null);
             assertTrue(max[0] > 0.8, "ressemblance " + max[0]);
         }
+    }
+
+    /** Calculée par petits morceaux ou d'un coup, la même image. */
+    private static void verifierLesMorceaux(ImageService images, List<Photo> photos) throws Exception {
+        Projet v = Projet.vierge(photos, Enregistrement.parDefaut(Enregistrement.Format.PNG));
+        Projet p = new Projet(v.photos(), MainView.Type.PLAT, v.points(), v.ecartes(), v.exclues(), v.positions(), v.masques(), v.objectifs(), v.cadrage(), v.reperes(),
+                true, v.projectionPanorama(), v.projectionSphere(), v.reglages(), v.tons(), false, v.enregistrement(), null);
+        Suivi muet = (m, f) -> { };
+        Assemblage a = new Assemblage(images, new PanoramaStitcher());
+        var demande = new Assemblage.Demande(p, photos, false);
+        var apercu = a.calculer(demande, muet);
+        Fenetre place = Assemblage.placeDetaillee(apercu, demande, p.enregistrement(), false);
+        assertEquals(apercu.detail()[0], place.l(), 4);
+        try (var tout = a.grande(apercu, demande, place, false, muet); var parties = a.grande(apercu, demande, place, false, muet);
+             Mat attendue = tout.bande(0, place.h()); Mat obtenue = parties(parties); Mat ecart = new Mat()) {
+            absdiff(attendue, obtenue, ecart);
+            assertTrue(mean(ecart).get(0) < 0.1, "écart moyen " + mean(ecart).get(0));
+            threshold(ecart.reshape(1), ecart, 4, 255, THRESH_BINARY);
+            assertTrue(countNonZero(ecart) < 0.002 * ecart.total(), "pixels différents : " + countNonZero(ecart) + " sur " + ecart.total());
+        }
+    }
+
+    private static Mat parties(GrandeImage image) throws Exception {
+        image.cote = 480;
+        Mat haut = image.bande(0, 512), bas = image.bande(512, image.hauteur() - 512), tout = new Mat();
+        vconcat(haut, bas, tout);
+        return tout;
     }
 
     @Test

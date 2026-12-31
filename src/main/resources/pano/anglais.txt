@@ -1428,3 +1428,52 @@ Cancel
 {0} %
 {0}%
 
+
+
+Recherche des photos voisines…
+Looking for neighboring photos…
+
+Préparation du calcul par morceaux…
+Preparing to compute the image piece by piece…
+
+Calcul de l'image par morceaux…
+Computing the image piece by piece…
+
+Il n'y a pas assez de place sur le disque : il en faut environ {0} Go.
+There is not enough space on the disk. About {0} GB is needed.
+
+Image enregistrée : {0} ({1}, soit {2} millions de pixels).
+Image saved: {0} ({1}, or {2} million pixels).
+
+Le JPEG ne permet pas plus grand : choisissez TIFF pour garder tous les détails.
+JPEG cannot hold a larger image. Choose TIFF to keep every detail.
+
+Le dossier {0} existe déjà : choisissez un autre nom de page.
+The folder {0} already exists. Choose another name for the page.
+
+Page web enregistrée : {0}, avec {1} petites images dans le dossier {2}. Gardez-les toujours ensemble, sur votre disque comme sur votre site.
+Web page saved: {0}, with {1} small images in the folder {2}. Always keep them together, on your disk and on your website.
+
+Gigapixel : tous les détails des photos
+Gigapixel: every detail of the photos
+
+Image obtenue : environ {0} × {1} pixels, soit {2} millions. Le calcul peut être long.
+Resulting image: about {0} × {1} pixels, or {2} million. This may take a while.
+
+Enregistrement arrêté.
+Saving stopped.
+
+Publier avec tous les détails
+Publish with every detail
+
+Publier avec tous les détails (gigapixel)…
+Publish with every detail (gigapixel)…
+
+image à explorer
+image to explore
+
+Tout voir
+See everything
+
+Glissez pour vous déplacer, molette ou deux doigts pour zoomer
+Drag to move, use the wheel or two fingers to zoom

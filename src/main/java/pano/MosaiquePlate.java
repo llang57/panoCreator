@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
+import java.nio.ShortBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -317,6 +318,10 @@ final class MosaiquePlate {
 
     /** Garde la finesse moyenne des photos, dans la limite de {@code coteMax}. */
     private static Toile toile(Calage calage, int[][] tailles, int coteMax) {
+        return toile(calage, tailles, coteMax, PIXELS_MAX);
+    }
+
+    private static Toile toile(Calage calage, int[][] tailles, double coteMax, double pixelsMax) {
         double g = Double.MAX_VALUE, h = g, d = -g, b = -g, finesse = 0;
         for (int i : calage.utilisees()) {
             double[] v = calage.versPlan[i];
@@ -331,7 +336,7 @@ final class MosaiquePlate {
             finesse += Math.log(cote / Math.sqrt(determinant(v) / Math.pow(v[8], 3)));
         }
         double echelle = Math.exp(finesse / calage.utilisees().size());
-        echelle = Math.min(Math.min(echelle, coteMax / Math.max(d - g, b - h)), Math.sqrt(PIXELS_MAX / ((d - g) * (b - h))));
+        echelle = Math.min(Math.min(echelle, coteMax / Math.max(d - g, b - h)), Math.sqrt(pixelsMax / ((d - g) * (b - h))));
         return new Toile(echelle, g, h, Math.max(1, (int) ((d - g) * echelle)), Math.max(1, (int) ((b - h) * echelle)));
     }
 
@@ -419,15 +424,31 @@ final class MosaiquePlate {
     static RenduSpherique.Resultat dessiner(Calage calage, RenduSpherique.Source source, int[][] tailles, int coteMax,
                                             boolean fin, Suivi suivi) throws IOException {
         Toile t = toile(calage, tailles, coteMax);
+        var brut = assembler(calage, source, tailles, Fenetre.entiere(t.largeur, t.hauteur), fin, suivi);
+        return new RenduSpherique.Resultat(brut.image(), brut.masque(), 1, Bouchage.boucher(brut.image(), brut.masque(), false));
+    }
+
+    /** Taille de l'image qui garde tous les détails, sans limite de mémoire ; {@code coteMax} pour en imposer une. */
+    static int[] tailleDetaillee(Calage calage, int[][] tailles, double coteMax) {
+        Toile t = toile(calage, tailles, coteMax, Double.MAX_VALUE);
+        return new int[]{t.largeur, t.hauteur};
+    }
+
+    /** Dessine la partie {@code f} de l'image, dont la taille entière fixe la finesse, sans combler les fentes. */
+    static RenduSpherique.Resultat assembler(Calage calage, RenduSpherique.Source source, int[][] tailles, Fenetre f, boolean fin, Suivi suivi) throws IOException {
+        Toile entiere = toile(calage, tailles, Math.max(f.largeur(), f.hauteur()), Double.MAX_VALUE);
+        // La taille est arrondie : l'échelle exacte vient de la largeur demandée.
+        double agrandi = entiere.echelle * Math.max(f.largeur(), f.hauteur()) / Math.max(entiere.largeur, entiere.hauteur);
+        Toile t = new Toile(agrandi, entiere.x + f.x() / agrandi, entiere.y + f.y() / agrandi, f.l(), f.h());
         int l = t.largeur, h = t.hauteur;
-        List<Integer> photos = List.copyOf(calage.utilisees());
         double[][] vers = new double[tailles.length][];
-        for (int i : photos) vers[i] = versPhoto(calage, t, i, tailles[i]);
+        for (int i : calage.utilisees()) vers[i] = versPhoto(calage, t, i, tailles[i]);
+        List<Integer> photos = calage.utilisees().stream().filter(i -> visible(vers[i], tailles[i], l, h)).toList();
         Mat resultat = new Mat(), presence = new Mat();
         try (PointerScope memoire = new PointerScope()) {
-            Mat zones = new Mat(h, l, CV_8U);
+            Mat zones = new Mat(h, l, CV_16U);
             int[][] cadres = repartir(photos, vers, tailles, zones.createBuffer(), l, h);
-            compare(zones, new Mat(new Size(1, 1), CV_8U, Scalar.all(Coutures.VIDE)), presence, CMP_NE);
+            compare(zones, new Mat(new Size(1, 1), CV_16U, Scalar.all(Coutures.VIDE)), presence, CMP_NE);
             MultiBandBlender fusion = new MultiBandBlender(0, BANDES, CV_32F);
             fusion.prepare(new Rect(0, 0, l, h));
             int faites = 0;
@@ -447,7 +468,7 @@ final class MosaiquePlate {
                     multiply(image, parCanal(Math.exp(k[0]), Math.exp(k[1]), Math.exp(k[2])), image);
                     min(image, parCanal(255 * PRECISION, 255 * PRECISION, 255 * PRECISION), image);
                     image.convertTo(image, CV_16S);
-                    compare(new Mat(zones, new Rect(x, y, cl, ch)), new Mat(new Size(1, 1), CV_8U, Scalar.all(i)), masque, CMP_EQ);
+                    compare(new Mat(zones, new Rect(x, y, cl, ch)), new Mat(new Size(1, 1), CV_16U, Scalar.all(i)), masque, CMP_EQ);
                     fusion.feed(image, masque, new Point(x, y));
                 }
             }
@@ -456,15 +477,29 @@ final class MosaiquePlate {
             fusion.blend(fusionnee, masque);
             fusionnee.convertTo(resultat, fin ? CV_16U : CV_8U, (fin ? 65535.0 / 255 : 1) / PRECISION, 0);
         }
-        return new RenduSpherique.Resultat(resultat, presence, 1, Bouchage.boucher(resultat, presence, false));
+        return new RenduSpherique.Resultat(resultat, presence, 1, 0, f);
+    }
+
+    /** Vrai si la photo touche une image de cette taille ; {@code vers} mène de l'image à la photo. */
+    private static boolean visible(double[] vers, int[] taille, int l, int h) {
+        double[] inverse = inverse(vers);
+        double g = Double.MAX_VALUE, y1 = g, d = -g, y2 = -g;
+        for (int c = 0; c < 4; c++) {
+            double[] p = appliquer(inverse, (c & 1) * taille[0], (c >> 1) * taille[1]);
+            g = Math.min(g, p[0]);
+            d = Math.max(d, p[0]);
+            y1 = Math.min(y1, p[1]);
+            y2 = Math.max(y2, p[1]);
+        }
+        return g < l + 2 && d > -2 && y1 < h + 2 && y2 > -2;
     }
 
     /** Donne chaque point à la photo dont il est le plus loin du bord ; renvoie le rectangle utilisé de chacune. */
-    private static int[][] repartir(List<Integer> photos, double[][] vers, int[][] tailles, ByteBuffer zones, int l, int h) {
+    private static int[][] repartir(List<Integer> photos, double[][] vers, int[][] tailles, ShortBuffer zones, int l, int h) {
         int n = tailles.length;
         int[][] lignes = new int[h][];
         IntStream.range(0, h).parallel().forEach(y -> {
-            byte[] sortie = new byte[l];
+            short[] sortie = new short[l];
             int[] bords = new int[2 * n];
             for (int i = 0; i < n; i++) bords[2 * i] = l;
             for (int x = 0; x < l; x++) {
@@ -481,7 +516,7 @@ final class MosaiquePlate {
                         choix = i;
                     }
                 }
-                sortie[x] = (byte) choix;
+                sortie[x] = (short) choix;
                 if (choix == Coutures.VIDE) continue;
                 bords[2 * choix] = Math.min(bords[2 * choix], x);
                 bords[2 * choix + 1] = Math.max(bords[2 * choix + 1], x);

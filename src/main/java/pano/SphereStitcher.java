@@ -248,6 +248,13 @@ class SphereStitcher {
         return rendu.dessiner(calage.reduites::get, tailles, calage.alignement, calage.exposition, calage.coutures, zone.dans(largeur, largeur / 2), false, suivi);
     }
 
+    /** Le même aperçu, sans combler les fentes. */
+    RenduSpherique.Resultat apercuBrut(Calage calage, Fenetre.Zone zone, int largeurMax) throws IOException {
+        int[][] tailles = calage.reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
+        int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, zone, largeurMax, largeurMax);
+        return morceau(calage.reduites::get, tailles, calage, zone.dans(largeur, largeur / 2), false);
+    }
+
     /** Dessine la sphère entière en 8 bits par couleur. */
     RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
                                      int largeurMax, Suivi suivi) throws IOException {
@@ -293,10 +300,14 @@ class SphereStitcher {
         return RenduSpherique.largeurIdeale(calage.alignement, tailles, zone, largeurMaxExport(), RenduSpherique.COTE_MAX);
     }
 
+    /** Mémoire de l'ordinateur, en octets. */
+    static long memoire() {
+        return ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize();
+    }
+
     /** Plus grande largeur raisonnable : la fusion demande environ 25 octets par pixel de panorama. */
     static int largeurMaxExport() {
-        long memoire = ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean())
-                .getTotalMemorySize() >> 30;
+        long memoire = memoire() >> 30;
         return memoire >= 20 ? 16384 : memoire >= 11 ? 12288 : 8192;
     }
 }

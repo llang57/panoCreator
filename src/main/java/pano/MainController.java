@@ -139,6 +139,7 @@ class MainController {
         vue.recadrer.setOnAction(e -> actualiserApercu());
         vue.enregistrer.setOnAction(e -> preparerEnregistrement());
         vue.publier.setOnAction(e -> publier());
+        vue.publierDetails.setOnAction(e -> publierDetails());
         vue.cube.setOnAction(e -> exporterCube());
         vue.lots.setOnAction(e -> ouvrirLots());
         vue.extraireSol.setOnAction(e -> extraireSol());
@@ -1206,7 +1207,7 @@ class MainController {
         if (image != imageDecoupee)                          // les anciennes limites couperaient une autre image au hasard
             d = d.avec(Enregistrement.Limites.ENTIERES);
         boolean fine = sphere != null && utiles().stream().anyMatch(Photo::fine);
-        fenetreEnregistrement = new FenetreEnregistrement(vue.getScene().getWindow(), vue.apercu.getImage(), taillePleine, fine,
+        fenetreEnregistrement = new FenetreEnregistrement(vue.getScene().getWindow(), vue.apercu.getImage(), taillePleine, apercu.detail(), fine,
                 photo360() && sphere.projection().directe(), d, choix -> {
             dernierChoix = choix;
             imageDecoupee = image;
@@ -1284,6 +1285,14 @@ class MainController {
             exportEnCours = false;
             echec(tache.getException());
         });
+        tache.setOnCancelled(e -> {
+            exportEnCours = false;
+            detacherProgression();
+            vue.afficherStatut(t("Enregistrement arrêté."), false);
+            actualiserBoutons();
+        });
+        vue.arreter.setOnAction(e -> tache.cancel(false));
+        vue.arreter.setVisible(true);
         avertissementImport = "";
         exportEnCours = true;
         actualiserBoutons();
@@ -1291,13 +1300,24 @@ class MainController {
     }
 
     private void publier() {
+        Path page = choisirPage(t("Publier en page web"));
+        if (page != null) publier(page);
+    }
+
+    private void publierDetails() {
+        Path page = choisirPage(t("Publier avec tous les détails"));
+        if (page != null) publierDetails(page);
+    }
+
+    /** Null si l'utilisateur renonce. */
+    private Path choisirPage(String titre) {
         FileChooser dialogue = new FileChooser();
-        dialogue.setTitle(t("Publier en page web"));
+        dialogue.setTitle(titre);
         dialogue.setInitialDirectory(dossierInitial());
         dialogue.setInitialFileName((nomProjet.get().isEmpty() ? "panorama" : nomProjet.get()) + ".html");
         dialogue.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("Page web"), "*.html"));
         File fichier = dialogue.showSaveDialog(vue.getScene().getWindow());
-        if (fichier != null) publier(ImageService.extension(fichier.toPath()).equals("html") ? fichier.toPath() : Path.of(fichier + ".html"));
+        return fichier == null ? null : ImageService.extension(fichier.toPath()).equals("html") ? fichier.toPath() : Path.of(fichier + ".html");
     }
 
     /** Crée la page web du panorama affiché. */
@@ -1305,6 +1325,13 @@ class MainController {
         Assemblage.Demande demande = demande();
         Apercu affiche = apercu;
         ecrire(suivi -> assemblage.publier(affiche, demande, page, suivi));
+    }
+
+    /** Crée la page web qui permet de zoomer jusqu'au moindre détail. */
+    void publierDetails(Path page) {
+        Assemblage.Demande demande = demande();
+        Apercu affiche = apercu;
+        ecrire(suivi -> assemblage.publierDetails(affiche, demande, page, suivi));
     }
 
     // ---- Faces de cube ----
@@ -1468,6 +1495,7 @@ class MainController {
         vue.statut.textProperty().unbind();
         vue.progression.progressProperty().unbind();
         vue.progression.setVisible(false);
+        vue.arreter.setVisible(false);
     }
 
     private void echec(Throwable erreur) {
@@ -1508,6 +1536,7 @@ class MainController {
                 || !reglageAJour());
         vue.voir.setDisable(vue.enregistrer.isDisable() || vue.enPlat.get());
         vue.publier.setDisable(vue.voir.isDisable());
+        vue.publierDetails.setDisable(vue.voir.isDisable());
         vue.cube.setDisable(vue.enregistrer.isDisable() || !photo360());
         vue.extraireSol.setDisable(vue.enregistrer.isDisable() || !photo360());
         vue.remettreSol.setDisable(vue.enregistrer.isDisable() || !photo360());

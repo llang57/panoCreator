@@ -97,6 +97,11 @@ record Prise(String marque, String modele, String objectif, String date, Rationa
     private record Valeur(short type, int nombre, byte[] octets) {
     }
 
+    /** L'EXIF ne connaît que l'ASCII : « é » y devient « e ». */
+    static String ascii(String t) {
+        return java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").replaceAll("[^ -~]", "?");
+    }
+
     /** Un répertoire de balises EXIF ; les balises doivent y être triées. */
     private static final class Repertoire {
         final TreeMap<Integer, Valeur> balises = new TreeMap<>();
@@ -108,9 +113,7 @@ record Prise(String marque, String modele, String objectif, String date, Rationa
 
         void texte(int balise, String t) {
             if (t == null) return;
-            // L'EXIF ne connaît que l'ASCII : « é » y devient « e ».
-            String simple = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").replaceAll("[^ -~]", "?");
-            byte[] o = (simple + "\0").getBytes(StandardCharsets.US_ASCII);
+            byte[] o = (ascii(t) + "\0").getBytes(StandardCharsets.US_ASCII);
             balises.put(balise, new Valeur(TEXTE, o.length, o));
         }
 

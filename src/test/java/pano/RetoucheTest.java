@@ -82,6 +82,15 @@ class RetoucheTest {
         double[] d = Rotation.appliquer(autre.rotation(), new double[]{0, 1, 0});
         int x = (int) ((Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5) * L), y = (int) ((Math.asin(d[1]) / Math.PI + 0.5) * H);
         assertArrayEquals(new int[]{10, 200, 30}, couleur(pose.image(), x, y));
+        // Sur une partie de l'image, comme dans les grandes images calculées par morceaux.
+        var tout = sphere(autre, 15);
+        Fenetre f = new Fenetre(L, H, x - 100, y - 60, 160, 90);
+        var zone = new org.bytedeco.opencv.opencv_core.Rect(f.x(), f.y(), f.l(), f.h());
+        var partie = place.poser(new RenduSpherique.Resultat(new Mat(tout.image(), zone).clone(), new Mat(tout.masque(), zone).clone(), 1, 0, f), autre, sol);
+        Mat ecart = new Mat();
+        absdiff(partie.image(), new Mat(pose.image(), zone), ecart);
+        assertTrue(TelephotoTest.maximum(ecart) <= 1, "écart " + TelephotoTest.maximum(ecart));
+        assertEquals(0, countNonZero(new Mat(partie.masque().size(), CV_8U, Scalar.all(255))) - countNonZero(partie.masque()));
         // Même image en 16 bits.
         var fin = sphere(autre, 15);
         Mat seize = new Mat();

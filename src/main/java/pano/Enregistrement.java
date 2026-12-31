@@ -75,7 +75,7 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
 
     /** Tailles proposées. */
     enum Taille {
-        REELLE("Taille réelle", 0), GRANDE("Grande : 8192 pixels", 8192), ECRAN("Écran 4K : 3840 pixels", 3840),
+        REELLE("Taille réelle", 0), DETAILS("Gigapixel : tous les détails des photos", 0), GRANDE("Grande : 8192 pixels", 8192), ECRAN("Écran 4K : 3840 pixels", 3840),
         PARTAGE("E-mail ou réseaux sociaux : 1920 pixels", 1920), LIBRE("Autre largeur…", 0);
 
         /** Plus grand côté, 0 si la taille ne l'impose pas. */
@@ -113,6 +113,13 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
     /** Mêmes réglages, avec d'autres limites. */
     Enregistrement avec(Limites autres) {
         return new Enregistrement(format, qualite, compression, seizeBits, taille, largeur, autres, informations);
+    }
+
+    /** Taille du fichier qui garde tous les détails d'une image de cette taille, dans ce que permet le format. */
+    int[] detaillee(int[] tout) {
+        double l = (limites.droite() - limites.gauche()) * tout[0], h = (limites.bas() - limites.haut()) * tout[1];
+        double echelle = format != Format.JPEG ? 1 : Math.min(1, Math.min(Ecrivain.COTE_JPEG / Math.max(l, h), Math.sqrt(Ecrivain.PIXELS_JPEG / (l * h))));
+        return new int[]{(int) Math.round(l * echelle), (int) Math.round(h * echelle)};
     }
 
     /** Taille du fichier pour une image déjà découpée. Jamais agrandie : cela n'ajouterait aucun détail. */

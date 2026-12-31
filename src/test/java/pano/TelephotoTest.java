@@ -5,9 +5,13 @@ import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Point;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Scalar;
+import org.bytedeco.opencv.opencv_core.Size;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.FloatBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -37,23 +41,26 @@ class TelephotoTest {
             if (k % 2 == 0) rectangle(scene, new Rect(x, y, t, t), c, -1, LINE_8, 0);
             else circle(scene, new Point(x, y), t, c, -1, LINE_AA, 0);
         }
-        List<Mat> photos = new ArrayList<>();
+        List<double[]> poses = new ArrayList<>();
         for (int j = 0; j < rangees; j++)
             for (int i = 0; i < colonnes; i++) {
                 double lon = 3.6 * (i - (colonnes - 1) / 2.0) + 0.2 * r.nextGaussian(), lat = 2.4 * (j - (rangees - 1) / 2.0) + 0.1 * r.nextGaussian();
-                double[] pose = Rotation.produit(Rotation.exponentielle(0, Math.toRadians(lon), 0), Rotation.exponentielle(Math.toRadians(-lat), 0, 0));
-                Mat mx = new Mat(H, L, CV_32F), my = new Mat(H, L, CV_32F), photo = new Mat();
-                FloatBuffer bx = mx.createBuffer(), by = my.createBuffer();
-                for (int y = 0; y < H; y++)
-                    for (int x = 0; x < L; x++) {
-                        double[] d = Rotation.appliquer(pose, TELE.rayon((x + 0.5 - L / 2.0) / L, (y + 0.5 - H / 2.0) / L));
-                        bx.put((float) (Math.atan2(d[0], d[2]) / (2 * Math.PI) * total + l / 2.0 - 0.5));
-                        by.put((float) (Math.asin(d[1]) / Math.PI * total / 2 + h / 2.0 - 0.5));
-                    }
-                remap(scene, photo, mx, my, INTER_CUBIC, BORDER_REFLECT, Scalar.BLACK);
-                photos.add(photo);
+                poses.add(Rotation.produit(Rotation.exponentielle(0, Math.toRadians(lon), 0), Rotation.exponentielle(Math.toRadians(-lat), 0, 0)));
             }
-        return photos;
+        return poses.parallelStream().map(pose -> {
+            Mat mx = new Mat(H, L, CV_32F), my = new Mat(H, L, CV_32F), photo = new Mat();
+            FloatBuffer bx = mx.createBuffer(), by = my.createBuffer();
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < L; x++) {
+                    double[] d = Rotation.appliquer(pose, TELE.rayon((x + 0.5 - L / 2.0) / L, (y + 0.5 - H / 2.0) / L));
+                    bx.put((float) (Math.atan2(d[0], d[2]) / (2 * Math.PI) * total + l / 2.0 - 0.5));
+                    by.put((float) (Math.asin(d[1]) / Math.PI * total / 2 + h / 2.0 - 0.5));
+                }
+            remap(scene, photo, mx, my, INTER_CUBIC, BORDER_REFLECT, Scalar.BLACK);
+            mx.close();
+            my.close();
+            return photo;
+        }).toList();
     }
 
     static int[][] tailles(List<Mat> photos) {
@@ -102,6 +109,175 @@ class TelephotoTest {
         var symetrique = SphereStitcher.zone(tourne, centre, true);
         assertEquals(1, symetrique.gauche() + symetrique.droite(), 1e-9);
         assertTrue(symetrique.droite() - symetrique.gauche() < 25 / 360.0);
+    }
+
+    /** Assez de photos pour ne plus les comparer toutes entre elles ; la focale se retrouve sans EXIF. */
+    @Test
+    void assembleUneGrandeSerie() throws Exception {
+        List<Mat> photos = serie(8, 7);
+        var calage = new SphereStitcher().caler(photos, false, MUET);
+        assertEquals(56, calage.alignement().utilisees().size());
+        assertEquals(TELE.focale(), calage.alignement().objectif(0).focale(), 0.1);
+        assertTrue(calage.alignement().erreur() < 0.0005, "erreur " + calage.alignement().erreur());
+        double[][] r = calage.alignement().rotations();
+        double focale = calage.alignement().objectif(0).focale();
+        double tour = Math.acos(Rotation.scalaire(new double[]{r[0][2], r[0][5], r[0][8]}, new double[]{r[7][2], r[7][5], r[7][8]}));
+        assertEquals(Math.toRadians(3.6 * 7) * TELE.focale() / focale, tour, Math.toRadians(1.5), "d'un bout à l'autre");
+    }
+
+    /** Écrit la série sur le disque et calcule son aperçu. */
+    private record Serie(Assemblage assemblage, Assemblage.Demande demande, Assemblage.Apercu apercu) {
+    }
+
+    private static Serie preparer(List<Mat> photos, Path dossier) throws Exception {
+        ImageService images = new ImageService();
+        List<Photo> lues = new ArrayList<>();
+        for (int i = 0; i < photos.size(); i++) {
+            Path fichier = dossier.resolve("photo%02d.png".formatted(i));
+            images.enregistrer(photos.get(i), fichier);
+            lues.addAll(images.importer(fichier));
+        }
+        // Orientable : le moteur maison, même si l'assembleur ordinaire suffirait.
+        Projet v = Projet.vierge(lues, Enregistrement.parDefaut(Enregistrement.Format.PNG));
+        Projet p = new Projet(v.photos(), MainView.Type.SIMPLE, v.points(), v.ecartes(), v.exclues(), v.positions(), v.masques(), v.objectifs(), Cadrage.NEUTRE.pencher(3), v.reperes(),
+                true, v.projectionPanorama(), v.projectionSphere(), v.reglages(), v.tons(), false, v.enregistrement(), null);
+        Assemblage a = new Assemblage(images, new PanoramaStitcher());
+        var demande = new Assemblage.Demande(p, lues, false);
+        return new Serie(a, demande, a.calculer(demande, MUET));
+    }
+
+    /** Par morceaux ou d'un coup, l'image doit être la même : ni raccord visible, ni décalage, retouche comprise. */
+    @Test
+    void calculeParMorceaux(@TempDir Path dossier) throws Exception {
+        List<Mat> photos = serie(4, 3);
+        Serie s = preparer(photos, dossier);
+        var sphere = s.apercu.sphere();
+        assertNotNull(sphere, s.apercu.message());
+        assertEquals(12, s.apercu.utilisees().size());
+        List<double[]> tour = new ArrayList<>();
+        for (int k = 0; k < 24; k++) tour.add(s.apercu.pivot().vise(sphere.cadrage(), new double[]{0.5 + 0.04 * Math.cos(k * Math.PI / 12), 0.5 + 0.06 * Math.sin(k * Math.PI / 12)}));
+        var retouche = s.assemblage.rendre(sphere.avec(List.of(Tampon.entourer(tour))), MUET);
+        sphere = retouche.sphere();
+        assertNotNull(sphere.tampons().getFirst().deplacement());
+
+        SphereStitcher moteur = new SphereStitcher();
+        for (ProjectionSortie type : List.of(ProjectionSortie.SPHERIQUE, ProjectionSortie.PLANE)) {
+            var vue = s.assemblage.rendre(sphere.avec(new MiseAPlat(type)), MUET);
+            var brut = sphere.retoucher(moteur.dessiner(photos::get, tailles(photos), sphere.calage(), sphere.zone(), 8192, false, MUET), null);
+            try (var entier = new MiseAPlat(type).appliquer(brut, sphere.cadrage(), 8192);
+                 var grande = s.assemblage.grande(vue, s.demande, entier.place(), false, MUET)) {
+                assertTrue(grande.largeur() > 3000 && grande.hauteur() > 1500, grande.place.toString());
+                grande.cote = 1100;
+                for (int y = 0; y < grande.hauteur(); y += grande.hauteurBande()) {
+                    int h = Math.min(grande.hauteurBande(), grande.hauteur() - y);
+                    Mat ecart = new Mat(), bande = grande.bande(y, h);
+                    absdiff(bande, new Mat(entier.image(), new Rect(0, y, grande.largeur(), h)), ecart);
+                    // Au bord noir, deux calculs du même pixel peuvent choisir l'image ou le vide.
+                    Mat nets = new Mat(), dedans = new Mat(entier.masque(), new Rect(0, y, grande.largeur(), h)).clone();
+                    erode(dedans, dedans, getStructuringElement(MORPH_RECT, new Size(9, 9)));
+                    ecart.copyTo(nets, dedans);
+                    // La fusion étale très loin de légers écarts de teinte, qui dépendent un peu du découpage : rien de visible.
+                    assertTrue(maximum(nets) <= 10, type + ", bande " + y + " : " + maximum(nets));
+                    threshold(nets.reshape(1), nets, 2, 255, THRESH_BINARY);
+                    assertTrue(countNonZero(nets) < 0.002 * nets.total(), "pixels différents : " + countNonZero(nets) + " sur " + nets.total());
+                }
+            }
+        }
+    }
+
+    /** Une image connue, donnée par bandes. */
+    private static GrandeImage image(Mat m) {
+        return new GrandeImage(Fenetre.entiere(m.cols(), m.rows()), m.depth() == CV_16U, Couleurs.NEUTRE, MUET) {
+            @Override
+            Mat morceau(Fenetre f) {
+                return new Mat(m, new Rect(f.x(), f.y(), f.l(), f.h())).clone();
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+    }
+
+    @Test
+    void ecritAuFurEtAMesure(@TempDir Path dossier) throws Exception {
+        Mat huit = new Mat();
+        resize(serie(1, 1).getFirst(), huit, new Size(2347, 1531));
+        Mat seize = new Mat();
+        huit.convertTo(seize, CV_16U, 251, 77);
+        ImageService images = new ImageService();
+        Prise prise = new Prise("Sony", "α7", null, "2026:12:28 14:05:00", null, null, 100, new double[]{48.5, 7.75, 140});
+        for (Mat m : List.of(huit, seize)) {
+            for (var c : Enregistrement.Compression.values()) {
+                for (boolean big : new boolean[]{false, true}) {
+                    Path tiff = dossier.resolve("essai.tif");
+                    Ecrivain.tiff(image(m), c, prise, "Champ visuel", tiff, big);
+                    assertEquals(big ? 43 : 42, Files.readAllBytes(tiff)[2]);
+                    verifier(m, images.charger(tiff), 0);
+                }
+                Path png = dossier.resolve("essai.png");
+                Ecrivain.png(image(m), c, prise, "Champ visuel", png);
+                verifier(m, images.charger(png), 0);
+                assertEquals("2026:12:28 14:05:00", Prise.lire(png).date());
+            }
+        }
+        Prise relue = Prise.lire(dossier.resolve("essai.png"));
+        assertEquals(48.5, relue.lieu()[0], 1e-4);
+        Path jpeg = dossier.resolve("essai.jpg");
+        Champ champ = new Champ(20000, 5000, 4000, huit.cols(), huit.rows());
+        Ecrivain.jpeg(image(huit), 95, ImageService.segments(champ, huit.cols(), huit.rows(), prise.exif("Champ visuel")), jpeg);
+        verifier(huit, images.charger(jpeg), 90);
+        assertEquals(champ, ImageService.lireChamp(jpeg));
+        assertEquals("Sony", Prise.lire(jpeg).marque());
+    }
+
+    private static void verifier(Mat attendue, Mat lue, double tolerance) {
+        assertEquals(attendue.cols(), lue.cols());
+        assertEquals(attendue.rows(), lue.rows());
+        assertEquals(attendue.type(), lue.type());
+        Mat ecart = new Mat();
+        absdiff(attendue, lue, ecart);
+        assertTrue(maximum(ecart) <= tolerance, "écart " + maximum(ecart));
+        assertTrue(mean(ecart).get(0) <= tolerance / 20);
+    }
+
+    /** Le chemin complet, de l'aperçu au fichier. */
+    @Test
+    void enregistreUneGrandeImage(@TempDir Path dossier) throws Exception {
+        Serie s = preparer(serie(4, 3), dossier);
+        double l = s.apercu.detail()[0], h = s.apercu.detail()[1];
+        assertTrue(l > 3000 && l < 4500 && h > 1800, l + " × " + h);
+        var limites = new Enregistrement.Limites(0.1, 0.2, 0.9, 1);
+        for (var format : Enregistrement.Format.values()) {
+            var choix = new Enregistrement(format, 95, Enregistrement.Compression.NORMALE, false, Enregistrement.Taille.DETAILS, 0, limites);
+            Path fichier = dossier.resolve("sortie." + format.extensions.getFirst());
+            Fenetre place = Assemblage.placeDetaillee(s.apercu, s.demande, choix, format == Enregistrement.Format.JPEG);
+            String message = s.assemblage.exporterGrand(s.apercu, s.demande, choix, place, fichier, MUET);
+            assertTrue(message.startsWith("Image enregistrée") && message.contains("millions"), message);
+            try (Mat lue = new ImageService().charger(fichier)) {
+                assertEquals(0.8 * l, lue.cols(), 2);
+                assertEquals(0.8 * h, lue.rows(), 2);
+            }
+        }
+        Path page = dossier.resolve("Vue d'été.html");
+        String message = s.assemblage.publierDetails(s.apercu, s.demande, page, MUET);
+        Path carres = dossier.resolve("Vue d'été-images");
+        int n = Tuiles.niveaux((int) l, (int) h);
+        assertEquals(3, n);
+        ImageService images = new ImageService();
+        try (Mat petit = images.charger(carres.resolve("0/0_0.jpg")); Mat coin = images.charger(carres.resolve("3/0_0.jpg"));
+             Mat fin = images.charger(carres.resolve("3/%d_%d.jpg".formatted((int) (h - 1) / 512, (int) (l - 1) / 512)))) {
+            assertEquals(Math.ceil(l / 8), petit.cols(), 1);
+            assertEquals(512, coin.cols());
+            assertEquals((l - 1) % 512 + 1, fin.cols(), 2);
+        }
+        assertTrue(message.contains("Vue d'été-images"), message);
+        String html = Files.readString(page);
+        assertTrue(html.contains("Vue%20d%27%C3%A9t%C3%A9-images/") && !html.contains("{{") && !html.contains("@"), "page complète");
+        assertThrows(java.io.IOException.class, () -> s.assemblage.publierDetails(s.apercu, s.demande, page, MUET));
+        try (var fichiers = Files.list(dossier)) {
+            assertTrue(fichiers.noneMatch(f -> f.toString().endsWith(".partiel") || f.getFileName().toString().startsWith("carres")));
+        }
     }
 
     static double maximum(Mat m) {

@@ -125,9 +125,14 @@ class AlignementSpherique {
     private static final double POIDS_MANUEL = 5;      // un clic vaut plusieurs points automatiques
     private static final int POINTS_MAX = 3000;
     private static final int COUPLES_MAX = 150;        // par paire, pour l'ajustement
+    private static final int POINTS_AJUSTES = 40_000;  // en tout
     private static final double SEUIL_LARGE = 0.006;   // distorsion encore inconnue
     private static final double SEUIL_FIN = 0.0025;
     private static final int COUPLES_MIN = 12;
+    /** Au-delà, comparer finement toutes les photos entre elles et réajuster après chacune serait trop long. */
+    private static final int GRANDE_SERIE = 40;
+    /** Par photo d'une grande série : détails de la comparaison rapide, et photos comparées ensuite finement. */
+    private static final int DETAILS_RAPIDES = 300, VOISINES = 12;
     /** Avantage donné à l'objectif annoncé par l'EXIF : départage les cas douteux sans masquer une erreur nette. */
     private static final double BONUS_INDICE = 1.15;
 
@@ -215,7 +220,7 @@ class AlignementSpherique {
         int n = photos.size();
         double[][][] points = new double[n][][];
         try (PointerScope memoire = new PointerScope()) {
-            Mat[] descripteurs = new Mat[n];
+            Mat[] descripteurs = new Mat[n], rapides = new Mat[n];
             for (int i = 0; i < n; i++) {
                 suivi.etape(t("Recherche de détails, photo {0} sur {1}…", (i + 1), n), 0.3 * i / n);
                 Mat photo = photos.get(i), d = new Mat();
@@ -238,6 +243,7 @@ class AlignementSpherique {
                             (p.y() + 0.5 - photo.rows() / 2.0) / cote};
                 }
                 descripteurs[i] = d;
+                if (n > GRANDE_SERIE) rapides[i] = plusNets(cles, d);
             }
             // Une seule exposition par vue sert à relier les vues entre elles.
             List<Paire> repetitions = comparer(FusionExpositions.pressentir(photos, groupes), points, descripteurs, suivi);
@@ -248,11 +254,71 @@ class AlignementSpherique {
             for (int i = 0; i < n; i++)
                 for (int j = i + 1; j < n; j++)
                     if (!secondaires.contains(i) && !secondaires.contains(j)) combinaisons.add(new int[]{i, j});
-            List<Paire> paires = comparer(combinaisons, points, descripteurs, suivi);
+            List<Paire> paires = n > GRANDE_SERIE ? comparerParVoisines(combinaisons, points, descripteurs, rapides, suivi)
+                    : comparer(combinaisons, points, descripteurs, suivi);
             paires.removeIf(p -> p.couples.length < COUPLES_MIN);
             paires.sort(PLUS_SURES);
             return new Detection(groupes, gabarits, paires, repetitions);
         }
+    }
+
+    /** Descripteurs des détails les plus nets. */
+    private static Mat plusNets(KeyPointVector cles, Mat descripteurs) {
+        int n = (int) cles.size();
+        if (n <= DETAILS_RAPIDES) return descripteurs;
+        float[] nettete = new float[n];
+        for (int k = 0; k < n; k++) nettete[k] = cles.get(k).response();
+        int[] rangs = IntStream.range(0, n).boxed().sorted(Comparator.comparingDouble(k -> -nettete[k])).limit(DETAILS_RAPIDES)
+                .mapToInt(k -> k).toArray();
+        Mat nets = new Mat(rangs.length, descripteurs.cols(), descripteurs.type());
+        for (int k = 0; k < rangs.length; k++) descripteurs.row(rangs[k]).copyTo(nets.row(k));
+        return nets;
+    }
+
+    /**
+     * Compare vite toutes les photos d'une grande série, sur leurs détails les plus nets, puis finement chacune avec les plus
+     * ressemblantes et ses voisines dans l'ordre de prise de vue. Les groupes de photos restés sans lien entre eux sont enfin comparés en entier.
+     */
+    private List<Paire> comparerParVoisines(List<int[]> toutes, double[][][] points, Mat[] descripteurs, Mat[] rapides, Suivi suivi) {
+        int n = points.length;
+        int[] communs = new int[toutes.size()];
+        int lot = 2000;
+        for (int debut = 0; debut < toutes.size(); debut += lot) {
+            suivi.etape(t("Recherche des photos voisines…"), 0.3 + 0.08 * debut / toutes.size());
+            IntStream.range(debut, Math.min(toutes.size(), debut + lot)).parallel().forEach(k -> {
+                int[] c = toutes.get(k);
+                if (rapides[c[0]].rows() < 2 || rapides[c[1]].rows() < 2) return;
+                try (PointerScope memoire = new PointerScope()) {
+                    DMatchVectorVector voisins = new DMatchVectorVector();
+                    new BFMatcher(NORM_L2, false).knnMatch(rapides[c[0]], rapides[c[1]], voisins, 2);
+                    communs[k] = trier(c[0], c[1], points, voisins, false).couples.length;
+                }
+            });
+        }
+        List<List<Integer>> parPhoto = IntStream.range(0, n).mapToObj(i -> (List<Integer>) new ArrayList<Integer>()).toList();
+        for (int k = 0; k < communs.length; k++) for (int photo : toutes.get(k)) parPhoto.get(photo).add(k);
+        boolean[] retenue = new boolean[communs.length];
+        for (List<Integer> rangs : parPhoto)
+            rangs.stream().filter(k -> communs[k] > 2).sorted(Comparator.comparingInt(k -> -communs[k])).limit(VOISINES).forEach(k -> retenue[k] = true);
+        for (int k = 0; k < communs.length; k++) retenue[k] |= toutes.get(k)[1] - toutes.get(k)[0] <= 2;
+        List<Paire> paires = comparer(IntStream.range(0, communs.length).filter(k -> retenue[k]).mapToObj(toutes::get).toList(), points, descripteurs, suivi);
+
+        int[] ilots = ilots(n, paires);
+        List<int[]> restantes = IntStream.range(0, communs.length).filter(k -> !retenue[k] && ilots[toutes.get(k)[0]] != ilots[toutes.get(k)[1]])
+                .mapToObj(toutes::get).toList();
+        if (!restantes.isEmpty()) paires.addAll(comparer(restantes, points, descripteurs, suivi));
+        return paires;
+    }
+
+    /** Numéro commun aux photos reliées entre elles, directement ou de proche en proche. */
+    private static int[] ilots(int n, List<Paire> paires) {
+        int[] ilots = IntStream.range(0, n).toArray();
+        for (Paire p : paires) {
+            int a = ilots[p.i], b = ilots[p.j];
+            if (p.couples.length >= 2 * COUPLES_MIN && a != b)
+                for (int k = 0; k < n; k++) if (ilots[k] == b) ilots[k] = a;
+        }
+        return ilots;
     }
 
     private List<Paire> comparer(List<int[]> toutes, double[][][] points, Mat[] descripteurs, Suivi suivi) {
@@ -270,6 +336,13 @@ class AlignementSpherique {
 
     private static List<Paire> comparerSurProcesseur(List<int[]> combinaisons, double[][][] points,
                                                      Mat[] descripteurs, Suivi suivi) {
+        // Bien plus rapide qu'en nombres entiers.
+        Mat[] reels = new Mat[descripteurs.length];
+        Arrays.setAll(reels, i -> {
+            Mat r = new Mat();
+            if (!descripteurs[i].empty()) descripteurs[i].convertTo(r, CV_32F);
+            return r;
+        });
         List<Paire> paires = new ArrayList<>();
         int lot = 4 * Runtime.getRuntime().availableProcessors();
         for (int debut = 0; debut < combinaisons.size(); debut += lot) {
@@ -278,8 +351,8 @@ class AlignementSpherique {
                     .map(c -> {
                         try (PointerScope memoire = new PointerScope()) {
                             DMatchVectorVector voisins = new DMatchVectorVector();
-                            new BFMatcher(NORM_L2, false).knnMatch(descripteurs[c[0]], descripteurs[c[1]], voisins, 2);
-                            return trier(c[0], c[1], points, voisins);
+                            new BFMatcher(NORM_L2, false).knnMatch(reels[c[0]], reels[c[1]], voisins, 2);
+                            return trier(c[0], c[1], points, voisins, true);
                         }
                     }).toList());
         }
@@ -301,20 +374,25 @@ class AlignementSpherique {
             try (PointerScope memoire = new PointerScope()) {
                 DMatchVectorVector voisins = new DMatchVectorVector();
                 comparateur.knnMatch(surCarte[c[0]], surCarte[c[1]], voisins, 2);
-                paires.add(trier(c[0], c[1], points, voisins));
+                paires.add(trier(c[0], c[1], points, voisins, true));
             }
         }
         return paires;
     }
 
-    /** Garde les ressemblances sans ambiguïté (test de Lowe), un seul candidat par point visé. */
-    private static Paire trier(int i, int j, double[][][] points, DMatchVectorVector voisins) {
+    /**
+     * Garde les ressemblances sans ambiguïté (test de Lowe), un seul candidat par point visé.
+     *
+     * @param placer faux si seul leur nombre compte : les points ne sont alors pas remplis
+     */
+    private static Paire trier(int i, int j, double[][][] points, DMatchVectorVector voisins, boolean placer) {
         Map<Integer, DMatch> parCible = new TreeMap<>();
         for (long k = 0; k < voisins.size(); k++) {
             DMatchVector v = voisins.get(k);
             if (v.size() < 2 || v.get(0).distance() >= 0.75f * v.get(1).distance()) continue;
             parCible.merge(v.get(0).trainIdx(), v.get(0), (x, y) -> x.distance() <= y.distance() ? x : y);
         }
+        if (!placer) return new Paire(i, j, new double[parCible.size()][]);
         double[][] couples = parCible.values().stream().map(m -> {
             double[] p = points[i][m.queryIdx()], q = points[j][m.trainIdx()];
             return new double[]{p[0], p[1], q[0], q[1]};
@@ -477,7 +555,7 @@ class AlignementSpherique {
         if (indice == null) indice = IndiceObjectif.INCONNU;
         List<Paire> meilleures = paires.subList(0, Math.min(40, paires.size()));
         List<Objectif> essais = new ArrayList<>();
-        ajouterFocales(essais, Objectif.Type.RECTILIGNE, 0.23, 4.8);               // 130° à 12°
+        ajouterFocales(essais, Objectif.Type.RECTILIGNE, 0.23, 14);                // 130° à 4°
         ajouterFocales(essais, Objectif.Type.EQUISOLIDE, 0.12, 0.6);
         ajouterFocales(essais, Objectif.Type.EQUIDISTANT, 0.12, 0.6);
         if (indice.focaleConnue())                                                // peut sortir de la gamme ci-dessus
@@ -626,6 +704,7 @@ class AlignementSpherique {
         Lien premier = Collections.max(liens, Comparator.comparingInt(l -> l.couples.length));
         a.rotations[premier.i] = Rotation.identite();
         Set<Integer> refusees = new HashSet<>();
+        int ajustees = 0;
 
         while (true) {
             int[] soutien = new int[nombre];
@@ -668,6 +747,9 @@ class AlignementSpherique {
             }
             for (Lien l : voisins)                       // les liens contradictoires sont écartés
                 if (a.valides(l, 3 * SEUIL_LARGE) > l.couples.length / 2) a.liens.add(l);
+            // Dans une grande série, les photos se calent bien sur leurs voisines : l'ensemble n'est repris que de temps en temps.
+            if (a.nombre() > GRANDE_SERIE && a.nombre() < 1.12 * ajustees) continue;
+            ajustees = a.nombre();
             a.optimiser(6, 0.002, Ajustement.RIEN);                    // objectif figé : trop peu de photos pour le corriger
         }
     }
@@ -847,8 +929,9 @@ class AlignementSpherique {
             }).sum();
         }
 
-        private static int pas(Lien l) {
-            return Math.max(1, l.couples.length / COUPLES_MAX);
+        /** Une grande série a bien assez de liens pour se contenter de moins de points sur chacun. */
+        private int pas(Lien l) {
+            return Math.max(1, l.couples.length / Math.clamp(POINTS_AJUSTES / Math.max(1, liens.size()), 40, COUPLES_MAX));
         }
 
         /** Le centre optique n'est ajusté que pour les fisheyes circulaires, où son effet est net. */
@@ -954,19 +1037,27 @@ class AlignementSpherique {
             }
         }
 
-        /** Résout (H + amortissement) d = g par factorisation de Cholesky. */
+        /**
+         * Résout (H + amortissement) d = g par factorisation de Cholesky. Une photo n'est liée qu'à ses voisines : les zéros
+         * du début de chaque ligne le restent, et sont sautés.
+         */
         static double[] resoudre(double[][] h, double[] g, double amorti) {
             int n = g.length;
             double[][] c = new double[n][n];
-            for (int i = 0; i < n; i++)
-                for (int j = 0; j <= i; j++) {
+            int[] debut = new int[n];
+            for (int i = 0; i < n; i++) {
+                double[] ci = c[i];
+                while (debut[i] < i && h[i][debut[i]] == 0) debut[i]++;
+                for (int j = debut[i]; j <= i; j++) {
                     double s = i == j ? h[i][i] * (1 + amorti) + 1e-9 : h[i][j];
-                    for (int k = 0; k < j; k++) s -= c[i][k] * c[j][k];
-                    c[i][j] = i == j ? Math.sqrt(Math.max(s, 1e-12)) : s / c[j][j];
+                    double[] cj = c[j];
+                    for (int k = Math.max(debut[i], debut[j]); k < j; k++) s -= ci[k] * cj[k];
+                    ci[j] = i == j ? Math.sqrt(Math.max(s, 1e-12)) : s / cj[j];
                 }
+            }
             double[] x = g.clone();
             for (int i = 0; i < n; i++) {
-                for (int k = 0; k < i; k++) x[i] -= c[i][k] * x[k];
+                for (int k = debut[i]; k < i; k++) x[i] -= c[i][k] * x[k];
                 x[i] /= c[i][i];
             }
             for (int i = n - 1; i >= 0; i--) {

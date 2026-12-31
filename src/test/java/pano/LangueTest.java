@@ -49,10 +49,12 @@ class LangueTest {
                 }
             }
         }
-        String page = Files.readString(Path.of("src/main/resources/pano/page.html"));
-        for (Matcher m = Pattern.compile("\\{\\{(.+?)}}").matcher(page); m.find(); ) {
-            employes.add(m.group(1));
-            if (!Langue.TRADUCTIONS.containsKey(m.group(1))) oublies.add("page.html : " + m.group(1));
+        for (String nom : List.of("page.html", "page-tuiles.html")) {
+            String page = Files.readString(Path.of("src/main/resources/pano", nom));
+            for (Matcher m = Pattern.compile("\\{\\{(.+?)}}").matcher(page); m.find(); ) {
+                employes.add(m.group(1));
+                if (!Langue.TRADUCTIONS.containsKey(m.group(1))) oublies.add(nom + " : " + m.group(1));
+            }
         }
         assertEquals(List.of(), oublies, "à ajouter dans anglais.txt");
         assertEquals(List.of(), Langue.TRADUCTIONS.keySet().stream().filter(k -> !employes.contains(k)).toList(), "à retirer d'anglais.txt");

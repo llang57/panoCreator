@@ -31,8 +31,7 @@ final class PageWeb {
         try (InputStream flux = PageWeb.class.getResourceAsStream("page.html")) {
             modele = new String(flux.readAllBytes(), StandardCharsets.UTF_8);
         }
-        modele = TEXTE.matcher(modele).replaceAll(m -> Matcher.quoteReplacement(t(m.group(1))));
-        modele = modele.replace("@TITRE@", echapper(titre)).replace("@CHAMP@", "[%d, %d, %d, %d, %d]"
+        modele = traduire(modele).replace("@TITRE@", echapper(titre)).replace("@CHAMP@", "[%d, %d, %d, %d, %d]"
                 .formatted(champ.total(), champ.gauche(), champ.haut(), champ.largeur(), champ.hauteur()));
         int place = modele.indexOf("@IMAGE@");
         Path dossier = page.toAbsolutePath().getParent(), provisoire = Files.createTempFile(dossier, "page", ".tmp");
@@ -48,7 +47,13 @@ final class PageWeb {
         }
     }
 
-    private static String echapper(String texte) {
+    /** Remplace les textes entre doubles accolades d'un modèle de page par leur traduction. */
+    static String traduire(String modele) {
+        return TEXTE.matcher(modele).replaceAll(m -> Matcher.quoteReplacement(t(m.group(1))));
+    }
+
+    /** Texte sans danger dans une page. */
+    static String echapper(String texte) {
         return texte.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("@", "&#64;");
     }
 }
