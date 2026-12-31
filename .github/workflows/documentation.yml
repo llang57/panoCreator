@@ -1,4 +1,5 @@
-# À chaque modification de main : refait le wiki d'après le mode d'emploi, et la documentation du code (Javadoc).
+# À chaque modification de main : refait le wiki d'après le mode d'emploi, et la documentation du code (Javadoc), publiée sur
+# https://llang57.github.io/panoCreator/ (réglages du dépôt > Pages > Source : GitHub Actions).
 # Le wiki ne se corrige pas sur le site : ses pages seraient écrasées. Modifier docs/aide*.html, ou wiki/ pour l'accueil et l'installation.
 name: Documentation
 
@@ -42,6 +43,13 @@ jobs:
     name: Javadoc
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publier.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -50,8 +58,8 @@ jobs:
           java-version: 25
           cache: maven
       - run: mvn -B -ntp -Djavacpp.platform=linux-x86_64 compile javadoc:javadoc
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-pages-artifact@v5
         with:
-          name: javadoc
           path: target/reports/apidocs
-          if-no-files-found: error
+      - uses: actions/deploy-pages@v5
+        id: publier

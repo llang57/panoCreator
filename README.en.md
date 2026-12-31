@@ -455,9 +455,8 @@ to install it elsewhere; Java is not needed on the other computer.
 The code, its comments and the commits are in French. The texts of the interface are written in French in the code and
 translated by `src/main/resources/pano/anglais.txt`.
 
-`mvn javadoc:javadoc` writes the detailed code documentation, in French, to `target/reports/apidocs`. GitHub rebuilds it after each change
-([Actions](https://github.com/llang57/panoCreator/actions/workflows/documentation.yml), "Artifacts" section), as well as the wiki, from
-the user guide and the `wiki` folder.
+The [detailed code documentation](https://llang57.github.io/panoCreator/) (Javadoc, in French) is published after each change to `main`; `mvn javadoc:javadoc` writes it on
+your computer, to `target/reports/apidocs`. The wiki is rebuilt at the same time, from the user guide and the `wiki` folder.
 
 | Class | Role |
 |---|---|

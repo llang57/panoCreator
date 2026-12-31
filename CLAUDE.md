@@ -131,7 +131,7 @@ fait le parcours complet dans la vraie fenêtre : il a révélé l'arrêt du pro
   chaque modification de `main` (hors `.md`) et sur les branches `ci-*`, à utiliser pour les essais.
 - Nouvelle version : écrire `notes/vX.Y.Z.md`, changer la version dans `pom.xml`, puis envoyer l'étiquette `vX.Y.Z`,
   qui publie la Release. Ne le faire que sur demande.
-- `.github/workflows/documentation.yml` refait le wiki et la Javadoc à chaque modification de `main`. Le wiki vient de `docs/aide*.html` et des pages
+- `.github/workflows/documentation.yml` refait le wiki et la Javadoc (GitHub Pages, https://llang57.github.io/panoCreator/) à chaque modification de `main`. Le wiki vient de `docs/aide*.html` et des pages
   de `wiki/` (accueil, installation), par `wiki/generer.py` : ne rien corriger sur le site, ce serait écrasé. Une nouvelle rubrique de l'aide est à
   ranger dans `PAGES`.
 - `.github/workflows/notes.yml` recopie `notes/` dans les Releases publiées.

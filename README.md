@@ -455,9 +455,8 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 
 Les textes de l'interface sont écrits en français dans le code, et traduits par `src/main/resources/pano/anglais.txt`.
 
-`mvn javadoc:javadoc` écrit la documentation détaillée du code dans `target/reports/apidocs`. GitHub la refait à chaque modification
-([Actions](https://github.com/llang57/panoCreator/actions/workflows/documentation.yml), rubrique « Artifacts »), ainsi que le wiki, à partir
-du mode d'emploi et du dossier `wiki`.
+La [documentation détaillée du code](https://llang57.github.io/panoCreator/) (Javadoc) est publiée à chaque modification de `main` ; `mvn javadoc:javadoc` l'écrit sur votre poste,
+dans `target/reports/apidocs`. Le wiki est refait en même temps, à partir du mode d'emploi et du dossier `wiki`.
 
 | Classe | Rôle |
 |---|---|
