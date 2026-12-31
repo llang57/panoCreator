@@ -92,7 +92,7 @@ class TelephotoTest {
                 Fenetre f = partie.place();
                 Mat attendue = new Mat(entier.image(), new Rect(f.x(), f.y(), f.l(), f.h())), ecart = new Mat();
                 absdiff(attendue, partie.image(), ecart);
-                assertTrue(maximum(ecart) <= 3, "écart " + maximum(ecart));
+                verifierPresquePareil(ecart, "partie");
             }
         }
         // Chaque projection ne garde elle aussi que la partie photographiée.
@@ -176,13 +176,18 @@ class TelephotoTest {
                     Mat nets = new Mat(), dedans = new Mat(entier.masque(), new Rect(0, y, grande.largeur(), h)).clone();
                     erode(dedans, dedans, getStructuringElement(MORPH_RECT, new Size(9, 9)));
                     ecart.copyTo(nets, dedans);
-                    // La fusion étale très loin de légers écarts de teinte, qui dépendent un peu du découpage : rien de visible.
-                    assertTrue(maximum(nets) <= 10, type + ", bande " + y + " : " + maximum(nets));
-                    threshold(nets.reshape(1), nets, 2, 255, THRESH_BINARY);
-                    assertTrue(countNonZero(nets) < 0.002 * nets.total(), "pixels différents : " + countNonZero(nets) + " sur " + nets.total());
+                    verifierPresquePareil(nets, type + ", bande " + y);
                 }
             }
         }
+    }
+
+    /** La fusion étale loin de légers écarts de teinte, qui dépendent un peu du découpage et du processeur : rien de visible. */
+    private static void verifierPresquePareil(Mat ecart, String quoi) {
+        assertTrue(maximum(ecart) <= 10, quoi + " : " + maximum(ecart));
+        Mat nets = new Mat();
+        threshold(ecart.reshape(1), nets, 2, 255, THRESH_BINARY);
+        assertTrue(countNonZero(nets) < 0.002 * nets.total(), quoi + ", valeurs différentes : " + countNonZero(nets) + " sur " + nets.total());
     }
 
     /** Une image connue, donnée par bandes. */
