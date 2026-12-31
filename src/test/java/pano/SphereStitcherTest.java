@@ -505,7 +505,7 @@ class SphereStitcherTest {
         assertEquals(toutes.size(), calage.utilisees().size());
         assertEquals(photos.size(), calage.alignement().utilisees().size());
         assertEquals(FISHEYE.angleDeVue(), calage.alignement().objectif(0).angleDeVue(), 1);
-        try (var rendu = assembleur.apercu(calage, 1024, MUET)) {
+        try (var rendu = assembleur.apercu(calage, Fenetre.Zone.ENTIERE, 1024, MUET)) {
             assertTrue(rendu.couverture() > 0.97);
         }
         // Chaque curseur agit sur sa famille de tons, et presque pas sur l'opposée.

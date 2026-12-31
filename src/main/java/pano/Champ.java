@@ -18,6 +18,11 @@ record Champ(int total, int gauche, int haut, int largeur, int hauteur) {
         return new Champ(largeur, 0, 0, largeur, hauteur);
     }
 
+    /** Champ d'une partie de sphère. */
+    static Champ de(Fenetre f) {
+        return new Champ(f.largeur(), f.x(), f.y(), f.l(), f.h());
+    }
+
     /** Faute d'indication : 50° de haut, centré sur l'horizon, ou un tour entier si l'image est très allongée. */
     static Champ suppose(int largeur, int hauteur) {
         int total = Math.max(largeur, Math.max(2 * hauteur, hauteur * 360 / 50));

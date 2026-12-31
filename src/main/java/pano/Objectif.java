@@ -120,6 +120,14 @@ record Objectif(Type type, double focale, double k1, double k2, double cercle, d
         return Math.toDegrees(2 * type.angle(ideal(Math.min(0.5, cercle)) / focale));
     }
 
+    /** Plus grand angle, en radians, entre l'axe optique et un point d'une photo de cette taille ; un peu large. */
+    double demiAngle(int largeur, int hauteur) {
+        double cote = Math.max(largeur, hauteur), coin = Math.hypot(largeur / cote / 2 + Math.abs(dx), hauteur / cote / 2 + Math.abs(dy)), max = 0;
+        if (circulaire()) coin = Math.min(coin, cercle);
+        for (int k = 1; k <= 32; k++) max = Math.max(max, type.angle(ideal(coin * k / 32) / focale));      // la distorsion peut replier les coins
+        return Math.min(Math.PI, 1.02 * max + 0.002);
+    }
+
     /**
      * Table inverse : rapport entre rayon mesuré et rayon idéal, indexé par le carré du rayon idéal.
      * Hors de la table, le point est en dehors de la photo.

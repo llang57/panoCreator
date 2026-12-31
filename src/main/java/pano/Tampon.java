@@ -171,21 +171,20 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
                 t = new Tampon(t.cle, t.essai, t.contour, t.visee, d, t.forme, t.bas);
             }
             poses.add(t);
-            if (t.deplacement != null) zone.recouvrir(rendu, lecteur, cadrage.rotation(), t.deplacement);
+            if (t.deplacement != null) zone.recouvrir(rendu, lecteur, rendu, lecteur, cadrage.rotation(), t.deplacement, null);
         }
         return poses;
     }
 
     /** Lit la moyenne d'une petite surface du rendu, d'après une direction du repère du calage ; valeurs de 0 à 255. */
     private static final class Lecteur {
-        private final int l, h;
+        private final Fenetre f;
         private final ByteBuffer presence, image8;
         private final ShortBuffer image16;
         private final double[] rotation;
 
         Lecteur(RenduSpherique.Resultat rendu, double[] rotation) {
-            l = rendu.image().cols();
-            h = rendu.image().rows();
+            f = rendu.place();
             boolean profond = rendu.image().depth() == CV_16U;
             presence = rendu.masque().createBuffer();
             image8 = profond ? null : rendu.image().createBuffer();
@@ -196,12 +195,13 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         /** Faux si cette direction n'a pas été photographiée. */
         boolean lire(double[] direction, double[] bgr) {
             double[] d = Rotation.appliquer(rotation, direction);
-            double x = (Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5) * l - 0.5, y = (Math.atan2(d[1], Math.hypot(d[0], d[2])) / Math.PI + 0.5) * h - 0.5;
-            int x0 = (int) Math.floor(x), y0 = Math.clamp((int) Math.floor(y), 0, h - 2);
+            double x = f.colonne((Math.atan2(d[0], d[2]) / (2 * Math.PI) + 0.5) * f.largeur() - 0.5), y = (Math.atan2(d[1], Math.hypot(d[0], d[2])) / Math.PI + 0.5) * f.hauteur() - 0.5;
+            int l = f.l(), x0 = (int) Math.floor(x), y0 = Math.clamp((int) Math.floor(y), 0, f.hauteur() - 2);
+            if (y0 < f.y() || y0 + 1 >= f.y() + f.h() || !f.tour() && (x0 < 0 || x0 + 1 >= l)) return false;
             double fx = x - x0, fy = Math.clamp(y - y0, 0, 1);
             double[] s = new double[3];
             for (int k = 0; k < 4; k++) {
-                int p = (y0 + (k >> 1)) * l + Math.floorMod(x0 + (k & 1), l);
+                int p = (y0 - f.y() + (k >> 1)) * l + Math.floorMod(x0 + (k & 1), l);
                 if (presence.get(p) == 0) return false;
                 double w = ((k & 1) == 0 ? 1 - fx : fx) * ((k >> 1) == 0 ? 1 - fy : fy);
                 for (int c = 0; c < 3; c++) s[c] += w * (image8 != null ? image8.get(3 * p + c) & 0xFF : (image16.get(3 * p + c) & 0xFFFF) / 257.0);
@@ -465,12 +465,12 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         // ---- Copie ----
 
         /** Écart de couleur à ajouter à la copie : celui du pourtour, étalé régulièrement vers l'intérieur. */
-        private float[] raccord(Lecteur lecteur, double[] deplacement) {
+        private float[] raccord(Lecteur dessous, Lecteur origine, double[] deplacement) {
             float[] v = new float[3 * GROSSE * GROSSE], lisse = v.clone();
             boolean[] fixe = new boolean[GROSSE * GROSSE];
             bord.parallelStream().forEach(c -> {
                 double[] p = {position(c % GROSSE, GROSSE), position(c / GROSSE, GROSSE)}, d = direction(p[0], p[1]), e = Rotation.appliquer(deplacement, avant(p));
-                double[] a = moyenne(lecteur, d), b = recouvert(e) ? null : moyenne(lecteur, e);
+                double[] a = moyenne(dessous, d), b = recouvert(e) ? null : moyenne(origine, e);
                 if (a == null || b == null) return;
                 fixe[c] = true;
                 for (int k = 0; k < 3; k++) v[3 * c + k] = (float) (a[k] - b[k]);
@@ -512,13 +512,28 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         private record Morceau(int y, float[] opacite, float[] raccord, Mat copie, Mat presence) {
         }
 
-        void recouvrir(RenduSpherique.Resultat rendu, Lecteur lecteur, double[] rotation, double[] deplacement) {
-            float[] raccord = raccord(lecteur, deplacement);
-            int l = rendu.image().cols(), h = rendu.image().rows();
-            double[] c = Rotation.appliquer(rotation, centre), inverse = Rotation.transposee(rotation), source = Rotation.produit(rotation, deplacement);
+        /** Directions de l'image de sortie où la copie est prise. */
+        List<double[]> origine(double[] rotation, double[] deplacement) {
+            double[] source = Rotation.produit(rotation, deplacement);
+            List<double[]> d = new ArrayList<>();
+            for (int k = 0; k < 17 * 17; k++)
+                d.add(Rotation.appliquer(source, avant(new double[]{etendue * (k % 17 / 8.0 - 1), etendue * (k / 17 / 8.0 - 1)})));
+            return d;
+        }
+
+        /**
+         * @param dessous lit {@code rendu}
+         * @param source  partie du rendu où la copie est prise, que lit {@code copie}
+         * @param touches reçoit 255 là où un pixel a changé ; null si cela n'intéresse personne
+         */
+        void recouvrir(RenduSpherique.Resultat rendu, Lecteur dessous, RenduSpherique.Resultat source, Lecteur origine, double[] rotation, double[] deplacement, Mat touches) {
+            float[] raccord = raccord(dessous, origine, deplacement);
+            Fenetre f = rendu.place(), q = source.place();
+            int l = f.l(), h = f.hauteur();
+            double[] c = Rotation.appliquer(rotation, centre), inverse = Rotation.transposee(rotation), versSource = Rotation.produit(rotation, deplacement);
             double angle = Math.atan(etendue * Math.sqrt(2)), limite = Math.cos(angle), lat = Math.asin(Math.clamp(c[1], -1, 1));
-            int haut = Math.max(0, (int) ((Math.max(-Math.PI / 2, lat - angle) / Math.PI + 0.5) * h) - 1);
-            int bas = Math.min(h, (int) ((Math.min(Math.PI / 2, lat + angle) / Math.PI + 0.5) * h) + 2);
+            int haut = Math.max(f.y(), (int) ((Math.max(-Math.PI / 2, lat - angle) / Math.PI + 0.5) * h) - 1);
+            int bas = Math.min(f.y() + f.h(), (int) ((Math.min(Math.PI / 2, lat + angle) / Math.PI + 0.5) * h) + 2);
             try (PointerScope memoire = new PointerScope()) {
                 // Tout lire avant d'écrire : l'endroit copié peut toucher la zone à recouvrir.
                 List<Morceau> morceaux = new ArrayList<>();
@@ -532,7 +547,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
                         double phi = ((premiere + j + 0.5) / h - 0.5) * Math.PI, cos = Math.cos(phi), sin = Math.sin(phi);
                         int trouves = 0;
                         for (int i = 0; i < l; i++) {
-                            double lon = ((i + 0.5) / l - 0.5) * 2 * Math.PI;
+                            double lon = ((f.x() + i + 0.5) / f.largeur() - 0.5) * 2 * Math.PI;
                             double[] d = {cos * Math.sin(lon), sin, cos * Math.cos(lon)};
                             if (Rotation.scalaire(c, d) < limite) continue;
                             double[] base = Rotation.appliquer(inverse, d), p = aPlat(base);
@@ -542,26 +557,27 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
                             a[j * l + i] = o;
                             double gi = (p[0] / etendue + 1) / 2 * (GROSSE - 1), gj = (p[1] / etendue + 1) / 2 * (GROSSE - 1);
                             for (int k = 0; k < 3; k++) ecart[3 * (j * l + i) + k] = (float) entre(raccord, GROSSE, 3, k, gi, gj);
-                            double[] s = Rotation.appliquer(source, avant(p));
-                            vx[i] = (float) ((Math.atan2(s[0], s[2]) / (2 * Math.PI) + 0.5) * l - 0.5);
-                            vy[i] = (float) Math.clamp((Math.atan2(s[1], Math.hypot(s[0], s[2])) / Math.PI + 0.5) * h - 0.5, 1, h - 3);
+                            double[] s = Rotation.appliquer(versSource, avant(p));
+                            vx[i] = (float) q.colonne((Math.atan2(s[0], s[2]) / (2 * Math.PI) + 0.5) * q.largeur() - 0.5);
+                            vy[i] = (float) ((Math.atan2(s[1], Math.hypot(s[0], s[2])) / Math.PI + 0.5) * q.hauteur() - 0.5 - q.y());
+                            if (q.tour()) vy[i] = Math.clamp(vy[i], 1, q.h() - 3);
                         }
                         bx.put(j * l, vx);
                         by.put(j * l, vy);
                         return trouves;
                     }).sum() > 0;
                     if (!utile) continue;
-                    remap(rendu.image(), copie, mx, my, INTER_CUBIC, BORDER_WRAP, Scalar.BLACK);
-                    remap(rendu.masque(), presence, mx, my, INTER_NEAREST, BORDER_WRAP, Scalar.BLACK);
-                    morceaux.add(new Morceau(premiere, a, ecart, copie, presence));
+                    remap(source.image(), copie, mx, my, INTER_CUBIC, q.tour() ? BORDER_WRAP : BORDER_REPLICATE, Scalar.BLACK);
+                    remap(source.masque(), presence, mx, my, INTER_NEAREST, q.tour() ? BORDER_WRAP : BORDER_CONSTANT, Scalar.BLACK);
+                    morceaux.add(new Morceau(premiere - f.y(), a, ecart, copie, presence));
                 }
-                for (Morceau m : morceaux) ecrire(m, rendu, l);
+                for (Morceau m : morceaux) ecrire(m, rendu, l, touches);
             }
         }
 
-        private static void ecrire(Morceau m, RenduSpherique.Resultat rendu, int l) {
+        private static void ecrire(Morceau m, RenduSpherique.Resultat rendu, int l, Mat touches) {
             boolean profond = rendu.image().depth() == CV_16U;
-            ByteBuffer present = rendu.masque().createBuffer(), copiable = m.presence.createBuffer();
+            ByteBuffer present = rendu.masque().createBuffer(), copiable = m.presence.createBuffer(), change = touches == null ? null : touches.createBuffer();
             ByteBuffer dessous8 = profond ? null : rendu.image().createBuffer(), dessus8 = profond ? null : m.copie.createBuffer();
             ShortBuffer dessous16 = profond ? rendu.image().createBuffer() : null, dessus16 = profond ? m.copie.createBuffer() : null;
             IntStream.range(0, m.opacite.length).parallel().forEach(i -> {
@@ -576,6 +592,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
                             + Math.clamp((dessus8.get(t) & 0xFF) + m.raccord[t], 0f, 255f) * a));
                 }
                 present.put(p, (byte) 255);
+                if (change != null) change.put(p, (byte) 255);
             });
         }
     }

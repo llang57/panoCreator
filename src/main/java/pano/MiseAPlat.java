@@ -82,12 +82,49 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
         return Math.toRadians(65 + 45 * Math.min(1, recul()));
     }
 
-    /** Taille en pixels de l'image tirée d'un rendu large de {@code largeur} pixels. */
+    /** Taille en pixels de l'image entière tirée d'une sphère large de {@code largeur} pixels. */
     int[] taille(int largeur) {
-        if (directe()) return new int[]{largeur, largeur / 2};
+        return cible(largeur, Fenetre.Zone.ENTIERE, COTE_MAX).taille();
+    }
+
+    /**
+     * Partie {@code zone} de l'image tirée d'une sphère large de {@code largeur} pixels. Elle n'a jamais plus de pixels qu'une
+     * sphère large de {@code largeurMax}, 0 pour ne pas la limiter.
+     */
+    Fenetre cible(int largeur, Fenetre.Zone zone, int largeurMax) {
+        if (directe()) return zone.dans(largeur, largeur / 2);
         double finesse = planete() ? 0.5 : 1;                // une planète est agrandie deux fois à l'horizon
-        double focale = Math.min(finesse * largeur / (2 * Math.PI), COTE_MAX / (2 * Math.max(demiLargeur(), demiHauteur())));
-        return new int[]{2 * (int) Math.round(focale * demiLargeur()), 2 * (int) Math.round(focale * demiHauteur())};
+        double focale = finesse * largeur / (2 * Math.PI);
+        if (largeurMax > 0)
+            focale = Math.min(focale, zone.entiere() ? COTE_MAX / (2 * Math.max(demiLargeur(), demiHauteur()))
+                    : zone.echelle(2 * demiLargeur(), 2 * demiHauteur(), largeurMax / 2.0 * largeurMax, RenduSpherique.COTE_MAX));
+        return zone.dans(2 * (int) Math.round(focale * demiLargeur()), 2 * (int) Math.round(focale * demiHauteur()));
+    }
+
+    /** Partie de l'image où ce rendu a des pixels ; élargie si le centre choisi doit rester au milieu. */
+    Fenetre.Zone zone(RenduSpherique.Resultat rendu, Cadrage cadrage) {
+        Fenetre f = rendu.place();
+        if (directe()) return f.zone();
+        if (f.entiere()) return Fenetre.Zone.ENTIERE;
+        int pas = Math.max(1, Math.max(f.l(), f.h()) / 400);
+        double g = 1, h = 1, d = 0, b = 0;
+        try (UByteIndexer m = rendu.masque().createIndexer()) {
+            for (int j = 0; j < f.h(); j += pas)
+                for (int i = 0; i < f.l(); i += pas) {
+                    if (m.get(j, i) == 0) continue;
+                    double lon = ((f.x() + i + 0.5) / f.largeur() - 0.5) * 2 * Math.PI, lat = ((f.y() + j + 0.5) / f.hauteur() - 0.5) * Math.PI;
+                    double[] p = versImage(lon, lat);
+                    if (p == null) p = new double[]{lon < 0 ? 0 : 1, lat < 0 ? 0 : 1};      // la vue continue jusqu'au bord de l'image
+                    g = Math.min(g, p[0]);
+                    d = Math.max(d, p[0]);
+                    h = Math.min(h, p[1]);
+                    b = Math.max(b, p[1]);
+                }
+        }
+        if (d <= g || b <= h) return Fenetre.Zone.ENTIERE;
+        double x = 0.03 * (d - g), y = 0.03 * (b - h);        // entre deux points examinés
+        return new Fenetre.Zone(Math.max(0, g - x), Math.max(0, h - y), Math.min(1, d + x), Math.min(1, b + y))
+                .centrer(cadrage.centreHorizontal(), cadrage.centreVertical());
     }
 
     /** Longitude et latitude, en radians, y en bas, du point (x, y) de l'image. */
@@ -171,17 +208,19 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
     }
 
     /** Part de la surface photographiée que cette projection laisse hors de l'image, entre 0 et 1. */
-    double perte(Mat masque) {
+    double perte(RenduSpherique.Resultat rendu) {
         if (directe() || planete()) return 0;
+        Mat masque = rendu.masque();
+        Fenetre f = rendu.place();
         double total = 0, perdue = 0;
         int pas = Math.max(1, masque.cols() / 512);
         try (UByteIndexer m = masque.createIndexer()) {
             for (int j = pas / 2; j < masque.rows(); j += pas) {
-                double lat = ((j + 0.5) / masque.rows() - 0.5) * Math.PI, poids = Math.cos(lat);
+                double lat = ((f.y() + j + 0.5) / f.hauteur() - 0.5) * Math.PI, poids = Math.cos(lat);
                 for (int i = pas / 2; i < masque.cols(); i += pas) {
                     if (m.get(j, i) == 0) continue;
                     total += poids;
-                    if (!montre(((i + 0.5) / masque.cols() - 0.5) * 2 * Math.PI, lat)) perdue += poids;
+                    if (!montre(((f.x() + i + 0.5) / f.largeur() - 0.5) * 2 * Math.PI, lat)) perdue += poids;
                 }
             }
         }
@@ -189,25 +228,40 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
     }
 
     /** Largeur, en degrés, de la vue symétrique qui contiendrait toutes les photos. */
-    static double etendue(Mat masque) {
+    static double etendue(RenduSpherique.Resultat rendu) {
+        Mat masque = rendu.masque();
+        Fenetre f = rendu.place();
         int l = masque.cols(), h = masque.rows(), pas = Math.max(1, l / 1024);
+        double demi = 0;
         try (UByteIndexer m = masque.createIndexer()) {
-            for (int i = 0; i < l / 2; i += pas)
-                for (int j = 0; j < h; j += pas)
-                    if (m.get(j, i) != 0 || m.get(j, l - 1 - i) != 0) return 360.0 * (l - 2 * i) / l;
+            for (int i = 0; i < l; i += pas) {
+                double ecart = Math.max(f.largeur() / 2.0 - f.x() - i, f.x() + i + 1 - f.largeur() / 2.0);
+                for (int j = 0; j < h && ecart > demi; j += pas) if (m.get(j, i) != 0) demi = ecart;
+            }
         }
-        return 0;
+        return Math.min(360, 720 * demi / f.largeur());
     }
 
-    /** Convertit le rendu, qui est alors libéré ; le renvoie tel quel si la projection est directe. */
+    /** Convertit un rendu entier, qui est alors libéré ; le renvoie tel quel si la projection est directe. */
     RenduSpherique.Resultat appliquer(RenduSpherique.Resultat rendu) {
+        return appliquer(rendu, Cadrage.NEUTRE, COTE_MAX);
+    }
+
+    /** Convertit le rendu, qui est alors libéré ; {@code largeurMax} limite les pixels comme dans {@link #cible}. */
+    RenduSpherique.Resultat appliquer(RenduSpherique.Resultat rendu, Cadrage cadrage, int largeurMax) {
         if (directe()) return rendu;
+        try (rendu) {
+            return convertir(rendu, cible(rendu.place().largeur(), zone(rendu, cadrage), largeurMax));
+        }
+    }
+
+    /** Calcule la partie {@code f} de l'image ; ce que le rendu ne contient pas reste noir. */
+    RenduSpherique.Resultat convertir(RenduSpherique.Resultat rendu, Fenetre f) {
         double demiLargeur = demiLargeur(), demiHauteur = demiHauteur();
         Mat image = new Mat(), masque = new Mat();            // survivent à la portée ci-dessous
-        try (rendu; PointerScope memoire = new PointerScope()) {
-            int l0 = rendu.image().cols(), h0 = rendu.image().rows();
-            int[] taille = taille(l0);
-            int l = taille[0], h = taille[1];
+        try (PointerScope memoire = new PointerScope()) {
+            Fenetre place = rendu.place();
+            int l = f.l(), h = f.h();
             image.create(h, l, rendu.image().type());
             masque.create(h, l, CV_8U);
             for (int debut = 0; debut < h; debut += TRANCHE) {
@@ -218,22 +272,23 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
                     IntStream.range(0, lignes).parallel().forEach(j -> {
                         double[] d = new double[2];
                         float[] vx = new float[l], vy = new float[l];
-                        double y = ((premiere + j + 0.5) / h * 2 - 1) * demiHauteur;
+                        double y = ((f.y() + premiere + j + 0.5) / f.hauteur() * 2 - 1) * demiHauteur;
                         for (int i = 0; i < l; i++) {
-                            versSphere(((i + 0.5) / l * 2 - 1) * demiLargeur, y, d);
-                            vx[i] = (float) ((d[0] / (2 * Math.PI) + 0.5) * l0 - 0.5);
+                            versSphere(((f.x() + i + 0.5) / f.largeur() * 2 - 1) * demiLargeur, y, d);
+                            vx[i] = (float) place.colonne((d[0] / (2 * Math.PI) + 0.5) * place.largeur() - 0.5);
+                            vy[i] = (float) ((d[1] / Math.PI + 0.5) * place.hauteur() - 0.5 - place.y());
                             // Le raccord ±180° impose BORDER_WRAP, qui mêlerait le sol au ciel aux pôles.
-                            vy[i] = (float) Math.clamp((d[1] / Math.PI + 0.5) * h0 - 0.5, 1, h0 - 3);
+                            if (place.tour()) vy[i] = Math.clamp(vy[i], 1, place.h() - 3);
                         }
                         bx.put(j * l, vx);
                         by.put(j * l, vy);
                     });
                     Range bande = new Range(debut, debut + lignes);
-                    remap(rendu.image(), image.rowRange(bande), mx, my, INTER_CUBIC, BORDER_WRAP, Scalar.BLACK);
-                    remap(rendu.masque(), masque.rowRange(bande), mx, my, INTER_NEAREST, BORDER_WRAP, Scalar.BLACK);
+                    remap(rendu.image(), image.rowRange(bande), mx, my, INTER_CUBIC, place.tour() ? BORDER_WRAP : BORDER_REPLICATE, Scalar.BLACK);
+                    remap(rendu.masque(), masque.rowRange(bande), mx, my, INTER_NEAREST, place.tour() ? BORDER_WRAP : BORDER_CONSTANT, Scalar.BLACK);
                 }
             }
-            return new RenduSpherique.Resultat(image, masque, rendu.couverture(), rendu.bouches());
+            return new RenduSpherique.Resultat(image, masque, rendu.couverture(), rendu.bouches(), f);
         }
     }
 }

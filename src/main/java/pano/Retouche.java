@@ -100,6 +100,7 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
     /** Repose l'image retouchée sur le rendu, modifié sur place ; renvoie le rendu avec sa nouvelle couverture. */
     RenduSpherique.Resultat poser(RenduSpherique.Resultat rendu, Cadrage cadrage, Mat retouchee) {
         double[] versVue = Rotation.transposee(Rotation.produit(cadrage.rotation(), rotation));
+        Fenetre f = rendu.place();
         int l = rendu.image().cols(), h = rendu.image().rows(), cl = retouchee.cols(), ch = retouchee.rows();
         boolean profond = rendu.image().depth() == CV_16U;
         double[] couverts = new double[h];
@@ -118,9 +119,9 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
                     float[] opacite = new float[lignes * l];
                     IntStream.range(0, lignes).parallel().forEach(j -> {
                         float[] vx = new float[l], vy = new float[l];
-                        double lat = ((premiere + j + 0.5) / h - 0.5) * Math.PI, cos = Math.cos(lat), sin = Math.sin(lat);
+                        double lat = ((f.y() + premiere + j + 0.5) / f.hauteur() - 0.5) * Math.PI, cos = Math.cos(lat), sin = Math.sin(lat);
                         for (int i = 0; i < l; i++) {
-                            double lon = ((i + 0.5) / l - 0.5) * 2 * Math.PI;
+                            double lon = ((f.x() + i + 0.5) / f.largeur() - 0.5) * 2 * Math.PI;
                             double[] d = Rotation.appliquer(versVue, new double[]{cos * Math.sin(lon), sin, cos * Math.cos(lon)});
                             if (d[2] <= 0) continue;
                             double x = d[0] / d[2], y = d[1] / d[2], bord = (1 - Math.max(Math.abs(x), Math.abs(y))) / 2;
@@ -143,7 +144,7 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
             somme += poids * couverts[y];
             total += poids;
         }
-        return new RenduSpherique.Resultat(rendu.image(), rendu.masque(), somme / total, rendu.bouches());
+        return new RenduSpherique.Resultat(rendu.image(), rendu.masque(), somme / total, rendu.bouches(), f);
     }
 
     private static void fondre(RenduSpherique.Resultat rendu, Mat posee, float[] opacite, int premiere, int lignes, int l,

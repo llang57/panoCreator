@@ -109,12 +109,13 @@ class ProjectionSortieTest {
                 for (int y = H / 2 - H / 9; y < H / 2 + H / 9; y++)
                     for (int x = L / 2 - L * 100 / 360; x < L / 2 + L * 100 / 360; x++) m.put(y, x, 255);
             }
-            assertEquals(0, new MiseAPlat(ProjectionSortie.CYLINDRIQUE).perte(masque), 1e-9);
-            assertEquals(0, new MiseAPlat(ProjectionSortie.PANINI).perte(masque), 1e-9);
-            assertEquals(0.35, new MiseAPlat(ProjectionSortie.PLANE).perte(masque), 0.02);      // 130° gardés sur 200°
-            assertEquals(0.5, new MiseAPlat(ProjectionSortie.CYLINDRIQUE, 100).perte(masque), 0.02);
-            assertEquals(200, MiseAPlat.etendue(masque), 1);
-            for (var p : ProjectionSortie.POUR_SPHERE) assertEquals(0, new MiseAPlat(p).perte(masque));
+            var rendu = new RenduSpherique.Resultat(masque, masque, 1);
+            assertEquals(0, new MiseAPlat(ProjectionSortie.CYLINDRIQUE).perte(rendu), 1e-9);
+            assertEquals(0, new MiseAPlat(ProjectionSortie.PANINI).perte(rendu), 1e-9);
+            assertEquals(0.35, new MiseAPlat(ProjectionSortie.PLANE).perte(rendu), 0.02);      // 130° gardés sur 200°
+            assertEquals(0.5, new MiseAPlat(ProjectionSortie.CYLINDRIQUE, 100).perte(rendu), 0.02);
+            assertEquals(200, MiseAPlat.etendue(rendu), 1);
+            for (var p : ProjectionSortie.POUR_SPHERE) assertEquals(0, new MiseAPlat(p).perte(rendu));
         }
     }
 

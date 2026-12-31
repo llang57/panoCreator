@@ -1,5 +1,9 @@
 package pano;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /** Projette une direction de l'espace sur une photo de dimensions données. */
 final class Projection {
 
@@ -9,6 +13,15 @@ final class Projection {
     private final Objectif.Inverse inverse;
     private final double cote, cx, cy;
     private final int largeur, hauteur;
+    private final double ouverture, cosinus;
+
+    /** Les photos d'un même objectif partagent sa table, longue à calculer. */
+    private static final Map<Objectif, Objectif.Inverse> TABLES = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Objectif, Objectif.Inverse> plusAncienne) {
+            return size() > 32;
+        }
+    });
 
     /** Prépare la projection d'une photo de cette taille. */
     Projection(Objectif objectif, double[] rotation, int largeur, int hauteur) {
@@ -16,12 +29,24 @@ final class Projection {
         this.type = objectif.type();
         this.focale = objectif.focale();
         this.cercle = objectif.cercle();
-        this.inverse = objectif.inverse();
+        this.inverse = TABLES.computeIfAbsent(objectif, Objectif::inverse);
         this.largeur = largeur;
         this.hauteur = hauteur;
         this.cote = Math.max(largeur, hauteur);
         this.cx = largeur / 2.0 + objectif.dx() * cote;
         this.cy = hauteur / 2.0 + objectif.dy() * cote;
+        this.ouverture = objectif.demiAngle(largeur, hauteur);
+        this.cosinus = Math.cos(ouverture);
+    }
+
+    /** Partie de la sphère, large de {@code total} pixels, qui contient toute la photo. */
+    Fenetre fenetre(int total) {
+        return Fenetre.autour(new double[]{r[2], r[5], r[8]}, ouverture, total);
+    }
+
+    /** Faux, sans long calcul, pour la plupart des directions que la photo ne montre pas. */
+    boolean proche(double x, double y, double z) {
+        return r[2] * x + r[5] * y + r[8] * z >= cosinus;
     }
 
     /**

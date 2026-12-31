@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -34,8 +35,10 @@ class RenduSpherique {
     private static final int MARGE = 96;         // contexte nécessaire à la fusion autour de chaque zone
     private static final int TRANCHE = 128;
     private static final int VIDE = Coutures.VIDE;
-    /** Le rang de la photo est gardé sur un octet, où {@link Coutures#VIDE} prend une valeur. */
-    static final int PHOTOS_MAX = 254;
+    /** Au-delà, les photos réduites ne tiendraient plus en mémoire. */
+    static final int PHOTOS_MAX = 1000;
+    /** Côté au-delà duquel OpenCV refuse de projeter une image. */
+    static final int COTE_MAX = 30_000;
 
     /** Fournit une photo à la demande, pour ne pas toutes les garder en mémoire. */
     @FunctionalInterface
@@ -48,9 +51,15 @@ class RenduSpherique {
      * @param masque     255 là où une photo est présente, 0 ailleurs
      * @param couverture part de la sphère couverte par les photos, entre 0 et 1
      * @param bouches    nombre de fentes comblées entre les photos
+     * @param place      partie de l'image entière qui a été calculée
      */
-    record Resultat(Mat image, Mat masque, double couverture, int bouches) implements AutoCloseable {
-        /** Sans fente comblée. */
+    record Resultat(Mat image, Mat masque, double couverture, int bouches, Fenetre place) implements AutoCloseable {
+        /** Image entière. */
+        Resultat(Mat image, Mat masque, double couverture, int bouches) {
+            this(image, masque, couverture, bouches, Fenetre.entiere(masque.cols(), masque.rows()));
+        }
+
+        /** Image entière, sans fente comblée. */
         Resultat(Mat image, Mat masque, double couverture) {
             this(image, masque, couverture, 0);
         }
@@ -62,7 +71,7 @@ class RenduSpherique {
         }
     }
 
-    /** Largeur qui conserve la définition de la photo la plus fine, limitée à {@code maximum}. */
+    /** Largeur de la sphère entière qui conserve la définition de la photo la plus fine, limitée à {@code maximum}. */
     static int largeurIdeale(AlignementSpherique.Resultat alignement, int[][] tailles, int maximum) {
         double focale = alignement.utilisees().stream()          // en pixels
                 .mapToDouble(i -> alignement.objectif(i).focale() * Math.max(tailles[i][0], tailles[i][1])).max().orElse(0);
@@ -70,19 +79,39 @@ class RenduSpherique {
     }
 
     /**
+     * Largeur de la sphère entière quand on n'en calcule qu'une partie : celle-ci a droit à autant de pixels qu'une sphère
+     * large de {@code largeurMax}, sans dépasser {@code cote} pixels de côté.
+     */
+    static int largeurIdeale(AlignementSpherique.Resultat alignement, int[][] tailles, Fenetre.Zone zone, int largeurMax, int cote) {
+        return largeurIdeale(alignement, tailles, zone.entiere() ? largeurMax
+                : (int) Math.min(1 << 24, zone.echelle(largeurMax, largeurMax / 2.0, largeurMax / 2.0 * largeurMax, cote) * largeurMax));
+    }
+
+    /**
      * @param tailles largeur et hauteur de chaque photo telle que fournie par la source
+     * @param f       partie de la sphère à calculer
      * @param fin     résultat en 16 bits par couleur plutôt que 8
      */
     Resultat dessiner(Source source, int[][] tailles, AlignementSpherique.Resultat alignement,
-                      Exposition exposition, Coutures coutures, int largeur, boolean fin, Suivi suivi) throws IOException {
-        int hauteur = largeur / 2, n = tailles.length;
+                      Exposition exposition, Coutures coutures, Fenetre f, boolean fin, Suivi suivi) throws IOException {
+        var brut = assembler(source, tailles, alignement, exposition, coutures, f, fin, suivi);
+        int bouches = Bouchage.boucher(brut.image, brut.masque, f.tour());
+        return bouches == 0 ? brut : new Resultat(brut.image, brut.masque, couverture(brut.masque, f), bouches, f);
+    }
+
+    /** Comme {@link #dessiner}, sans combler les fentes. */
+    Resultat assembler(Source source, int[][] tailles, AlignementSpherique.Resultat alignement,
+                       Exposition exposition, Coutures coutures, Fenetre f, boolean fin, Suivi suivi) throws IOException {
+        int n = tailles.length, l = f.l(), h = f.h(), debord = f.tour() ? DEBORD : 0;
         Projection[] projections = new Projection[n];
-        for (int i = 0; i < n; i++)
-            if (alignement.rotations()[i] != null)
-                projections[i] = new Projection(alignement.objectif(i), alignement.rotations()[i], tailles[i][0], tailles[i][1]);
-        double[] sin = new double[largeur], cos = new double[largeur];
-        for (int x = 0; x < largeur; x++) {
-            double lon = ((x + 0.5) / largeur - 0.5) * 2 * Math.PI;
+        for (int i = 0; i < n; i++) {
+            if (alignement.rotations()[i] == null) continue;
+            Projection p = new Projection(alignement.objectif(i), alignement.rotations()[i], tailles[i][0], tailles[i][1]);
+            if (p.fenetre(f.largeur()).touche(f)) projections[i] = p;
+        }
+        double[] sin = new double[l], cos = new double[l];
+        for (int x = 0; x < l; x++) {
+            double lon = ((f.x() + x + 0.5) / f.largeur() - 0.5) * 2 * Math.PI;
             sin[x] = Math.sin(lon);
             cos[x] = Math.cos(lon);
         }
@@ -91,65 +120,74 @@ class RenduSpherique {
         double couverture;
         try (PointerScope memoire = new PointerScope()) {
             suivi.etape(t("Répartition des photos…"), 0);
-            Mat zones = new Mat(hauteur, largeur, CV_8U);
-            couverture = repartir(projections, coutures, zones.createBuffer(), sin, cos, largeur, hauteur);
+            Mat zones = new Mat(h, l, CV_16U);
+            couverture = repartir(projections, coutures, zones.createBuffer(), sin, cos, f);
 
-            compare(zones, new Mat(new Size(1, 1), CV_8U, Scalar.all(VIDE)), presence, CMP_NE);
+            compare(zones, new Mat(new Size(1, 1), CV_16U, Scalar.all(VIDE)), presence, CMP_NE);
 
             MultiBandBlender fusion = new MultiBandBlender(0, BANDES, CV_32F);
-            fusion.prepare(new Rect(0, 0, largeur + 2 * DEBORD, hauteur));
+            fusion.prepare(new Rect(0, 0, l + 2 * debord, h));
+            List<List<int[]>> cadres = cadres(zones.createBuffer(), n, l, h, debord);
             for (int i = 0; i < n; i++) {
-                if (projections[i] == null) continue;
                 suivi.etape(t("Projection de la photo {0} sur {1}…", (i + 1), n), 0.05 + 0.8 * i / n);
-                List<int[]> cadres = cadres(zones.createBuffer(), i, largeur, hauteur);
-                if (cadres.isEmpty()) continue;
+                if (cadres.get(i).isEmpty()) continue;
                 try (PointerScope parPhoto = new PointerScope()) {
                     Mat photo = source.photo(i);
-                    for (int[] c : cadres)
-                        projeter(photo, projections[i], exposition, i, zones, c, sin, cos, largeur, hauteur, fusion);
+                    for (int[] c : cadres.get(i)) projeter(photo, projections[i], exposition, i, zones, c, sin, cos, f, debord, fusion);
                 }
             }
             suivi.etape(t("Fusion…"), 0.87);
             Mat fusionnee = new Mat(), masque = new Mat();
             fusion.blend(fusionnee, masque);
-            new Mat(fusionnee, new Rect(DEBORD, 0, largeur, hauteur))
+            new Mat(fusionnee, new Rect(debord, 0, l, h))
                     .convertTo(resultat, fin ? CV_16U : CV_8U, (fin ? 65535.0 / 255 : 1) / PRECISION, 0);
         }
-        int bouches = Bouchage.boucher(resultat, presence, true);
-        return new Resultat(resultat, presence, bouches == 0 ? couverture : couverture(presence), bouches);
+        return new Resultat(resultat, presence, couverture, 0, f);
     }
 
-    /** Part de la sphère où le masque est plein. */
-    static double couverture(Mat masque) {
-        int l = masque.cols(), h = masque.rows();
-        double pleins = 0, total = 0;
-        for (int y = 0; y < h; y++) {
-            double poids = Math.cos(((y + 0.5) / h - 0.5) * Math.PI);
-            total += poids;
+    /** Part de la sphère où le masque est plein, celui-ci n'en montrant que la partie {@code f}. */
+    static double couverture(Mat masque, Fenetre f) {
+        double pleins = 0;
+        for (int y = 0; y < f.h(); y++)
             try (Mat ligne = masque.row(y)) {
-                pleins += poids * countNonZero(ligne) / l;
+                pleins += poids(f.y() + y, f.hauteur()) * countNonZero(ligne) / f.largeur();
             }
-        }
-        return pleins / total;
+        return pleins / total(f.hauteur());
+    }
+
+    /** Surface relative d'une ligne de la sphère. */
+    private static double poids(int ligne, int hauteur) {
+        return Math.cos(((ligne + 0.5) / hauteur - 0.5) * Math.PI);
+    }
+
+    private static double total(int hauteur) {
+        double total = 0;
+        for (int y = 0; y < hauteur; y++) total += poids(y, hauteur);
+        return total;
     }
 
     /**
      * Agrandit la carte des raccords à la taille finale, avec des frontières lissées ;
      * renvoie la part couverte (pondérée par la surface).
      */
-    private static double repartir(Projection[] projections, Coutures coutures, ByteBuffer zones,
-                                   double[] sin, double[] cos, int largeur, int hauteur) {
-        double[] couverts = new double[hauteur];
-        IntStream.range(0, hauteur).parallel().forEach(ligne -> {
-            double lat = ((ligne + 0.5) / hauteur - 0.5) * Math.PI, y = Math.sin(lat), rayon = Math.cos(lat);
-            double cy = (ligne + 0.5) * coutures.hauteur() / hauteur - 0.5;
+    private static double repartir(Projection[] projections, Coutures coutures, ShortBuffer zones,
+                                   double[] sin, double[] cos, Fenetre f) {
+        int l = f.l(), h = f.h();
+        double[] couverts = new double[h];
+        Fenetre[] places = Arrays.stream(projections).map(p -> p == null ? null : p.fenetre(f.largeur())).toArray(Fenetre[]::new);
+        IntStream.range(0, h).parallel().forEach(rang -> {
+            int ligne = f.y() + rang;
+            double lat = ((ligne + 0.5) / f.hauteur() - 0.5) * Math.PI, y = Math.sin(lat), rayon = Math.cos(lat);
+            double cy = (ligne + 0.5) * coutures.hauteur() / f.hauteur() - 0.5;
             int y0 = (int) Math.floor(cy), haut = Math.max(0, y0), bas = Math.min(coutures.hauteur() - 1, y0 + 1);
+            int[] presentes = IntStream.range(0, projections.length)
+                    .filter(i -> places[i] != null && ligne >= places[i].y() && ligne < places[i].y() + places[i].h()).toArray();
             double[] point = new double[3], poids = new double[4];
             int[] candidats = new int[4];
-            byte[] sortie = new byte[largeur];
+            short[] sortie = new short[l];
             int compte = 0;
-            for (int x = 0; x < largeur; x++) {
-                double cx = (x + 0.5) * coutures.largeur() / largeur - 0.5, fx = cx - Math.floor(cx), fy = cy - y0;
+            for (int x = 0; x < l; x++) {
+                double cx = (f.x() + x + 0.5) * coutures.largeur() / f.largeur() - 0.5, fx = cx - Math.floor(cx), fy = cy - y0;
                 int gauche = Math.floorMod((int) Math.floor(cx), coutures.largeur()), droite = (gauche + 1) % coutures.largeur();
                 candidats[0] = coutures.zone(gauche, haut);
                 candidats[1] = coutures.zone(droite, haut);
@@ -163,7 +201,7 @@ class RenduSpherique {
                 int choix = VIDE;
                 for (int k = 0; k < 4; k++) {
                     int c = candidats[k];
-                    if (c == VIDE || c == choix) continue;
+                    if (c == VIDE || c == choix || projections[c] == null) continue;
                     double total = 0;
                     for (int m = 0; m < 4; m++) if (candidats[m] == c) total += poids[m];
                     if (total > max && projections[c].projeter(dx, y, dz, point)) {
@@ -172,9 +210,9 @@ class RenduSpherique {
                     }
                 }
                 if (choix == VIDE) {                       // bord d'une photo : la carte réduite y est imprécise
-                    for (int i = 0; i < projections.length; i++) {
+                    for (int i : presentes) {
                         Projection p = projections[i];
-                        if (p == null || !p.projeter(dx, y, dz, point)) continue;
+                        if (!p.proche(dx, y, dz) || !p.projeter(dx, y, dz, point)) continue;
                         double marge = p.marge(point[0], point[1]);
                         if (marge > max) {
                             max = marge;
@@ -182,53 +220,53 @@ class RenduSpherique {
                         }
                     }
                 }
-                sortie[x] = (byte) choix;
+                sortie[x] = (short) choix;
                 if (choix != VIDE) compte++;
             }
-            zones.put(ligne * largeur, sortie);
-            couverts[ligne] = rayon * compte / largeur;
+            zones.put(rang * l, sortie);
+            couverts[rang] = rayon * compte / f.largeur();
         });
-        double total = 0, somme = 0;
-        for (int l = 0; l < hauteur; l++) {
-            total += Math.cos(((l + 0.5) / hauteur - 0.5) * Math.PI);
-            somme += couverts[l];
-        }
-        return somme / total;
+        return Arrays.stream(couverts).sum() / total(f.hauteur());
     }
 
-    /** Rectangles {x, y, largeur, hauteur} du canevas élargi où la photo est utilisée, marge comprise. */
-    private static List<int[]> cadres(ByteBuffer zones, int photo, int largeur, int hauteur) {
-        int total = largeur + 2 * DEBORD;
-        boolean[] base = new boolean[largeur];
-        int haut = hauteur, bas = -1;
-        byte[] ligne = new byte[largeur];
+    /** Pour chaque photo, rectangles {x, y, largeur, hauteur} du canevas élargi où elle est utilisée, marge comprise. */
+    private static List<List<int[]>> cadres(ShortBuffer zones, int n, int largeur, int hauteur, int debord) {
+        int total = largeur + 2 * debord;
+        boolean[][] colonnes = new boolean[n][];
+        int[] haut = new int[n], bas = new int[n];
+        short[] ligne = new short[largeur];
         for (int y = 0; y < hauteur; y++) {
             zones.get(y * largeur, ligne);
-            boolean presente = false;
-            for (int x = 0; x < largeur; x++)
-                if ((ligne[x] & 0xFF) == photo) {
-                    base[x] = true;
-                    presente = true;
+            for (int x = 0; x < largeur; ) {
+                int debut = x, photo = ligne[x] & 0xFFFF;
+                while (x < largeur && (ligne[x] & 0xFFFF) == photo) x++;
+                if (photo == VIDE) continue;
+                if (colonnes[photo] == null) {
+                    colonnes[photo] = new boolean[largeur];
+                    haut[photo] = y;
                 }
-            if (presente) {
-                haut = Math.min(haut, y);
-                bas = y;
+                bas[photo] = y;
+                Arrays.fill(colonnes[photo], debut, x, true);
             }
         }
-        List<int[]> cadres = new ArrayList<>();
-        if (bas < 0) return cadres;
-        int y1 = Math.max(0, haut - MARGE), y2 = Math.min(hauteur, bas + 1 + MARGE), debut = -1, fin = -1;
-        for (int x = 0; x < total; x++) {
-            if (!base[Math.floorMod(x - DEBORD, largeur)]) continue;
-            if (debut >= 0 && x - fin > 2 * MARGE) {
-                ajouterCadre(cadres, debut, fin, y1, y2, total);
-                debut = -1;
+        List<List<int[]>> tous = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            List<int[]> cadres = new ArrayList<>();
+            tous.add(cadres);
+            if (colonnes[i] == null) continue;
+            int y1 = Math.max(0, haut[i] - MARGE), y2 = Math.min(hauteur, bas[i] + 1 + MARGE), debut = -1, fin = -1;
+            for (int x = 0; x < total; x++) {
+                if (!colonnes[i][Math.floorMod(x - debord, largeur)]) continue;
+                if (debut >= 0 && x - fin > 2 * MARGE) {
+                    ajouterCadre(cadres, debut, fin, y1, y2, total);
+                    debut = -1;
+                }
+                if (debut < 0) debut = x;
+                fin = x;
             }
-            if (debut < 0) debut = x;
-            fin = x;
+            ajouterCadre(cadres, debut, fin, y1, y2, total);
         }
-        ajouterCadre(cadres, debut, fin, y1, y2, total);
-        return cadres;
+        return tous;
     }
 
     private static void ajouterCadre(List<int[]> cadres, int debut, int fin, int y1, int y2, int total) {
@@ -237,12 +275,11 @@ class RenduSpherique {
     }
 
     private static void projeter(Mat photo, Projection projection, Exposition exposition, int indice, Mat zones,
-                                 int[] cadre, double[] sin, double[] cos, int largeur, int hauteur,
-                                 MultiBandBlender fusion) {
-        int l = cadre[2], h = cadre[3];
+                                 int[] cadre, double[] sin, double[] cos, Fenetre f, int debord, MultiBandBlender fusion) {
+        int l = cadre[2], h = cadre[3], largeur = f.l();
         Mat image = new Mat(h, l, CV_16SC3), masque = new Mat(h, l, CV_8U);
-        ShortBuffer pixels = image.createBuffer();
-        ByteBuffer valides = masque.createBuffer(), attribution = zones.createBuffer();
+        ShortBuffer pixels = image.createBuffer(), attribution = zones.createBuffer();
+        ByteBuffer valides = masque.createBuffer();
         float[] gain = new float[3];
         for (int c = 0; c < 3; c++) gain[c] = (float) Math.exp(exposition.gains()[indice][c]);
         boolean profonde = photo.depth() == CV_16U;
@@ -261,14 +298,14 @@ class RenduSpherique {
                 double[] point = new double[3];
                 for (int y = 0; y < lignes; y++) {
                     int ligne = cadre[1] + debut + y;
-                    double lat = ((ligne + 0.5) / hauteur - 0.5) * Math.PI, sy = Math.sin(lat), rayon = Math.cos(lat);
+                    double lat = ((f.y() + ligne + 0.5) / f.hauteur() - 0.5) * Math.PI, sy = Math.sin(lat), rayon = Math.cos(lat);
                     for (int x = 0; x < l; x++) {
-                        int colonne = Math.floorMod(cadre[0] + x - DEBORD, largeur);
+                        int colonne = Math.floorMod(cadre[0] + x - debord, largeur);
                         boolean dedans = projection.projeter(rayon * sin[colonne], sy, rayon * cos[colonne], point);
                         vx[x] = dedans ? (float) (point[0] - 0.5) : -1e4f;
                         vy[x] = dedans ? (float) (point[1] - 0.5) : -1e4f;
                         correction[y * l + x] = dedans ? (float) Math.exp(point[2] * (v1 + point[2] * v2)) : -1;
-                        m[x] = (attribution.get(ligne * largeur + colonne) & 0xFF) == indice ? (byte) 255 : 0;
+                        m[x] = (attribution.get(ligne * largeur + colonne) & 0xFFFF) == indice ? (byte) 255 : 0;
                     }
                     bx.put(y * l, vx);
                     by.put(y * l, vy);

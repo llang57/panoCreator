@@ -3,16 +3,22 @@ package pano;
 import java.util.stream.IntStream;
 
 /**
- * Fait tourner l'aperçu sous la souris sans refaire l'assemblage : à partir d'un petit rendu de la sphère entière,
+ * Fait tourner l'aperçu sous la souris sans refaire l'assemblage : à partir d'un petit rendu,
  * redessine l'image affichée comme elle sera après le geste.
  *
- * @param rendu      sphère entière, équirectangulaire, telle qu'elle a servi à l'aperçu
+ * @param rendu      partie calculée de la sphère, équirectangulaire, telle qu'elle a servi à l'aperçu
+ * @param zone       place de cette partie dans la sphère entière
  * @param projection celle de l'aperçu
  * @param cadre      partie affichée de l'image projetée : gauche, haut, largeur, hauteur, de 0 à 1
  */
-record Pivot(Panorama.Niveau rendu, MiseAPlat projection, double[] cadre) {
+record Pivot(Panorama.Niveau rendu, Fenetre.Zone zone, MiseAPlat projection, double[] cadre) {
 
     static final int LARGEUR = 1200;
+
+    /** D'après la sphère entière. */
+    Pivot(Panorama.Niveau rendu, MiseAPlat projection, double[] cadre) {
+        this(rendu, Fenetre.Zone.ENTIERE, projection, cadre);
+    }
 
     /** Un geste ne fait qu'une chose : un mouvement un peu oblique ne doit pas courber l'horizon. */
     enum Geste { TOURNER, BASCULER, PENCHER }
@@ -40,10 +46,15 @@ record Pivot(Panorama.Niveau rendu, MiseAPlat projection, double[] cadre) {
     double[] mur(Cadrage cadrage, double[] a, double[] b) {
         double[] n = Rotation.vectoriel(vecteur(direction(a)), vecteur(direction(b)));
         double taille = Math.sqrt(Rotation.scalaire(n, n));
-        if (taille < Math.sin(Math.toRadians(2))) return null;
+        // Dans une vue étroite, une ligne courte suffit : elle y est aussi précise, et compte autant.
+        double[] coins = Rotation.vectoriel(vecteur(direction(new double[]{0.5, 0})), vecteur(direction(new double[]{0.5, 1})));
+        double assez = Math.sin(Math.toRadians(2)), agrandi = Math.max(1, assez / Math.max(1e-6, 0.05 * Math.sqrt(Rotation.scalaire(coins, coins))));
+        if (projection.planete() || cadre[3] > 0.5) agrandi = 1;
+        if (taille * agrandi < assez) return null;
         double[] repere = Rotation.appliquer(Rotation.transposee(cadrage.rotation()), n);
         double[] verticale = Rotation.appliquer(Rotation.transposee(cadrage.niveau()), new double[]{0, 1, 0});
-        return Math.abs(Rotation.scalaire(repere, verticale)) > taille * Math.sqrt(0.5) ? null : repere;
+        return Math.abs(Rotation.scalaire(repere, verticale)) > taille * Math.sqrt(0.5) ? null
+                : new double[]{agrandi * repere[0], agrandi * repere[1], agrandi * repere[2]};
     }
 
     /** Direction, dans le repère du calage, de ce qu'on voit en ce point de l'image affichée. */
@@ -84,8 +95,10 @@ record Pivot(Panorama.Niveau rendu, MiseAPlat projection, double[] cadre) {
                 point[1] = (j + 0.5) / h;
                 double[] d = direction(point);
                 double[] v = Rotation.appliquer(inverse, vecteur(d));
-                sortie[j * l + i] = Panorama.lire(rendu, (Math.atan2(v[0], v[2]) / (2 * Math.PI) + 0.5) * rendu.largeur() - 0.5,
-                        (Math.asin(Math.clamp(v[1], -1, 1)) / Math.PI + 0.5) * rendu.hauteur() - 0.5, true);
+                double x = (Math.atan2(v[0], v[2]) / (2 * Math.PI) + 0.5 - zone.gauche()) / (zone.droite() - zone.gauche());
+                double y = (Math.asin(Math.clamp(v[1], -1, 1)) / Math.PI + 0.5 - zone.haut()) / (zone.bas() - zone.haut());
+                sortie[j * l + i] = x < 0 || y < 0 || x > 1 || y > 1 ? Panorama.NOIR
+                        : Panorama.lire(rendu, x * rendu.largeur() - 0.5, y * rendu.hauteur() - 0.5, zone.gauche() == 0 && zone.droite() == 1);
             }
         });
         return sortie;

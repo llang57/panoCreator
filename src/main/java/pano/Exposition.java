@@ -50,7 +50,7 @@ record Exposition(double[][] gains, double[][] vignettages) {
                     double x = Math.cos(la) * Math.sin(lo), y = Math.sin(la), z = Math.cos(la) * Math.cos(lo);
                     Mesure reference = null;
                     for (int i = 0; i < n; i++) {
-                        if (projections[i] == null || !projections[i].projeter(x, y, z, point)) continue;
+                        if (projections[i] == null || !projections[i].proche(x, y, z) || !projections[i].projeter(x, y, z, point)) continue;
                         int px = (int) point[0], py = (int) point[1];
                         double[] logs = new double[3];
                         boolean utilisable = true;

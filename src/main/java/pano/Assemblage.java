@@ -26,6 +26,8 @@ import java.util.stream.IntStream;
 class Assemblage {
 
     private static final int LARGEUR_APERCU = 4096;
+    /** Le Stitcher garde toutes les photos en mémoire à la fois : au-delà, le moteur maison s'en charge. */
+    private static final long PIXELS_STITCHER = 400_000_000;
     private static final int COTE_AFFICHE = 2400;
     /** Ajouté au message quand un masque ne peut pas être suivi partout ; la fenêtre des masques le reprend. */
     static final String RESTE = "Une partie de ce que vous effacez n'est visible sur aucune autre photo : elle reste dans l'image.";
@@ -151,6 +153,11 @@ class Assemblage {
         /** Image retouchée du sol, en petit pour l'aperçu ; null sans retouche. */
         Mat solReduit() {
             return retouchee() ? retouche.reduite() : null;
+        }
+
+        /** Partie de la sphère à calculer. */
+        Fenetre.Zone zone() {
+            return SphereStitcher.zone(calage, cadrage, simple);
         }
 
         /** Partie à garder du rendu une fois projeté. */
@@ -302,23 +309,26 @@ class Assemblage {
         var rendu = sansRetouche(demandee, suivi);
         // L'endroit à copier est cherché une fois pour toutes ici : l'enregistrement le reprendra.
         Sphere sphere = demandee.avec(Tampon.poser(rendu, demandee.cadrage, demandee.tampons));
-        double perte = sphere.projection.perte(rendu.masque()), etendue = MiseAPlat.etendue(rendu.masque());
-        int[] entiere = sphere.projection.taille(SphereStitcher.largeurExport(calage, tailles(sphere.photos)));
+        double perte = sphere.projection.perte(rendu), etendue = MiseAPlat.etendue(rendu);
+        Fenetre entiere = sphere.projection.cible(SphereStitcher.largeurExport(calage, tailles(sphere.photos), sphere.zone()),
+                sphere.projection.zone(rendu, sphere.cadrage), SphereStitcher.largeurMaxExport());
+        Fenetre.Zone calculee = rendu.place().zone();
         Panorama.Niveau petit;
         try (Mat reduit = images.reduire(rendu.image(), Pivot.LARGEUR)) {
             petit = ImageService.niveau(reduit);
         }
-        try (var projete = sphere.projection.appliquer(rendu);
+        try (var projete = sphere.projection.appliquer(rendu, sphere.cadrage, LARGEUR_APERCU);
              Rect c = sphere.cadre(projete); Mat image = new Mat(projete.image(), c).clone()) {
-            double l = projete.image().cols(), h = projete.image().rows();
-            double[] cadre = {c.x() / l, c.y() / h, c.width() / l, c.height() / h};
+            Fenetre montre = projete.place().decouper(c);
+            double l = montre.largeur(), h = montre.hauteur();
+            double[] cadre = {montre.x() / l, montre.y() / h, montre.l() / l, montre.h() / h};
             return new Apercu(affichable(image), detaillee(image), calage.utilisees(), sphere, cadre,
-                    new int[]{(int) Math.round(entiere[0] * c.width() / l), (int) Math.round(entiere[1] * c.height() / h)}, etendue,
+                    new int[]{(int) Math.round(entiere.largeur() * cadre[2]), (int) Math.round(entiere.hauteur() * cadre[3])}, etendue,
                     message(sphere, projete.couverture(), perte) + bouches(projete) + (SphereStitcher.nonRemplace(sphere.base) < 1e-4 ? ""
                             : " " + t(RESTE))
                             + (sphere.tampons.stream().allMatch(t -> t.deplacement() != null) ? ""
                             : t(" Rien ne ressemble au tour d'un des défauts entourés : cliquez sur l'endroit à copier."))
-                            + reprises(calage) + " " + optiques(calage), new Pivot(petit, sphere.projection, cadre));
+                            + reprises(calage) + " " + optiques(calage), new Pivot(petit, calculee, sphere.projection, cadre));
         }
     }
 
@@ -333,10 +343,10 @@ class Assemblage {
         if (fond == null || fond.base != s.base || fond.cadrage != s.cadrage || fond.retouche != s.retouche) {
             if (fond != null) fond.rendu.close();
             fond = null;                                   // en cas d'échec du rendu
-            fond = new Fond(s.base, s.cadrage, s.retouche, s.avec(List.of()).retoucher(spherique.apercu(s.calage, LARGEUR_APERCU, suivi), s.solReduit()));
+            fond = new Fond(s.base, s.cadrage, s.retouche, s.avec(List.of()).retoucher(spherique.apercu(s.calage, s.zone(), LARGEUR_APERCU, suivi), s.solReduit()));
         }
         var r = fond.rendu;
-        return new RenduSpherique.Resultat(r.image().clone(), r.masque().clone(), r.couverture(), r.bouches());
+        return new RenduSpherique.Resultat(r.image().clone(), r.masque().clone(), r.couverture(), r.bouches(), r.place());
     }
 
     private static String reprises(SphereStitcher.Calage calage) {
@@ -367,6 +377,7 @@ class Assemblage {
             int vues = alignement.utilisees().size() - piles.stream().mapToInt(pile -> pile.autres().length).sum();
             boolean toutes = alignement.utilisees().size() == selection.size();
             boolean special = oriente || !alignement.reprises().isEmpty() || !piles.isEmpty() || toutes && alignement.optiques().size() > 1
+                    || toutes && selection.stream().mapToLong(photo -> (long) photo.largeur() * photo.hauteur()).sum() > PIXELS_STITCHER
                     || toutes && selection.stream().anyMatch(Photo::fine)      // le Stitcher ne connaît que les 8 bits
                     || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);
             if (!special || vues < 2) return null;
@@ -504,8 +515,8 @@ class Assemblage {
             var resultat = assembleur.assembler(d.photos.stream().map(Photo::reduite).toList(), d.projet.recadrer());
             return new Vue(resultat.image().clone().retainReference(), resultat.champ());
         }
-        try (var rendu = calee.retoucher(spherique.apercu(calee.calage, largeurMax, (m, f) -> { }), calee.solReduit())) {
-            Champ champ = Champ.complet(rendu.image().cols(), rendu.image().rows());
+        try (var rendu = calee.retoucher(spherique.apercu(calee.calage, calee.zone(), largeurMax, (m, f) -> { }), calee.solReduit())) {
+            Champ champ = Champ.de(rendu.place());
             if (!calee.simple) return new Vue(rendu.image().clone(), champ);
             try (Rect c = SphereStitcher.cadre(rendu, calee.recadrer, calee.cadrage); Mat image = new Mat(rendu.image(), c)) {
                 return new Vue(image.clone(), champ.decouper(c));
@@ -551,10 +562,10 @@ class Assemblage {
         var projection = calee.projection;
         var brut = dessiner(calee, fin, suivi);
         if (!projection.directe()) suivi.etape(t("Mise à plat…"), 0.93);
-        try (var rendu = projection.appliquer(brut); Rect utile = calee.cadre(rendu)) {
+        try (var rendu = projection.appliquer(brut, calee.cadrage, SphereStitcher.largeurMaxExport()); Rect utile = calee.cadre(rendu)) {
             suivi.etape(t("Enregistrement…"), 0.95);
             // Hors projection directe, pas de métadonnées 360° : les visionneuses déformeraient l'image.
-            Champ champ = projection.directe() ? Champ.complet(rendu.image().cols(), rendu.image().rows()) : null;
+            Champ champ = projection.directe() ? Champ.de(rendu.place()) : null;
             Fichier ecrit = ecrire(rendu.image(), utile, champ, prise(calee.photos, choix), couleurs, choix, destination);
             if (!projection.directe())
                 return t("Image enregistrée : {0} (projection « {1} », {2}{3}{4}", destination, projection, ecrit, profondeur, (calee.simple ? "" : t(" Pour une visionneuse 360°, choisissez la projection « {0} ».", ProjectionSortie.EQUIRECTANGULAIRE)));
@@ -563,9 +574,9 @@ class Assemblage {
         }
     }
 
-    /** Sphère entière en pleine résolution, sol retouché compris. */
+    /** Sphère, ou partie photographiée d'un panorama, en pleine résolution, sol retouché compris. */
     private RenduSpherique.Resultat dessiner(Sphere calee, boolean fin, Suivi suivi) throws IOException {
-        var brut = spherique.dessiner(i -> images.charger(calee.photos.get(i)), tailles(calee.photos), calee.calage,
+        var brut = spherique.dessiner(i -> images.charger(calee.photos.get(i)), tailles(calee.photos), calee.calage, calee.zone(),
                 SphereStitcher.largeurMaxExport(), fin, suivi);
         if (!calee.retouchee() && calee.tampons.isEmpty()) return brut;
         suivi.etape(t("Retouches…"), 0.92);

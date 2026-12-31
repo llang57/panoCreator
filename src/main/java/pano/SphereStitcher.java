@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.IntStream;
 
 import static pano.Langue.t;
 import static org.bytedeco.opencv.global.opencv_imgproc.boundingRect;
@@ -196,10 +197,9 @@ class SphereStitcher {
     /** Fait pivoter un panorama partiel pour que la zone vide tombe derrière, au raccord ±180°. */
     static Calage recentrer(Calage calage) {
         Coutures c = calage.coutures;
-        int l = c.largeur(), h = c.hauteur(), debut = 0, vide = 0, meilleurDebut = 0, meilleur = 0;
-        boolean[] occupee = new boolean[l];
-        for (int y = h / 6; y < h * 5 / 6; y++)
-            for (int x = 0; x < l; x++) occupee[x] |= c.zone(x, y) != Coutures.VIDE;
+        int l = c.largeur(), debut = 0, vide = 0, meilleurDebut = 0, meilleur = 0;
+        boolean[] milieu = c.colonnes(1 / 6.0);
+        boolean[] occupee = IntStream.range(0, l).anyMatch(x -> milieu[x]) ? milieu : c.colonnes(0);      // sinon, tout est au sol ou au ciel
         for (int x = 0; x < 2 * l; x++) {                 // deux tours : la zone vide peut chevaucher le bord
             if (occupee[x % l]) vide = 0;
             else if (++vide == 1) debut = x;
@@ -224,7 +224,7 @@ class SphereStitcher {
 
     /** Partie utile d'un panorama partiel : sans aucun bord noir, ou simplement là où il y a une image. Le centre choisi reste au centre. */
     static Rect cadre(RenduSpherique.Resultat rendu, boolean sansBordNoir, Cadrage cadrage) {
-        int l = rendu.masque().cols(), h = rendu.masque().rows();
+        int l = rendu.masque().cols(), h = rendu.masque().rows();      // la partie calculée est centrée quand il le faut
         boolean ch = cadrage.centreHorizontal(), cv = cadrage.centreVertical();
         if (sansBordNoir) {
             Rect r = PanoramaStitcher.cadreUtile(rendu.masque(), ch, cv);
@@ -236,38 +236,61 @@ class SphereStitcher {
         return new Rect(x, y, ch ? l - 2 * x : r.width(), cv ? h - 2 * y : r.height());
     }
 
-    /** Aperçu, à partir des photos réduites. */
-    RenduSpherique.Resultat apercu(Calage calage, int largeurMax, Suivi suivi) throws IOException {
-        int[][] tailles = calage.reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
-        int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMax);
-        return rendu.dessiner(calage.reduites::get, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, false, suivi);
+    /** Partie de la sphère à calculer : tout pour une photo 360°, là où il y a des photos pour un panorama. */
+    static Fenetre.Zone zone(Calage oriente, Cadrage cadrage, boolean simple) {
+        return simple ? oriente.coutures.etendue(cadrage) : Fenetre.Zone.ENTIERE;
     }
 
-    /** Dessine en 8 bits par couleur. */
+    /** Aperçu, à partir des photos réduites. */
+    RenduSpherique.Resultat apercu(Calage calage, Fenetre.Zone zone, int largeurMax, Suivi suivi) throws IOException {
+        int[][] tailles = calage.reduites.stream().map(m -> new int[]{m.cols(), m.rows()}).toArray(int[][]::new);
+        int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, zone, largeurMax, largeurMax);
+        return rendu.dessiner(calage.reduites::get, tailles, calage.alignement, calage.exposition, calage.coutures, zone.dans(largeur, largeur / 2), false, suivi);
+    }
+
+    /** Dessine la sphère entière en 8 bits par couleur. */
     RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
                                      int largeurMax, Suivi suivi) throws IOException {
         return dessiner(source, tailles, calage, largeurMax, false, suivi);
+    }
+
+    /** Dessine la sphère entière. */
+    RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
+                                     int largeurMax, boolean fin, Suivi suivi) throws IOException {
+        return dessiner(source, tailles, calage, Fenetre.Zone.ENTIERE, largeurMax, fin, suivi);
     }
 
     /**
      * @param source photos d'origine ; les piles sont fusionnées au passage
      * @param fin    résultat en 16 bits par couleur plutôt que 8
      */
-    RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
+    RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage, Fenetre.Zone zone,
                                      int largeurMax, boolean fin, Suivi suivi) throws IOException {
-        int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMax);
+        int largeur = RenduSpherique.largeurIdeale(calage.alignement, tailles, zone, largeurMax, RenduSpherique.COTE_MAX);
+        int[][] utiles = utiles(calage, tailles, largeur);
+        return rendu.dessiner(calage.source(source, utiles), utiles, calage.alignement, calage.exposition, calage.coutures,
+                zone.dans(largeur, largeur / 2), fin, suivi);
+    }
+
+    /** Une partie de la sphère, sans combler les fentes ; photos et tailles telles que les donnent {@link Calage#source} et {@link #utiles}. */
+    RenduSpherique.Resultat morceau(RenduSpherique.Source source, int[][] utiles, Calage calage, Fenetre f, boolean fin) throws IOException {
+        return rendu.assembler(source, utiles, calage.alignement, calage.exposition, calage.coutures, f, fin, (m, k) -> { });
+    }
+
+    /** Taille à laquelle lire chaque photo : fusionner une pile plus fin que le panorama coûterait des gigaoctets pour rien. */
+    static int[][] utiles(Calage calage, int[][] tailles, int largeur) {
         int[][] utiles = tailles.clone();
-        for (var pile : calage.piles) {           // fusionner plus fin que le panorama coûterait des gigaoctets pour rien
+        for (var pile : calage.piles) {
             int[] t = tailles[pile.reference()];
             double echelle = Math.min(1, 1.1 * largeur / (2 * Math.PI * pile.objectif().focale() * Math.max(t[0], t[1])));
             utiles[pile.reference()] = new int[]{(int) Math.round(t[0] * echelle), (int) Math.round(t[1] * echelle)};
         }
-        return rendu.dessiner(calage.source(source, utiles), utiles, calage.alignement, calage.exposition, calage.coutures, largeur, fin, suivi);
+        return utiles;
     }
 
     /** Largeur de la sphère entière à l'export, pour des photos de ces tailles. */
-    static int largeurExport(Calage calage, int[][] tailles) {
-        return RenduSpherique.largeurIdeale(calage.alignement, tailles, largeurMaxExport());
+    static int largeurExport(Calage calage, int[][] tailles, Fenetre.Zone zone) {
+        return RenduSpherique.largeurIdeale(calage.alignement, tailles, zone, largeurMaxExport(), RenduSpherique.COTE_MAX);
     }
 
     /** Plus grande largeur raisonnable : la fusion demande environ 25 octets par pixel de panorama. */

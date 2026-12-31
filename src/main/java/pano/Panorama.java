@@ -15,7 +15,7 @@ record Panorama(List<Niveau> niveaux, Champ champ) {
     record Niveau(int largeur, int hauteur, int[] pixels) {
     }
 
-    private static final int NOIR = 0xFF000000;
+    static final int NOIR = 0xFF000000;
 
     /**
      * Dessine ce que voit un observateur placé au centre.
