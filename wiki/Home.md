@@ -22,6 +22,6 @@ PanoCreator assemble vos photos en un panorama ou en une photo à 360°, sans co
 | [Paramètres](https://github.com/llang57/panoCreator/wiki/Paramètres) | Langue, thème sombre, carte graphique |
 | [En cas de problème](https://github.com/llang57/panoCreator/wiki/En-cas-de-problème) | Photos refusées, objets dédoublés, trou noir |
 
-Ce mode d'emploi est aussi dans le programme : appuyez sur F1.
+Ce mode d'emploi est aussi dans le programme : appuyez sur F1. Ces pages en sont tirées automatiquement : pour y corriger une erreur, signalez-la plutôt que de modifier la page.
 
 Une question ou une idée ? Écrivez dans les [Discussions](https://github.com/llang57/panoCreator/discussions). Un problème ? [Signalez-le](https://github.com/llang57/panoCreator/issues). Le [README](https://github.com/llang57/panoCreator#readme) donne les détails techniques.

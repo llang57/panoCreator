@@ -22,6 +22,6 @@ PanoCreator stitches your photos into a panorama or a 360° photo, with no techn
 | [Settings](https://github.com/llang57/panoCreator/wiki/Settings) | Language, dark theme, graphics card |
 | [Troubleshooting](https://github.com/llang57/panoCreator/wiki/Troubleshooting) | Refused photos, doubled objects, black hole |
 
-This guide is also in the program: press F1.
+This guide is also in the program: press F1. These pages are generated from it: to correct a mistake, please report it rather than editing the page.
 
 A question or an idea? Write in the [Discussions](https://github.com/llang57/panoCreator/discussions). Something wrong? [Report it](https://github.com/llang57/panoCreator/issues). The [README](https://github.com/llang57/panoCreator/blob/main/README.en.md) gives the technical details.
