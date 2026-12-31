@@ -14,9 +14,9 @@ import java.nio.ByteBuffer;
 import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.nio.ShortBuffer;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.IntStream;
@@ -66,13 +66,10 @@ final class MosaiquePlate {
 
     /** Null si moins de deux photos se raccordent. */
     static Calage caler(int n, List<double[][]> couples, List<int[]> paires) {
-        List<Lien> liens = new ArrayList<>();
-        int total = 0;
-        for (int k = 0; k < paires.size(); k++) {
-            total += couples.get(k).length;
-            Lien l = valider(paires.get(k)[0], paires.get(k)[1], couples.get(k));
-            if (l != null) liens.add(l);
-        }
+        int total = couples.stream().mapToInt(c -> c.length).sum();
+        // Indépendantes les unes des autres, et par milliers dans une grande série.
+        List<Lien> liens = IntStream.range(0, paires.size()).parallel()
+                .mapToObj(k -> valider(paires.get(k)[0], paires.get(k)[1], couples.get(k))).filter(Objects::nonNull).toList();
         if (liens.isEmpty()) return null;
         double[][] g = placer(n, liens);
         List<Lien> utiles = liens.stream().filter(l -> g[l.i] != null && g[l.j] != null).toList();
@@ -154,11 +151,13 @@ final class MosaiquePlate {
         int taille = 8 * m;
         double amorti = 1e-3, cout = cout(g, liens);
         for (int tour = 0; tour < 40; tour++) {
-            double[] a = new double[taille * taille], b = new double[taille];
-            for (Lien l : liens) accumuler(g, l, rang, a, b, taille);
+            double[][] a = new double[taille][];
+            for (int k = 0; k < taille; k++) a[k] = new double[k + 1];       // symétrique : la moitié suffit
+            double[] b = new double[taille];
+            for (Lien l : liens) accumuler(g, l, rang, a, b);
             boolean progres = false;
             for (int essai = 0; essai < 6 && !progres; essai++) {
-                double[] pas = resoudre(a, b, taille, amorti);
+                double[] pas = AlignementSpherique.Ajustement.resoudre(a, b, amorti);
                 double[][] suite = g.clone();
                 for (int i = 0; i < g.length; i++) {
                     if (rang[i] < 0) continue;
@@ -196,7 +195,7 @@ final class MosaiquePlate {
         return (l.couples.length + COUPLES_MAX - 1) / COUPLES_MAX;
     }
 
-    private static void accumuler(double[][] g, Lien l, int[] rang, double[] a, double[] b, int taille) {
+    private static void accumuler(double[][] g, Lien l, int[] rang, double[][] a, double[] b) {
         int pas = pas(l), ri = rang[l.i], rj = rang[l.j];
         double[][] jac = new double[2][16];
         int[] col = new int[16];
@@ -212,7 +211,7 @@ final class MosaiquePlate {
                 if (col[u] < 0) continue;
                 b[col[u]] -= w * (jac[0][u] * ex + jac[1][u] * ey);
                 for (int v = 0; v < 16; v++)
-                    if (col[v] >= 0) a[col[u] * taille + col[v]] += w * (jac[0][u] * jac[0][v] + jac[1][u] * jac[1][v]);
+                    if (col[v] >= 0 && col[v] <= col[u]) a[col[u]][col[v]] += w * (jac[0][u] * jac[0][v] + jac[1][u] * jac[1][v]);
             }
         }
     }
@@ -231,19 +230,6 @@ final class MosaiquePlate {
             jac[1][debut + 6 + k] = -signe * y * entree[k] / w;
         }
         return new double[]{x, y};
-    }
-
-    private static double[] resoudre(double[] a, double[] b, int taille, double amorti) {
-        try (PointerScope memoire = new PointerScope()) {
-            Mat ma = new Mat(taille, taille, CV_64F), mb = new Mat(taille, 1, CV_64F), mx = new Mat();
-            double[] amortie = a.clone();
-            for (int k = 0; k < taille; k++) amortie[k * taille + k] = a[k * taille + k] * (1 + amorti) + 1e-12;
-            ma.<DoubleBuffer>createBuffer().put(amortie);
-            mb.<DoubleBuffer>createBuffer().put(b);
-            double[] x = new double[taille];
-            if (solve(ma, mb, mx, DECOMP_CHOLESKY)) mx.<DoubleBuffer>createBuffer().get(x);
-            return x;
-        }
     }
 
     /**

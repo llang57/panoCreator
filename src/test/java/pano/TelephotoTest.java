@@ -270,6 +270,38 @@ class TelephotoTest {
         assertEquals("Sony", Prise.lire(jpeg).marque());
     }
 
+    /** Au-delà de 2 Go une fois décompressée, l'image ne tient plus dans un tableau Java ; ici, une bande de couleur en marque la fin. */
+    @Test
+    void ecritUnJpegDePlusDeDeuxGigaoctets(@TempDir Path dossier) throws Exception {
+        int l = 60_000, h = 12_288;
+        assertTrue(3L * l * h > Integer.MAX_VALUE);
+        Path fichier = dossier.resolve("grande.jpg");
+        try (GrandeImage image = new GrandeImage(Fenetre.entiere(l, h), false, Couleurs.NEUTRE, MUET) {
+            @Override
+            Mat morceau(Fenetre f) {
+                return new Mat(f.h(), f.l(), CV_8UC3, Scalar.all(f.y() + f.h() == h ? 200 : 60));
+            }
+
+            @Override
+            public void close() {
+            }
+        }) {
+            Ecrivain.jpeg(image, 80, List.of(), fichier);
+        }
+        try (var flux = javax.imageio.ImageIO.createImageInputStream(fichier.toFile())) {
+            var lecteur = javax.imageio.ImageIO.getImageReaders(flux).next();
+            lecteur.setInput(flux);
+            assertEquals(l, lecteur.getWidth(0));
+            assertEquals(h, lecteur.getHeight(0));
+            var p = lecteur.getDefaultReadParam();
+            p.setSourceSubsampling(64, 64, 0, 0);
+            var petite = lecteur.read(0, p);
+            assertEquals(60, petite.getRGB(petite.getWidth() - 1, 0) & 0xFF, 2);
+            assertEquals(200, petite.getRGB(petite.getWidth() - 1, petite.getHeight() - 1) & 0xFF, 2);
+            lecteur.dispose();
+        }
+    }
+
     /** Une photo devenue illisible en cours de route est signalée telle quelle, quel que soit le format. */
     @Test
     void signaleUneErreurEnCoursDEcriture(@TempDir Path dossier) {

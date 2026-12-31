@@ -358,7 +358,8 @@ final class Ecrivain {
 
         Lignes(GrandeImage image) {
             this.image = image;
-            forme = new PixelInterleavedSampleModel(DataBuffer.TYPE_BYTE, image.largeur(), image.hauteur(), 3, 3 * image.largeur(), new int[]{0, 1, 2});
+            // Une seule ligne : Java refuse de décrire une image de plus de 2 Go, même s'il ne la garde jamais en entier.
+            forme = new PixelInterleavedSampleModel(DataBuffer.TYPE_BYTE, image.largeur(), 1, 3, 3 * image.largeur(), new int[]{0, 1, 2});
         }
 
         /** Une ligne de l'image, seule. */
@@ -396,7 +397,7 @@ final class Ecrivain {
                     public void setElem(int banque, int i, int v) {
                         throw new UnsupportedOperationException();
                     }
-                }, new Point(0, 0));
+                }, new Rectangle(0, 0, image.largeur(), image.hauteur()), new Point(0, 0), null);
             }
 
             @Override

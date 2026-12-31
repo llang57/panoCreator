@@ -1052,14 +1052,14 @@ class AlignementSpherique {
 
         /**
          * Résout (H + amortissement) d = g par factorisation de Cholesky. Une photo n'est liée qu'à ses voisines : les zéros
-         * du début de chaque ligne le restent, et sont sautés.
+         * du début de chaque ligne le restent, et sont sautés. Seule la moitié inférieure de {@code h} est lue.
          */
         static double[] resoudre(double[][] h, double[] g, double amorti) {
             int n = g.length;
-            double[][] c = new double[n][n];
+            double[][] c = new double[n][];
             int[] debut = new int[n];
             for (int i = 0; i < n; i++) {
-                double[] ci = c[i];
+                double[] ci = c[i] = new double[i + 1];
                 while (debut[i] < i && h[i][debut[i]] == 0) debut[i]++;
                 for (int j = debut[i]; j <= i; j++) {
                     double s = i == j ? h[i][i] * (1 + amorti) + 1e-9 : h[i][j];
@@ -1074,8 +1074,8 @@ class AlignementSpherique {
                 x[i] /= c[i][i];
             }
             for (int i = n - 1; i >= 0; i--) {
-                for (int k = i + 1; k < n; k++) x[i] -= c[k][i] * x[k];
                 x[i] /= c[i][i];
+                for (int k = debut[i]; k < i; k++) x[k] -= c[i][k] * x[i];      // ligne par ligne, bien plus rapide qu'en colonne
             }
             return x;
         }
