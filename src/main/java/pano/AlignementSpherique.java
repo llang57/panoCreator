@@ -30,14 +30,15 @@ class AlignementSpherique {
      * @param erreur    erreur typique de raccord, en fraction du grand côté de la photo
      * @param ecarts    écart de chaque point manuel, dans la même unité ; NaN si une photo n'est pas placée
      * @param communs   points trouvés automatiquement et retenus pour le calage
-     * @param reprises  photos sans raccord, placées comme dans un autre projet
+     * @param reprises  photos sans raccord, placées comme dans un autre projet ou d'après la grille
+     * @param grille    disposition régulière des photos ; null si aucune n'est reconnue
      */
     record Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts,
-                    List<Commun> communs, Set<Integer> reprises) {
+                    List<Commun> communs, Set<Integer> reprises, Grille grille) {
 
-        /** Sans photo reprise d'un autre projet. */
+        /** Sans photo ajoutée après coup. */
         Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts, List<Commun> communs) {
-            this(objectifs, groupes, rotations, erreur, ecarts, communs, Set.of());
+            this(objectifs, groupes, rotations, erreur, ecarts, communs, Set.of(), null);
         }
 
         /** Objectif de la photo i. */
@@ -47,12 +48,17 @@ class AlignementSpherique {
 
         /** Même calage, avec d'autres rotations. */
         Resultat avec(double[][] nouvelles) {
-            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, reprises);
+            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, reprises, grille);
         }
 
-        /** Même calage, complété par des photos placées comme dans un autre projet. */
+        /** Même calage, complété par des photos que rien ne raccordait. */
         Resultat avecReprises(double[][] nouvelles, Set<Integer> placees) {
-            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, placees);
+            return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, placees, grille);
+        }
+
+        /** Même calage, dont la disposition est reconnue. */
+        Resultat avec(Grille reconnue) {
+            return new Resultat(objectifs, groupes, rotations, erreur, ecarts, communs, reprises, reconnue);
         }
 
         /** Objectifs des photos placées. */
@@ -82,8 +88,11 @@ class AlignementSpherique {
         private final Objectif[] gabarits;        // disque image de chaque groupe, optique encore inconnue
         private final List<Paire> paires;
         private final List<Paire> repetitions;    // autres expositions d'une vue, reliées à la principale
+        /** Nombre de détails trouvés sur chaque photo. */
+        final int[] details;
 
-        private Detection(int[] groupes, Objectif[] gabarits, List<Paire> paires, List<Paire> repetitions) {
+        private Detection(int[] groupes, Objectif[] gabarits, List<Paire> paires, List<Paire> repetitions, int[] details) {
+            this.details = details;
             this.groupes = groupes;
             this.gabarits = gabarits;
             this.paires = paires;
@@ -105,7 +114,7 @@ class AlignementSpherique {
                 parPaire.computeIfAbsent(List.of(m.i, m.j), k -> new ArrayList<>()).add(c);
                 parPaire.computeIfAbsent(List.of(m.j, m.i), k -> new ArrayList<>()).add(new double[]{c[2], c[3], c[0], c[1]});
             }
-            return new Detection(groupes, gabarits, filtrer(paires, parPaire), filtrer(repetitions, parPaire));
+            return new Detection(groupes, gabarits, filtrer(paires, parPaire), filtrer(repetitions, parPaire), details);
         }
 
         private static List<Paire> filtrer(List<Paire> paires, Map<List<Integer>, List<double[]>> ecartes) {
@@ -157,8 +166,11 @@ class AlignementSpherique {
     private record Rotations(double[] relative, int valides) {
     }
 
-    /** @param groupes numéro d'objectif de chaque photo, à partir de 0 */
-    Detection detecter(List<Mat> photos, int[] groupes, Suivi suivi) throws StitchException {
+    /**
+     * @param groupes numéro d'objectif de chaque photo, à partir de 0
+     * @param serie   pour ne comparer que les photos voisines dans la grille indiquée ; null sans grille
+     */
+    Detection detecter(List<Mat> photos, int[] groupes, Grille.Serie serie, Suivi suivi) throws StitchException {
         if (photos.size() < 2) throw new StitchException(t("Il faut au moins deux photos."));
         Objectif[] gabarits = new Objectif[Arrays.stream(groupes).max().orElse(0) + 1];
         for (int g = 0; g < gabarits.length; g++) {
@@ -166,7 +178,7 @@ class AlignementSpherique {
             gabarits[g] = mesurerDisque(IntStream.range(0, groupes.length).filter(i -> groupes[i] == groupe)
                     .mapToObj(photos::get).toList());
         }
-        return apparier(photos, groupes, gabarits, suivi);
+        return apparier(photos, groupes, gabarits, serie, suivi);
     }
 
     /** @param connus objectif présumé de chaque groupe ; liste vide si on ne sait rien */
@@ -216,8 +228,9 @@ class AlignementSpherique {
 
     // ---- Points communs ----
 
-    private Detection apparier(List<Mat> photos, int[] groupes, Objectif[] gabarits, Suivi suivi) {
+    private Detection apparier(List<Mat> photos, int[] groupes, Objectif[] gabarits, Grille.Serie serie, Suivi suivi) {
         int n = photos.size();
+        boolean grille = serie != null && serie.indiquee() != null;
         double[][][] points = new double[n][][];
         try (PointerScope memoire = new PointerScope()) {
             Mat[] descripteurs = new Mat[n], rapides = new Mat[n];
@@ -243,7 +256,7 @@ class AlignementSpherique {
                             (p.y() + 0.5 - photo.rows() / 2.0) / cote};
                 }
                 descripteurs[i] = d;
-                if (n > GRANDE_SERIE) rapides[i] = plusNets(cles, d);
+                if (n > GRANDE_SERIE && !grille) rapides[i] = plusNets(cles, d);
             }
             // Une seule exposition par vue sert à relier les vues entre elles.
             List<Paire> repetitions = comparer(FusionExpositions.pressentir(photos, groupes), points, descripteurs, suivi);
@@ -253,12 +266,12 @@ class AlignementSpherique {
             List<int[]> combinaisons = new ArrayList<>();
             for (int i = 0; i < n; i++)
                 for (int j = i + 1; j < n; j++)
-                    if (!secondaires.contains(i) && !secondaires.contains(j)) combinaisons.add(new int[]{i, j});
-            List<Paire> paires = n > GRANDE_SERIE ? comparerParVoisines(combinaisons, points, descripteurs, rapides, suivi)
+                    if (!secondaires.contains(i) && !secondaires.contains(j) && (!grille || serie.voisines(i, j))) combinaisons.add(new int[]{i, j});
+            List<Paire> paires = n > GRANDE_SERIE && !grille ? comparerParVoisines(combinaisons, points, descripteurs, rapides, suivi)
                     : comparer(combinaisons, points, descripteurs, suivi);
             paires.removeIf(p -> p.couples.length < COUPLES_MIN);
             paires.sort(PLUS_SURES);
-            return new Detection(groupes, gabarits, paires, repetitions);
+            return new Detection(groupes, gabarits, paires, repetitions, Arrays.stream(points).mapToInt(p -> p.length).toArray());
         }
     }
 

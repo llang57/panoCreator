@@ -76,6 +76,8 @@ class MainController {
     private Image imageDecoupee;                          // celle à laquelle s'appliquent les limites du dernier choix
     FenetreEnregistrement fenetreEnregistrement;
     private Map<String, double[]> reperes = Map.of();     // photos du dernier calage, pour garder l'orientation au suivant
+    private Grille grille;                                // indiquée par l'utilisateur ; null pour la reconnaître
+    FenetreGrille fenetreGrille;
     private Map<String, double[]> gabarit = Map.of();     // places reprises d'un autre projet, pour les photos sans raccord
     private boolean orientable;                           // panorama simple confié au moteur sphérique, seul orientable
     FenetrePoints fenetrePoints;
@@ -138,6 +140,7 @@ class MainController {
         });
         vue.recadrer.setOnAction(e -> actualiserApercu());
         vue.enregistrer.setOnAction(e -> preparerEnregistrement());
+        vue.grille.setOnAction(e -> ouvrirGrille());
         vue.publier.setOnAction(e -> publier());
         vue.publierDetails.setOnAction(e -> publierDetails());
         vue.cube.setOnAction(e -> exporterCube());
@@ -409,6 +412,7 @@ class MainController {
         positions.clear();
         masques.clear();
         reperes = gabarit = Map.of();
+        grille = null;
         retouche = null;
         cadrage = Cadrage.NEUTRE;
         orientable = false;
@@ -437,7 +441,7 @@ class MainController {
         return new Projet(photos.stream().map(p -> new Projet.Reference(p.fichier(), p.partie())).toList(), vue.type.getValue(),
                 List.copyOf(points), List.copyOf(pointsEcartes), Set.copyOf(exclues), Map.copyOf(positions), Map.copyOf(masques), objectifs, cadrage, reperes, orientable,
                 projectionPanorama, projectionSphere, Map.copyOf(reglages), vue.tons(), vue.recadrer.isSelected(),
-                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche, couleurs, List.copyOf(tampons), gabarit);
+                memeImage ? dernierChoix : dernierChoix.avec(Enregistrement.Limites.ENTIERES), retouche, couleurs, List.copyOf(tampons), gabarit, grille);
     }
 
     /** Vrai s'il y a quelque chose à perdre : on ne demande rien à qui a seulement assemblé des photos. */
@@ -445,7 +449,7 @@ class MainController {
         if (photos.isEmpty()) return false;
         if (projetEnregistre == null)
             return !points.isEmpty() || !pointsEcartes.isEmpty() || !exclues.isEmpty() || !positions.isEmpty() || !masques.isEmpty() || cadrage != Cadrage.NEUTRE
-                    || !couleurs.neutre() || !tampons.isEmpty() || !gabarit.isEmpty() || retouche != null && retouche.posee();
+                    || !couleurs.neutre() || !tampons.isEmpty() || grille != null || !gabarit.isEmpty() || retouche != null && retouche.posee();
         return orientations != orientationsEnregistrees || !projet().empreinte().equals(projetEnregistre);
     }
 
@@ -635,6 +639,7 @@ class MainController {
         cadrage = p.cadrage();
         reperes = p.reperes();
         gabarit = p.gabarit();
+        grille = p.grille();
         // Annuler la pose ne doit pas faire oublier l'endroit d'où vient l'image du sol.
         retouche = p.retouche() != null || retouche == null ? p.retouche() : retouche.sansImage();
         photos.addAll(lues);
@@ -787,7 +792,10 @@ class MainController {
         String ecartees = Assemblage.nomsEcartes(selection, apercu.utilisees());
         String reconnu = vue.type.getValue() != MainView.Type.AUTO ? ""
                 : enSphere ? t("Photo sphérique 360° reconnue. ") : apercu.plat() != null ? t("Surface plate reconnue. ") : t("Panorama simple reconnu. ");
-        String message = reconnu + apercu.message() + (ecartees.isEmpty() ? ""
+        Grille suivie = sphere == null ? null : sphere.calage().alignement().grille();
+        String disposition = grille == null || sphere == null ? "" : suivie == null ? t(" La grille indiquée ne correspond pas à ces photos : le programme s'en est passé.")
+                : t(" Les photos suivent bien la grille de {0} × {1}.", suivie.colonnes(), suivie.rangees());
+        String message = reconnu + apercu.message() + disposition + (ecartees.isEmpty() ? ""
                 : t(" Photos non raccordées, absentes du panorama : {0}.{1}", ecartees, (apercu.plat() != null ? "" : t(" Utilisez « Points de contrôle… », dans le menu Options, pour les placer."))));
         if (murs.size() == 1) message += t(" Si d'autres murs penchent encore, suivez-en un deuxième, loin du premier.");
         vue.afficherStatut(message + avertissementImport, !ecartees.isEmpty() || !avertissementImport.isEmpty());
@@ -1046,6 +1054,18 @@ class MainController {
             else objectifsChoisis.put(optique, choix);
         });
         if (!avant.equals(objectifsChoisis) && !exportEnCours) actualiserApercu();
+    }
+
+    // ---- Grille ----
+
+    private void ouvrirGrille() {
+        Grille reconnue = sphere == null ? null : sphere.calage().alignement().grille();
+        fenetreGrille = new FenetreGrille(vue.getScene().getWindow(), photos.size(), grille != null ? grille : reconnue, grille != null, choix -> {
+            if (java.util.Objects.equals(choix, grille)) return;
+            grille = choix;
+            actualiserApercu();
+        });
+        fenetreGrille.show();
     }
 
     /** Vrai si l'aperçu est une photo 360°, à enregistrer avec ses métadonnées. */
@@ -1528,6 +1548,7 @@ class MainController {
         vue.oterDefaut.setDisable(tampons.isEmpty());
         vue.deformation.setDisable(tampons.isEmpty() || tampons.getLast().deplacement() == null);
         vue.vider.setDisable(exportEnCours || photos.isEmpty());
+        vue.grille.setDisable(exportEnCours || importsEnCours > 0 || utiles().size() < 3);
         vue.objectifs.setDisable(exportEnCours || photos.stream().noneMatch(p -> p.partie() == Photo.Partie.ENTIERE));
         if (fenetreObjectifs != null && (exportEnCours || photos.isEmpty())) fenetreObjectifs.hide();
         vue.recadrer.setDisable(exportEnCours);

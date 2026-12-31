@@ -254,6 +254,10 @@ Photographiez en plusieurs rangées au téléobjectif, d'un même point, avec un
 la finesse des photos, et seule la partie photographiée est calculée. Quand elle dépasse ce que la mémoire de l'ordinateur permet de traiter d'un coup, la
 fenêtre d'enregistrement propose la taille **Gigapixel : tous les détails des photos** : l'image est calculée par morceaux, écrits au fur et à mesure sur le disque.
 
+- Des photos prises en **n colonnes et m lignes** régulières sont reconnues toutes seules, quels que soient l'ordre et le coin de départ : une photo de ciel
+  sans détail est alors posée à sa place. Vous pouvez aussi l'indiquer dans Options > « Photos prises en grille… » : seules les photos voisines sont
+  comparées, ce qui est plus rapide et évite les confusions, par exemple entre les fenêtres d'une façade. Une grille fausse est signalée et ignorée.
+  Gardez les photos dans l'ordre de prise de vue ; décochez une photo ratée au lieu de la retirer, sa place reste ainsi comptée.
 - Choisissez le TIFF, qui n'a pas de limite de taille ; au-delà de 4 Go, il devient un BigTIFF, à ouvrir avec un logiciel qui le connaît.
 - Un JPEG s'arrête à 65 500 pixels de côté et environ 2 milliards de pixels : l'image est réduite si nécessaire, et le programme le dit.
 - « Arrêter », en bas de la fenêtre, interrompt l'enregistrement.
@@ -464,7 +468,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
   mètre environ, placé sur le raccord, peut rester dédoublé ou coupé.
 - Expositions multiples : un objet qui bouge entre deux expositions peut laisser une trace fantôme.
   Une photo presque entièrement blanche ou noire peut être écartée, ce qui est signalé.
-- Images gigapixel : une photo de ciel uni, sans rien de commun avec ses voisines, ne peut pas être placée.
+- Images gigapixel : une photo de ciel uni, sans rien de commun avec ses voisines, ne peut être placée que si les photos forment une grille régulière.
 - Chaque objectif doit avoir des photos riches en détails communs avec les autres pour être bien mesuré.
 
 ## Code
@@ -486,6 +490,7 @@ dans `target/reports/apidocs`. Le wiki est refait en même temps, à partir du m
 | `Lots`, `FenetreLots` | Traitement par lots : choix des panoramas, noms des fichiers, fenêtre |
 | `PageWeb` | Page web autonome (`resources/pano/page.html`) |
 | `Tuiles` | Page web qui ne charge que ce qu'elle montre (`resources/pano/page-tuiles.html`) et ses petites images |
+| `Grille`, `FenetreGrille` | Photos prises en lignes et en colonnes : voisines à comparer, place des photos sans détail |
 | `Fenetre` | Partie calculée d'une image trop grande pour l'être en entier |
 | `GrandeImage` | Image calculée par morceaux, sans tenir en mémoire |
 | `Ecrivain` | Fichiers TIFF, BigTIFF, PNG et JPEG écrits au fur et à mesure |

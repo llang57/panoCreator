@@ -465,6 +465,20 @@ class FenetreTest {
             assertTrue(Files.exists(decoupee), surFenetre(vue.statut::getText));
             assertEquals(60, images.charger(decoupee).cols());
 
+            // Une grille impossible ne peut pas être validée ; la proposition de départ, si.
+            surFenetre(() -> {
+                vue.grille.fire();
+                FenetreGrille f = controleur.fenetreGrille;
+                assertFalse(f.valider.isDisabled(), f.resume.getText());
+                int bonne = f.colonnes.getValue();
+                f.colonnes.getEditor().setText("997");
+                assertTrue(f.valider.isDisabled(), f.resume.getText());
+                f.colonnes.getEditor().setText(String.valueOf(bonne));
+                assertFalse(f.valider.isDisabled(), f.resume.getText());
+                f.hide();
+                return null;
+            });
+
             // Un long enregistrement peut être arrêté.
             Path arretee = dossier.resolve("arretee.png");
             surFenetre(() -> {

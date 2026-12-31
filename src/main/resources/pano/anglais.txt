@@ -1477,3 +1477,66 @@ See everything
 
 Glissez pour vous déplacer, molette ou deux doigts pour zoomer
 Drag to move, use the wheel or two fingers to zoom
+
+Une photo sans raccord est placée d'après la grille de {0} × {1} photos.
+One unconnected photo is placed according to the {0} × {1} grid of photos.
+
+{0} photos sans raccord sont placées d'après la grille de {1} × {2} photos.
+{0} unconnected photos are placed according to the {1} × {2} grid of photos.
+
+Laisser le programme chercher
+Let the program find out
+
+Photos prises en grille
+Photos taken in a grid
+
+Photos prises en grille…
+Photos taken in a grid…
+
+Photos en largeur
+Photos across
+
+Photos en hauteur
+Photos down
+
+Si vous avez pris vos photos en lignes et en colonnes régulières, indiquez combien. L'assemblage est plus rapide et plus sûr, et les photos de ciel, qui n'ont aucun détail, trouvent leur place.
+If you took your photos in regular rows and columns, enter how many. Stitching is faster and more reliable, and photos of the sky, which have no detail, find their place.
+
+Ordre des photos
+Order of the photos
+
+Les photos doivent être dans l'ordre où elles ont été prises. Le coin de départ est reconnu tout seul.
+The photos must be in the order in which they were taken. The starting corner is recognised automatically.
+
+{0} × {1} = {2}, mais il y a {3} photos.
+{0} × {1} = {2}, but there are {3} photos.
+
+{0} × {1} = {2} : le compte est bon.
+{0} × {1} = {2}: that matches.
+
+La dernière ligne est incomplète : il y a {0} photos pour {1} places.
+The last row is incomplete: there are {0} photos for {1} places.
+
+{0} photos à chaque place, en expositions différentes.
+{0} photos at each place, with different exposures.
+
+Reconnu par le programme
+Recognised by the program
+
+Ligne par ligne, toujours dans le même sens
+Row by row, always in the same direction
+
+Ligne par ligne, en aller-retour
+Row by row, back and forth
+
+Colonne par colonne, toujours dans le même sens
+Column by column, always in the same direction
+
+Colonne par colonne, en aller-retour
+Column by column, back and forth
+
+La grille indiquée ne correspond pas à ces photos : le programme s'en est passé.
+The grid you entered does not match these photos, so the program did without it.
+
+Les photos suivent bien la grille de {0} × {1}.
+The photos follow the {0} × {1} grid.

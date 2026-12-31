@@ -96,6 +96,8 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
   quelques niveaux, par endroits.
 - Au-delà de 40 photos (`AlignementSpherique.GRANDE_SERIE`), seules les paires qui se ressemblent sont comparées finement et l'ajustement n'est repris
   que de temps en temps. En dessous, rien ne change.
+- `Grille` : rangs dans la série complète, photos écartées comprises (`Demande.serie`). Reconnue d'après le calage, elle ne place que des photos presque sans détail ;
+  indiquée, elle limite aussi les paires comparées, et le calage est refait sans elle si les photos ne la suivent pas.
 - `Tuiles` : dossier `nom-images/niveau/rangée_colonne.jpg` ; la page dessine en 2D, car WebGL refuse les images d'un dossier local.
 - `PageWeb` : un seul fichier, sans aucune adresse extérieure.
 - `Demande` retire les photos écartées (`Projet.exclues`) et ce qui les concerne : dans `Assemblage`, passer par ses méthodes

@@ -293,7 +293,7 @@ class SphereStitcherTest {
         // Désignés dans l'autre sens et un peu décalés, comme après la relecture d'un projet sur un autre système.
         List<AlignementSpherique.Manuel> ecartes = avant.communs().stream().filter(c -> c.ecart() >= seuil).map(c -> new AlignementSpherique.Manuel(
                 c.j(), c.i(), new double[]{c.couple()[2] + 1e-4, c.couple()[3], c.couple()[0], c.couple()[1] - 1e-4})).toList();
-        var apres = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), ecartes, Map.of(), Map.of(), false, MUET).alignement();
+        var apres = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), ecartes, Map.of(), Map.of(), null, false, MUET).alignement();
         assertEquals(photos.size(), apres.utilisees().size());
         assertTrue(apres.communs().size() < avant.communs().size() && apres.communs().size() > avant.communs().size() / 2);
         for (var c : apres.communs())
@@ -320,7 +320,7 @@ class SphereStitcherTest {
             modele.put(i, Rotation.produit(ailleurs, Rotation.produit(orientations.get(i),
                     Rotation.exponentielle(0.01 * hasard.nextGaussian(), 0.01 * hasard.nextGaussian(), 0.01 * hasard.nextGaussian()))));
         SphereStitcher assembleur = new SphereStitcher();
-        var place = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), List.of(), Map.of(), modele, false, MUET).alignement();
+        var place = assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), List.of(), Map.of(), modele, null, false, MUET).alignement();
         assertEquals(java.util.Set.of(zenith), place.reprises());
         double[] repere = Rotation.produit(orientations.getFirst(), Rotation.transposee(place.rotations()[0]));
         assertTrue(Gabarit.ecart(orientations.get(zenith), Rotation.produit(repere, place.rotations()[zenith])) < Math.toRadians(3));
@@ -328,7 +328,7 @@ class SphereStitcherTest {
         // Des photos prises dans un autre ordre : mieux vaut ne rien placer que placer n'importe où.
         Map<Integer, double[]> melange = new java.util.HashMap<>();
         for (int i = 0; i < photos.size(); i++) melange.put(i, modele.get((i * 5 + 3) % photos.size()));
-        assertFalse(assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), List.of(), Map.of(), melange, false, MUET)
+        assertFalse(assembleur.caler(photos, new int[photos.size()], List.of(), List.of(), List.of(), Map.of(), melange, null, false, MUET)
                 .alignement().utilisees().contains(zenith));
     }
 

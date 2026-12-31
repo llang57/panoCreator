@@ -78,6 +78,12 @@ class Assemblage {
             return parIndice;
         }
 
+        /** Rang de prise de vue des photos : une photo écartée laisse sa place vide dans la grille. */
+        Grille.Serie serie() {
+            List<String> ids = projet.photos().stream().map(Projet.Reference::id).toList();
+            return new Grille.Serie(projet.grille(), photos.stream().mapToInt(p -> ids.indexOf(p.id())).toArray(), ids.size(), positions().keySet());
+        }
+
         /** Placements faits à la main, par rang de photo. */
         Map<Integer, Position> positions() {
             Map<Integer, Position> parIndice = new HashMap<>();
@@ -226,7 +232,7 @@ class Assemblage {
     private AlignementSpherique.Resultat essayer(Demande d, List<IndiceObjectif> indices, Suivi suivi) {
         List<Mat> reduites = d.photos.stream().map(Photo::reduite).toList();
         try {
-            return spherique.aligner(reduites, groupes(d.photos), indices, d.manuels(), d.ecartes(), d.gabarit(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.5 * f));
+            return spherique.aligner(reduites, groupes(d.photos), indices, d.manuels(), d.ecartes(), d.gabarit(), d.serie(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.5 * f));
         } catch (StitchException e) {
             return null;                              // le Stitcher donnera sa propre explication
         }
@@ -235,7 +241,13 @@ class Assemblage {
     // ---- Surface plate ----
 
     private MosaiquePlate.Calage calerPlat(Demande d, Suivi suivi) throws StitchException {
-        return spherique.detecter(d.photos.stream().map(Photo::reduite).toList(), groupes(d.photos), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f)).aPlat();
+        List<Mat> reduites = d.photos.stream().map(Photo::reduite).toList();
+        Suivi debut = (m, f) -> suivi.etape(m, 0.8 * f);
+        var plat = spherique.detecter(reduites, groupes(d.photos), d.serie(), d.carteGraphique, debut).aPlat();
+        if (d.projet.grille() == null || plat != null && plat.utilisees().size() == d.photos.size()) return plat;
+        // La grille indiquée est peut-être fausse : le résultat sans elle est gardé s'il réunit plus de photos.
+        var libre = spherique.detecter(reduites, groupes(d.photos), null, d.carteGraphique, debut).aPlat();
+        return plat == null || libre != null && libre.utilisees().size() > plat.utilisees().size() ? libre : plat;
     }
 
     /**
@@ -296,7 +308,7 @@ class Assemblage {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
         try {
-            calage = spherique.caler(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.positions(), d.gabarit(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
+            calage = spherique.caler(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.positions(), d.gabarit(), d.serie(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
         } catch (StitchException e) {
             if (indices.stream().noneMatch(IndiceObjectif::impose)) throw e;
             throw new StitchException(t("{0} Vérifiez aussi l'objectif indiqué dans le menu Options.", e.getMessage()));
@@ -357,6 +369,9 @@ class Assemblage {
 
     private static String reprises(SphereStitcher.Calage calage) {
         int n = calage.alignement().reprises().size();
+        Grille g = calage.alignement().grille();
+        if (n > 0 && g != null) return n == 1 ? t(" Une photo sans raccord est placée d'après la grille de {0} × {1} photos.", g.colonnes(), g.rangees())
+                : t(" {0} photos sans raccord sont placées d'après la grille de {1} × {2} photos.", n, g.colonnes(), g.rangees());
         return n == 0 ? "" : n == 1 ? t(" Une photo sans raccord est placée comme dans le projet repris.")
                 : t(" {0} photos sans raccord sont placées comme dans le projet repris.", n);
     }
@@ -378,11 +393,11 @@ class Assemblage {
         List<Mat> reduites = selection.stream().map(Photo::reduite).toList();
         SphereStitcher.Calage calage;
         try {
-            var alignement = spherique.aligner(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.gabarit(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
+            var alignement = spherique.aligner(reduites, groupes(selection), indices, d.manuels(), d.ecartes(), d.gabarit(), d.serie(), d.carteGraphique, (m, f) -> suivi.etape(m, 0.8 * f));
             var piles = FusionExpositions.detecter(reduites, alignement);
             int vues = alignement.utilisees().size() - piles.stream().mapToInt(pile -> pile.autres().length).sum();
             boolean toutes = alignement.utilisees().size() == selection.size();
-            boolean special = oriente || !alignement.reprises().isEmpty() || !piles.isEmpty() || toutes && alignement.optiques().size() > 1
+            boolean special = oriente || p.grille() != null || !alignement.reprises().isEmpty() || !piles.isEmpty() || toutes && alignement.optiques().size() > 1
                     || toutes && selection.stream().mapToLong(photo -> (long) photo.largeur() * photo.hauteur()).sum() > PIXELS_STITCHER
                     || toutes && selection.stream().anyMatch(Photo::fine)      // le Stitcher ne connaît que les 8 bits
                     || alignement.optiques().stream().anyMatch(o -> o.type() != Objectif.Type.RECTILIGNE);

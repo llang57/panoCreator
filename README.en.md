@@ -253,6 +253,10 @@ Take several rows of photos with a telephoto lens, from a single spot, with a go
 the sharpness of the photos, and only the photographed part is computed. When it is larger than the computer's memory can handle in one go, the
 saving window offers the size **Gigapixel: every detail of the photos**: the image is computed piece by piece and written to the disk as it goes.
 
+- Photos taken in regular **n columns and m rows** are recognised automatically, whatever the order and the starting corner: a photo of the sky
+  without detail is then put in its place. You can also enter this in Options > "Photos taken in a grid…": only neighbouring photos are
+  compared, which is faster and avoids confusion, for example between the windows of a building. A wrong grid is reported and ignored.
+  Keep the photos in the order they were taken; untick a failed photo instead of removing it, so that its place still counts.
 - Choose TIFF, which has no size limit; above 4 GB it becomes a BigTIFF, to be opened with software that supports it.
 - A JPEG stops at 65,500 pixels per side and about 2 billion pixels: the image is reduced if necessary, and the program tells you.
 - "Stop", at the bottom of the window, interrupts the saving.
@@ -463,7 +467,7 @@ to install it elsewhere; Java is not needed on the other computer.
   one metre away, placed on the join, may remain doubled or cut.
 - Multiple exposures: an object that moves between two exposures may leave a ghost.
   A photo that is almost entirely white or black may be left out, which is reported.
-- Gigapixel images: a photo of plain sky, with nothing in common with its neighbours, cannot be placed.
+- Gigapixel images: a photo of plain sky, with nothing in common with its neighbours, can only be placed if the photos form a regular grid.
 - Each lens needs photos rich in detail shared with the others to be measured well.
 
 ## Code
@@ -486,6 +490,7 @@ your computer, to `target/reports/apidocs`. The wiki is rebuilt at the same time
 | `Lots`, `FenetreLots` | Batch processing: choice of panoramas, file names, window |
 | `PageWeb` | Self-contained web page (`resources/pano/page.html`) |
 | `Tuiles` | Web page that only loads what it shows (`resources/pano/page-tuiles.html`), and its small images |
+| `Grille`, `FenetreGrille` | Photos taken in rows and columns: neighbours to compare, place of photos without detail |
 | `Fenetre` | Computed part of an image too large to be computed whole |
 | `GrandeImage` | Image computed piece by piece, without fitting in memory |
 | `Ecrivain` | TIFF, BigTIFF, PNG and JPEG files written as they are computed |

@@ -49,7 +49,8 @@ class SphereStitcher {
         }
     }
 
-    private record Memoire(List<Mat> photos, AlignementSpherique.Detection detection) {
+    /** @param grille indiquée par l'utilisateur au moment de la comparaison ; null sinon */
+    private record Memoire(List<Mat> photos, Grille grille, AlignementSpherique.Detection detection) {
     }
 
     private static final int MEMOIRES = 3;
@@ -69,18 +70,19 @@ class SphereStitcher {
     Calage caler(List<Mat> reduites, int[] groupes, List<AlignementSpherique.Manuel> manuels,
                  Map<Integer, Position> positions, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        return caler(reduites, groupes, List.of(), manuels, List.of(), positions, Map.of(), carteGraphique, suivi);
+        return caler(reduites, groupes, List.of(), manuels, List.of(), positions, Map.of(), null, carteGraphique, suivi);
     }
 
     /**
      * @param indices objectif présumé de chaque groupe ; liste vide si on ne sait rien
      * @param ecartes points trouvés par le programme, à ne pas utiliser
      * @param gabarit orientation des photos dans un projet pris de la même façon, par indice
+     * @param serie   place des photos dans une grille à reconnaître ou à suivre ; null pour l'ignorer
      */
     Calage caler(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
-                 List<AlignementSpherique.Manuel> ecartes, Map<Integer, Position> positions, Map<Integer, double[]> gabarit, boolean carteGraphique, Suivi suivi)
+                 List<AlignementSpherique.Manuel> ecartes, Map<Integer, Position> positions, Map<Integer, double[]> gabarit, Grille.Serie serie, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        var alignement = aligner(reduites, groupes, indices, manuels, ecartes, gabarit, carteGraphique, suivi);
+        var alignement = aligner(reduites, groupes, indices, manuels, ecartes, gabarit, serie, carteGraphique, suivi);
         double[][] rotations = alignement.rotations();
         positions.forEach((i, position) -> {
             if (rotations[i] == null) rotations[i] = position.rotation();
@@ -91,23 +93,36 @@ class SphereStitcher {
     /** Cale les photos sans point supprimé ni placement manuel. */
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices,
                                          List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi) throws StitchException {
-        return aligner(reduites, groupes, indices, manuels, List.of(), Map.of(), carteGraphique, suivi);
+        return aligner(reduites, groupes, indices, manuels, List.of(), Map.of(), null, carteGraphique, suivi);
     }
 
     /** Première partie du calage : orientation des photos et objectif. */
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
-                                         List<AlignementSpherique.Manuel> ecartes, Map<Integer, double[]> gabarit, boolean carteGraphique, Suivi suivi)
+                                         List<AlignementSpherique.Manuel> ecartes, Map<Integer, double[]> gabarit, Grille.Serie serie, boolean carteGraphique, Suivi suivi)
             throws StitchException {
-        return Gabarit.completer(new AlignementSpherique(carteGraphique).aligner(detecter(reduites, groupes, carteGraphique, suivi).sans(ecartes),
-                indices, manuels, suivi), gabarit);
+        if (serie != null && serie.indiquee() != null) try {
+            var suivie = aligner(detecter(reduites, groupes, serie, carteGraphique, suivi), indices, manuels, ecartes, gabarit, serie, carteGraphique, suivi);
+            if (suivie.grille() != null) return suivie;
+        } catch (StitchException e) {
+            // Une grille mal indiquée ne doit pas empêcher l'assemblage : on recommence sans elle.
+        }
+        return aligner(detecter(reduites, groupes, null, carteGraphique, suivi), indices, manuels, ecartes, gabarit, serie, carteGraphique, suivi);
     }
 
-    /** Trouve les détails communs, ou reprend ceux déjà trouvés pour les mêmes photos. */
-    AlignementSpherique.Detection detecter(List<Mat> reduites, int[] groupes, boolean carteGraphique, Suivi suivi) throws StitchException {
+    private static AlignementSpherique.Resultat aligner(AlignementSpherique.Detection detection, List<IndiceObjectif> indices, List<AlignementSpherique.Manuel> manuels,
+                                                        List<AlignementSpherique.Manuel> ecartes, Map<Integer, double[]> gabarit, Grille.Serie serie,
+                                                        boolean carteGraphique, Suivi suivi) throws StitchException {
+        var alignement = Gabarit.completer(new AlignementSpherique(carteGraphique).aligner(detection.sans(ecartes), indices, manuels, suivi), gabarit);
+        return serie == null ? alignement : Grille.completer(alignement, serie, detection.details);
+    }
+
+    /** Trouve les détails communs, ou reprend ceux déjà trouvés pour les mêmes photos et la même grille. */
+    AlignementSpherique.Detection detecter(List<Mat> reduites, int[] groupes, Grille.Serie serie, boolean carteGraphique, Suivi suivi) throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
             throw new StitchException(t("Trop de photos : {0} au maximum.", RenduSpherique.PHOTOS_MAX));
-        Memoire memoire = memoires.stream().filter(m -> m.photos.equals(reduites)).findFirst().orElse(null);
-        if (memoire == null) memoire = new Memoire(List.copyOf(reduites), new AlignementSpherique(carteGraphique).detecter(reduites, groupes, suivi));
+        Grille grille = serie == null ? null : serie.indiquee();
+        Memoire memoire = memoires.stream().filter(m -> java.util.Objects.equals(m.grille, grille) && m.photos.equals(reduites)).findFirst().orElse(null);
+        if (memoire == null) memoire = new Memoire(List.copyOf(reduites), grille, new AlignementSpherique(carteGraphique).detecter(reduites, groupes, serie, suivi));
         memoires.remove(memoire);
         memoires.addFirst(memoire);
         if (memoires.size() > MEMOIRES) memoires.removeLast();

@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.zip.DataFormatException;
@@ -39,22 +40,23 @@ import java.util.zip.Inflater;
  * @param tampons   défauts recouverts, dans l'ordre
  * @param reperes   orientation des photos au moment où {@code cadrage} a été choisi
  * @param gabarit   orientation des mêmes photos dans le projet dont on a repris les réglages, voir {@link Gabarit}
+ * @param grille    disposition des photos indiquée par l'utilisateur ; null pour la reconnaître
  */
 record Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
               Set<String> exclues, Map<String, Position> positions,
               Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
               boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
               Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche,
-              Couleurs couleurs, List<Tampon> tampons, Map<String, double[]> gabarit) {
+              Couleurs couleurs, List<Tampon> tampons, Map<String, double[]> gabarit, Grille grille) {
 
-    /** Projet sans couleurs, défaut recouvert ni gabarit. */
+    /** Projet sans couleurs, défaut recouvert, gabarit ni grille. */
     Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
            Set<String> exclues, Map<String, Position> positions,
            Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
            boolean orientable, ProjectionSortie projectionPanorama, ProjectionSortie projectionSphere,
            Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche) {
         this(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, Couleurs.NEUTRE, List.of(), Map.of());
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, Couleurs.NEUTRE, List.of(), Map.of(), null);
     }
 
     static final String EXTENSION = "pano";
@@ -91,31 +93,31 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
 
     /** Vrai si les photos se raccordent de la même façon : le calage de l'un sert pour l'autre. */
     boolean memeCalage(Projet p) {
-        return photos.equals(p.photos) && type == p.type && points.equals(p.points) && ecartes.equals(p.ecartes) && exclues.equals(p.exclues) && positions.equals(p.positions) && gabarit.equals(p.gabarit)
+        return photos.equals(p.photos) && type == p.type && points.equals(p.points) && ecartes.equals(p.ecartes) && exclues.equals(p.exclues) && positions.equals(p.positions) && gabarit.equals(p.gabarit) && Objects.equals(grille, p.grille)
                 && objectifs.equals(p.objectifs) && orientable == p.orientable && recadrer == p.recadrer;
     }
 
     private Projet avecOrientable(boolean autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, autre, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, couleurs, tampons, gabarit);
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, couleurs, tampons, gabarit, grille);
     }
 
     /** Même projet, avec une autre retouche du sol. */
     Projet avec(Retouche autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, autre, couleurs, tampons, gabarit);
+                projectionSphere, reglages, tons, recadrer, enregistrement, autre, couleurs, tampons, gabarit, grille);
     }
 
     /** Même projet, avec d'autres couleurs. */
     Projet avec(Couleurs autres) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, autres, tampons, gabarit);
+                projectionSphere, reglages, tons, recadrer, enregistrement, retouche, autres, tampons, gabarit, grille);
     }
 
     /** Même projet, avec d'autres réglages d'enregistrement. */
     Projet avec(Enregistrement autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
-                projectionSphere, reglages, tons, recadrer, autre, retouche, couleurs, tampons, gabarit);
+                projectionSphere, reglages, tons, recadrer, autre, retouche, couleurs, tampons, gabarit, grille);
     }
 
     /**
@@ -148,7 +150,8 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
             }
         return new Projet(photos, modele.type, points, ecartes, exclues, positions, effaces, optiques, oriente, places.isEmpty() ? reperes : places,
                 modele.orientable, modele.projectionPanorama, modele.projectionSphere, modele.reglages, modele.tons, modele.recadrer,
-                modele.enregistrement, sol, modele.couleurs, recouverts, places);
+                modele.enregistrement, sol, modele.couleurs, recouverts, places,
+                parRang ? modele.grille : grille);
     }
 
     private <T> Map<String, T> parRang(Projet modele, Map<String, T> parPhoto) {
@@ -216,6 +219,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
         gabarit.forEach((id, r) -> {
             if (rangs.containsKey(id)) p.setProperty("gabarit." + rangs.get(id), nombres(r));
         });
+        if (grille != null) p.setProperty("grille", grille.colonnes() + " " + grille.rangees() + " " + grille.parcours().name());
         p.setProperty("orientable", String.valueOf(orientable));
         p.setProperty("projection.panorama", projectionPanorama.name());
         p.setProperty("projection.sphere", projectionSphere.name());
@@ -338,7 +342,16 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
                         new Enregistrement.Limites(c[0], c[1], c[2], c[3]), !"false".equals(p.getProperty("enregistrement.informations"))),
                 !p.containsKey("sol.rotation") ? null : new Retouche(!p.containsKey("sol.fichier") ? null
                         : retrouver(p.getProperty("sol.fichier"), p.getProperty("sol.relatif"), dossier), nombres(p, "sol.rotation", 9), null),
-                p.containsKey("couleurs") ? Couleurs.de(nombres(p, "couleurs", 4)) : Couleurs.NEUTRE, tampons(p), gabarit);
+                p.containsKey("couleurs") ? Couleurs.de(nombres(p, "couleurs", 4)) : Couleurs.NEUTRE, tampons(p), gabarit, grille(p));
+    }
+
+    private static Grille grille(Properties p) {
+        if (!p.containsKey("grille")) return null;
+        String[] g = texte(p, "grille").split(" ");
+        Grille grille = new Grille(Integer.parseInt(g[0]), Integer.parseInt(g[1]), Grille.Parcours.valueOf(g[2]));
+        if (grille.colonnes() < 1 || grille.rangees() < 1 || grille.colonnes() > RenduSpherique.PHOTOS_MAX || grille.rangees() > RenduSpherique.PHOTOS_MAX)
+            throw new IllegalArgumentException("Grille");
+        return grille;
     }
 
     private static List<Tampon> tampons(Properties p) {

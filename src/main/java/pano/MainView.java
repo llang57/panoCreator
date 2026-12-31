@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 class MainView extends BorderPane {
 
     final MenuItem parcourir = new MenuItem(t("Ajouter des photos…"));
+    final MenuItem grille = new MenuItem(t("Photos prises en grille…"));
     final MenuItem objectifs = new MenuItem(t("Objectif des photos…"));
     final MenuItem ouvrirProjet = new MenuItem(t("Ouvrir un projet…"));
     final MenuItem enregistrerProjet = new MenuItem(t("Enregistrer le projet"));
@@ -138,7 +139,7 @@ class MainView extends BorderPane {
                         ouvrirProjet, enregistrerProjet, enregistrerProjetSous, reprendreReglages, new SeparatorMenuItem(),
                         voir, ouvrirPanorama, new SeparatorMenuItem(), lots, new SeparatorMenuItem(), vider),
                 new Menu(t("Édition"), null, annuler, retablir),
-                new Menu(t("Options"), null, couleurs, defaut, masques, points, sol, objectifs, recadrer, new SeparatorMenuItem(), parametres),
+                new Menu(t("Options"), null, couleurs, defaut, masques, points, sol, objectifs, grille, recadrer, new SeparatorMenuItem(), parametres),
                 new Menu(t("Aide"), null, aide, new SeparatorMenuItem(), aPropos));
         menus.setMinWidth(Region.USE_PREF_SIZE);
         type.setMinWidth(Region.USE_PREF_SIZE);

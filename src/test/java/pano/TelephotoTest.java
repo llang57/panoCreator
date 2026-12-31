@@ -125,6 +125,40 @@ class TelephotoTest {
         assertEquals(Math.toRadians(3.6 * 7) * TELE.focale() / focale, tour, Math.toRadians(1.5), "d'un bout à l'autre");
     }
 
+    /** Deux photos de ciel uni, dans une série en aller-retour : la grille leur donne leur place, reconnue ou indiquée. */
+    @Test
+    void placeLeCielDapresLaGrille() throws Exception {
+        List<Mat> photos = new ArrayList<>(serie(4, 4));
+        for (int ligne = 1; ligne < 4; ligne += 2) java.util.Collections.reverse(photos.subList(4 * ligne, 4 * ligne + 4));
+        SphereStitcher assembleur = new SphereStitcher();
+        var complet = aligner(assembleur, photos, null);
+        assertEquals(new Grille(4, 4, Grille.Parcours.LIGNES_ALTERNEES), complet.grille());
+        assertTrue(complet.reprises().isEmpty());
+        for (int i : new int[]{1, 7}) photos.set(i, new Mat(H, L, CV_8UC3, new Scalar(230, 200, 170, 0)));
+
+        var bonne = new Grille(4, 4, Grille.Parcours.AUTO);
+        for (Grille g : new Grille[]{null, bonne, new Grille(8, 2, Grille.Parcours.LIGNES)}) {
+            var a = aligner(new SphereStitcher(), photos, g);
+            if (g != null && g != bonne) {                       // une grille fausse ne sert pas, mais ne gêne pas non plus
+                assertNull(a.grille());
+                assertEquals(14, a.utilisees().size());
+                continue;
+            }
+            assertEquals(Grille.Parcours.LIGNES_ALTERNEES, a.grille().parcours());
+            assertEquals(java.util.Set.of(1, 7), a.reprises());
+            for (int i : a.reprises()) {
+                double[] attendue = Rotation.produit(complet.rotations()[i], Rotation.identite());
+                double[] repere = Rotation.produit(a.rotations()[0], Rotation.transposee(complet.rotations()[0]));
+                assertEquals(0, Math.toDegrees(Gabarit.ecart(Rotation.produit(repere, attendue), a.rotations()[i])), 1, "photo " + i);
+            }
+        }
+    }
+
+    private static AlignementSpherique.Resultat aligner(SphereStitcher assembleur, List<Mat> photos, Grille grille) throws Exception {
+        var serie = new Grille.Serie(grille, java.util.stream.IntStream.range(0, photos.size()).toArray(), photos.size(), java.util.Set.of());
+        return assembleur.aligner(photos, new int[photos.size()], List.of(), List.of(), List.of(), java.util.Map.of(), serie, false, MUET);
+    }
+
     /** Écrit la série sur le disque et calcule son aperçu. */
     private record Serie(Assemblage assemblage, Assemblage.Demande demande, Assemblage.Apercu apercu) {
     }

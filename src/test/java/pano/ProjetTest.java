@@ -32,7 +32,7 @@ class ProjetTest {
                 Enregistrement.Taille.LIBRE, 1234, new Enregistrement.Limites(0.1, 0.2, 0.8, 0.9)),
                 new Retouche(b, Rotation.exponentielle(1, 0.5, 0), null), new Couleurs(0.1, -0.2, 1, 0),
                 List.of(tampon(), tampon().ailleurs().copier(new double[]{0, 0, 1}).ajuster(new Tampon.Forme(1.5, 0.75, -30, 0.25), Cadrage.NEUTRE.pencher(5))),
-                Map.of(photos.getFirst().id(), Rotation.exponentielle(0.1, 0.2, 0.3)));
+                Map.of(photos.getFirst().id(), Rotation.exponentielle(0.1, 0.2, 0.3)), new Grille(3, 1, Grille.Parcours.LIGNES_ALTERNEES));
     }
 
     @Test
@@ -42,7 +42,7 @@ class ProjetTest {
         Projet v = Projet.vierge(List.of(), Enregistrement.parDefaut(Enregistrement.Format.JPEG));
         Map<String, double[]> places = Map.of(photos.getFirst().id(), Rotation.exponentielle(0, 1, 0));
         Projet p = new Projet(photos, v.type(), List.of(), List.of(), Set.of(), Map.of(), Map.of(), Map.of(), v.cadrage(), places, false,
-                v.projectionPanorama(), v.projectionSphere(), Map.of(), v.tons(), true, v.enregistrement(), null, v.couleurs(), List.of(tampon()), Map.of());
+                v.projectionPanorama(), v.projectionSphere(), Map.of(), v.tons(), true, v.enregistrement(), null, v.couleurs(), List.of(tampon()), Map.of(), null);
 
         Projet n = p.selon(modele, List.of(), false);
         assertEquals(photos, n.photos());
@@ -51,6 +51,7 @@ class ProjetTest {
         assertEquals(modele.enregistrement(), n.enregistrement());
         assertEquals(modele.projectionSphere(), n.projectionSphere());
         assertSame(modele.cadrage(), n.cadrage());
+        assertEquals(modele.grille(), n.grille());
         assertTrue(n.masques().isEmpty() && n.points().isEmpty() && n.exclues().isEmpty());
         String un = photos.getFirst().id();
         assertArrayEquals(modele.reperes().get(modele.photos().getFirst().id()), n.gabarit().get(un));
