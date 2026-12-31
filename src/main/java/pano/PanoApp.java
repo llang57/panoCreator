@@ -9,6 +9,7 @@ import javafx.stage.Window;
 
 import java.util.List;
 
+/** Ouvre la fenêtre principale, et la refait quand la langue change. */
 public class PanoApp extends Application {
 
     private Stage fenetre;
