@@ -248,11 +248,26 @@ Le traitement par lots propose la même chose pour tous ses dossiers.
 Les choix sont gardés jusqu'à la fermeture du logiciel, et dans le projet, sauf les limites, propres à chaque image. Une photo 360° découpée
 ou réduite garde des métadonnées GPano exactes.
 
+### Images gigapixel
+
+Photographiez en plusieurs rangées au téléobjectif, d'un même point, avec un bon tiers de recouvrement ; jusqu'à 1000 photos. L'image garde
+la finesse des photos, et seule la partie photographiée est calculée. Quand elle dépasse ce que la mémoire de l'ordinateur permet de traiter d'un coup, la
+fenêtre d'enregistrement propose la taille **Gigapixel : tous les détails des photos** : l'image est calculée par morceaux, écrits au fur et à mesure sur le disque.
+
+- Choisissez le TIFF, qui n'a pas de limite de taille ; au-delà de 4 Go, il devient un BigTIFF, à ouvrir avec un logiciel qui le connaît.
+- Un JPEG s'arrête à 65 500 pixels de côté et environ 2 milliards de pixels : l'image est réduite si nécessaire, et le programme le dit.
+- « Arrêter », en bas de la fenêtre, interrompt l'enregistrement.
+- La petite planète garde la taille ordinaire.
+
 ## Publier en page web
 
 « Publier en page web… », dans le menu Fichier, crée un seul fichier `.html` qui montre le panorama de l'intérieur dans un
 navigateur, sur ordinateur ou téléphone. L'image est dedans, réduite à 8192 pixels de large au plus : rien d'autre à
 copier, et la page n'appelle aucun site extérieur. Ouvrez-la d'un double-clic ou déposez-la sur votre site.
+
+« Publier avec tous les détails (gigapixel)… » montre au contraire l'image à plat, à explorer en zoomant jusqu'au moindre détail. Elle est
+découpée en petites images, dans un dossier placé à côté de la page, et le navigateur ne charge que celles qu'il montre. Copiez toujours la page et son
+dossier ensemble. Les limites choisies dans la fenêtre d'enregistrement s'appliquent.
 
 ## Exporter en faces de cube
 
@@ -449,6 +464,7 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
   mètre environ, placé sur le raccord, peut rester dédoublé ou coupé.
 - Expositions multiples : un objet qui bouge entre deux expositions peut laisser une trace fantôme.
   Une photo presque entièrement blanche ou noire peut être écartée, ce qui est signalé.
+- Images gigapixel : une photo de ciel uni, sans rien de commun avec ses voisines, ne peut pas être placée.
 - Chaque objectif doit avoir des photos riches en détails communs avec les autres pour être bien mesuré.
 
 ## Code
@@ -469,6 +485,10 @@ dans `target/reports/apidocs`. Le wiki est refait en même temps, à partir du m
 | `Historique` | Étapes à annuler et à rétablir |
 | `Lots`, `FenetreLots` | Traitement par lots : choix des panoramas, noms des fichiers, fenêtre |
 | `PageWeb` | Page web autonome (`resources/pano/page.html`) |
+| `Tuiles` | Page web qui ne charge que ce qu'elle montre (`resources/pano/page-tuiles.html`) et ses petites images |
+| `Fenetre` | Partie calculée d'une image trop grande pour l'être en entier |
+| `GrandeImage` | Image calculée par morceaux, sans tenir en mémoire |
+| `Ecrivain` | Fichiers TIFF, BigTIFF, PNG et JPEG écrits au fur et à mesure |
 | `Tampon` | Défaut entouré, recouvert par un endroit voisin |
 | `Gabarit` | Photos sans raccord placées comme dans un projet déjà réussi |
 | `Retouche` | Sol extrait à plat, puis remis dans la sphère |

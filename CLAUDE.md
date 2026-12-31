@@ -89,6 +89,14 @@ réutilisé tel quel à l'export. Aperçu et export doivent toujours donner la m
   virgule par `Langue.decimal`, car le Java embarqué ne connaît pas les formats français. Rien de traduit dans un fichier `.pano`.
 - `Icone` : les originaux sont `icone/icone.svg` et `icone/icone-petite.svg` (32 pixels et moins). En cas de changement, refaire les `.ico`, `.icns`
   et `.png` de `icone/` (exécutables) et `resources/pano/icone-*.png` (fenêtres).
+- `Fenetre` : partie calculée d'une sphère (ou d'une image à plat) qui n'existe jamais en entier. `Resultat.place` dit laquelle : ne jamais supposer
+  qu'un rendu fait tout le tour.
+- `GrandeImage` : rend l'image par bandes et par morceaux, avec du contexte autour, aligné sur une grille pour que la fusion soit la même partout. Toute nouvelle
+  retouche doit aussi y être posée. `Ecrivain` et `Tuiles` ne demandent que des bandes successives. L'image d'un morceau ne diffère de l'image entière que de
+  quelques niveaux, par endroits.
+- Au-delà de 40 photos (`AlignementSpherique.GRANDE_SERIE`), seules les paires qui se ressemblent sont comparées finement et l'ajustement n'est repris
+  que de temps en temps. En dessous, rien ne change.
+- `Tuiles` : dossier `nom-images/niveau/rangée_colonne.jpg` ; la page dessine en 2D, car WebGL refuse les images d'un dossier local.
 - `PageWeb` : un seul fichier, sans aucune adresse extérieure.
 - `Demande` retire les photos écartées (`Projet.exclues`) et ce qui les concerne : dans `Assemblage`, passer par ses méthodes
   `points`, `ecartes` et `positions`, jamais par celles du projet, et numéroter les photos d'après `Demande.photos`.

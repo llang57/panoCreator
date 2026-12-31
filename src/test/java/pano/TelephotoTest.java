@@ -231,6 +231,33 @@ class TelephotoTest {
         assertEquals("Sony", Prise.lire(jpeg).marque());
     }
 
+    /** Une photo devenue illisible en cours de route est signalée telle quelle, quel que soit le format. */
+    @Test
+    void signaleUneErreurEnCoursDEcriture(@TempDir Path dossier) {
+        for (int k = 0; k < 3; k++) {
+            GrandeImage coupee = new GrandeImage(Fenetre.entiere(700, 3000), false, Couleurs.NEUTRE, MUET) {
+                @Override
+                Mat morceau(Fenetre f) throws java.io.IOException {
+                    if (f.y() > 0) throw new java.io.IOException("photo illisible");
+                    return new Mat(f.h(), f.l(), CV_8UC3, Scalar.all(90));
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            int format = k;
+            Prise prise = new Prise("Sony", "α7", null, null, null, null, 100, null);
+            Path fichier = dossier.resolve("essai" + k);
+            var erreur = assertThrows(java.io.IOException.class, () -> {
+                if (format == 0) Ecrivain.jpeg(coupee, 90, List.of(), fichier);
+                else if (format == 1) Ecrivain.png(coupee, Enregistrement.Compression.NORMALE, prise, null, fichier);
+                else Ecrivain.tiff(coupee, Enregistrement.Compression.NORMALE, prise, null, fichier, false);
+            });
+            assertEquals("photo illisible", erreur.getMessage());
+        }
+    }
+
     private static void verifier(Mat attendue, Mat lue, double tolerance) {
         assertEquals(attendue.cols(), lue.cols());
         assertEquals(attendue.rows(), lue.rows());

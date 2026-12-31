@@ -247,11 +247,26 @@ Batch processing offers the same for all its folders.
 The choices are kept until the program is closed, and in the project, except the limits, which belong to each image. A 360° photo that is cropped
 or reduced keeps accurate GPano metadata.
 
+### Gigapixel images
+
+Take several rows of photos with a telephoto lens, from a single spot, with a good third of overlap; up to 1000 photos. The image keeps
+the sharpness of the photos, and only the photographed part is computed. When it is larger than the computer's memory can handle in one go, the
+saving window offers the size **Gigapixel: every detail of the photos**: the image is computed piece by piece and written to the disk as it goes.
+
+- Choose TIFF, which has no size limit; above 4 GB it becomes a BigTIFF, to be opened with software that supports it.
+- A JPEG stops at 65,500 pixels per side and about 2 billion pixels: the image is reduced if necessary, and the program tells you.
+- "Stop", at the bottom of the window, interrupts the saving.
+- The little planet keeps the ordinary size.
+
 ## Publishing as a web page
 
 "Publish as a web page…", in the File menu, creates a single `.html` file that shows the panorama from the inside in a
 browser, on a computer or a phone. The image is inside it, reduced to 8192 pixels wide at most: there is nothing else to
 copy, and the page calls no external site. Open it with a double-click or put it on your website.
+
+"Publish with every detail (gigapixel)…" shows the image flat instead, to be explored by zooming in to the smallest detail. It is
+cut into small images, in a folder placed next to the page, and the browser only loads those it shows. Always copy the page and its
+folder together. The limits chosen in the saving window apply.
 
 ## Exporting as cube faces
 
@@ -448,6 +463,7 @@ to install it elsewhere; Java is not needed on the other computer.
   one metre away, placed on the join, may remain doubled or cut.
 - Multiple exposures: an object that moves between two exposures may leave a ghost.
   A photo that is almost entirely white or black may be left out, which is reported.
+- Gigapixel images: a photo of plain sky, with nothing in common with its neighbours, cannot be placed.
 - Each lens needs photos rich in detail shared with the others to be measured well.
 
 ## Code
@@ -469,6 +485,10 @@ your computer, to `target/reports/apidocs`. The wiki is rebuilt at the same time
 | `Historique` | Steps to undo and redo |
 | `Lots`, `FenetreLots` | Batch processing: choice of panoramas, file names, window |
 | `PageWeb` | Self-contained web page (`resources/pano/page.html`) |
+| `Tuiles` | Web page that only loads what it shows (`resources/pano/page-tuiles.html`), and its small images |
+| `Fenetre` | Computed part of an image too large to be computed whole |
+| `GrandeImage` | Image computed piece by piece, without fitting in memory |
+| `Ecrivain` | TIFF, BigTIFF, PNG and JPEG files written as they are computed |
 | `Tampon` | Circled blemish, covered by a nearby area |
 | `Gabarit` | Unconnected photos placed as in an already successful project |
 | `Retouche` | Ground extracted flat, then put back into the sphere |
