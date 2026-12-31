@@ -16,9 +16,11 @@ import java.nio.file.Path;
  */
 record Photo(Path fichier, Partie partie, String reglage, IndiceObjectif indice, Mat reduite, Image vignette, boolean fine, int largeur, int hauteur) {
 
+    /** Partie du fichier : une caméra 360° met ses deux images dans le même. */
     enum Partie {
         ENTIERE(""), GAUCHE(" (objectif gauche)"), DROITE(" (objectif droit)");
 
+        /** Ajouté au nom de fichier ; en français, car il sert aussi d'identifiant. */
         final String suffixe;
 
         Partie(String suffixe) {
@@ -31,10 +33,12 @@ record Photo(Path fichier, Partie partie, String reglage, IndiceObjectif indice,
         return id(fichier, partie);
     }
 
+    /** Identifiant d'une photo, gardé dans les projets : il ne dépend pas de la langue. */
     static String id(Path fichier, Partie partie) {
         return fichier + partie.suffixe;
     }
 
+    /** Nom affiché, dans la langue du programme. */
     String nom() {
         return fichier.getFileName() + Langue.t(partie.suffixe);
     }

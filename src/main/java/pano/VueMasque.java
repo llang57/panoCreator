@@ -73,6 +73,7 @@ class VueMasque extends VueZoom {
         });
     }
 
+    /** Montre une photo et ce qui y est peint. */
     void afficher(Image nouvelle, Masque peint) {
         photo = nouvelle;
         afficher(nouvelle);

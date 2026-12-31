@@ -8,6 +8,7 @@ record PointControle(String photoA, double ua, double va, String photoB, double 
 
     static final double TOLERANCE = 3e-4;               // un demi-pixel des photos réduites
 
+    /** Vrai si le point relie ces deux photos, dans un sens ou dans l'autre. */
     boolean concerne(String x, String y) {
         return photoA.equals(x) && photoB.equals(y) || photoA.equals(y) && photoB.equals(x);
     }

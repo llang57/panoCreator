@@ -26,12 +26,14 @@ enum Theme {
     private static Theme choisi = SYSTEME;
     private static boolean suivi;
 
+    /** Nom montré dans les paramètres. */
     final String libelle;
 
     Theme(String libelle) {
         this.libelle = libelle;
     }
 
+    /** Choix de l'utilisateur, qui peut être celui de l'ordinateur. */
     static Theme choisi() {
         return choisi;
     }
@@ -41,6 +43,7 @@ enum Theme {
         return SOMBRE_AFFICHE.getReadOnlyProperty();
     }
 
+    /** Habille toutes les fenêtres, ouvertes ou à venir. */
     static void appliquer(Theme t) {
         choisi = t;
         if (!suivi) {

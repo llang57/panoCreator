@@ -96,6 +96,7 @@ class MainController {
     FenetreObjectifs fenetreObjectifs;
     FenetreVisionneuse visionneuse;
     private Path fichierProjet;                           // null tant que le projet n'a pas de nom
+    /** Nom du projet ouvert, montré dans le titre de la fenêtre ; vide s'il n'y en a pas. */
     final ReadOnlyStringWrapper nomProjet = new ReadOnlyStringWrapper("");
     private Properties projetEnregistre;                  // état du travail au dernier enregistrement du projet
     private int orientations, orientationsEnregistrees;   // numéro du dernier changement d'orientation demandé
@@ -123,6 +124,7 @@ class MainController {
     private String avertissementImport = "";
     private File dernierDossier;
 
+    /** Relie chaque commande de la vue aux services. */
     MainController(MainView vue, ImageService images, PanoramaStitcher assembleur) {
         this.vue = vue;
         this.images = images;
@@ -252,6 +254,7 @@ class MainController {
         fond.execute(tache);
     }
 
+    /** Vrai si la fenêtre peut se fermer ; propose d'abord d'enregistrer le travail fait à la main. */
     boolean peutFermer() {
         return !exportEnCours && peutAbandonner();          // la ligne d'état montre déjà où en est l'enregistrement
     }
@@ -261,6 +264,7 @@ class MainController {
         return photos.isEmpty() && importsEnCours == 0 && !exportEnCours && (fenetreLots == null || fenetreLots.travaux.isEmpty());
     }
 
+    /** Arrête les calculs en cours. */
     void arreter() {
         fond.shutdownNow();
     }
@@ -289,6 +293,7 @@ class MainController {
         if (choix != null) importer(choix.stream().map(File::toPath).toList());
     }
 
+    /** Ajoute les photos déposées, ou ouvre le projet s'il y en a un parmi elles. */
     void importer(List<Path> deposes) {
         if (deposes.isEmpty()) return;
         Optional<Path> projet = deposes.stream().filter(f -> ImageService.extension(f).equals(Projet.EXTENSION)).findFirst();
@@ -376,6 +381,7 @@ class MainController {
         actualiserApercu();
     }
 
+    /** Photos importées, dans l'ordre de la bande. */
     List<Photo> photos() {
         return photos;
     }
@@ -484,6 +490,7 @@ class MainController {
         return enregistrerProjet(fichier);
     }
 
+    /** Enregistre le projet ; faux si l'écriture a échoué. */
     boolean enregistrerProjet(Path fichier) {
         Projet projet = projet();
         try {
@@ -526,6 +533,7 @@ class MainController {
         if (choix != null && peutAbandonner()) ouvrirProjet(choix.toPath());
     }
 
+    /** Ouvre un projet à la place du travail en cours. */
     void ouvrirProjet(Path fichier) {
         Task<Assemblage.Ouvert> tache = new Calcul<>() {
             @Override
@@ -1162,6 +1170,7 @@ class MainController {
         if (choix != null) visualiser(choix.toPath());
     }
 
+    /** Montre un panorama enregistré dans la visionneuse. */
     void visualiser(Path fichier) {
         visualiser(fichier.getFileName().toString(), new Task<>() {
             @Override
@@ -1235,10 +1244,12 @@ class MainController {
         return fichier.resolveSibling(nom + "." + format.extensions.getFirst());
     }
 
+    /** Enregistre avec les réglages de départ du format. */
     void exporter(Path destination) {
         exporter(destination, Enregistrement.parDefaut(Enregistrement.Format.de(destination)));
     }
 
+    /** Enregistre le panorama en pleine résolution, sans jamais remplacer une photo d'origine. */
     void exporter(Path destination, Enregistrement choix) {
         if (photos.stream().anyMatch(p -> p.fichier().toAbsolutePath().equals(destination.toAbsolutePath()))) {
             vue.afficherStatut(t("Ce fichier est une de vos photos d'origine : choisissez un autre nom."), true);
@@ -1289,6 +1300,7 @@ class MainController {
         if (fichier != null) publier(ImageService.extension(fichier.toPath()).equals("html") ? fichier.toPath() : Path.of(fichier + ".html"));
     }
 
+    /** Crée la page web du panorama affiché. */
     void publier(Path page) {
         Assemblage.Demande demande = demande();
         Apercu affiche = apercu;
@@ -1309,6 +1321,7 @@ class MainController {
                 Math.max(0, dialogue.getExtensionFilters().indexOf(dialogue.getSelectedExtensionFilter()))]));
     }
 
+    /** Enregistre les six faces de cube, si aucune n'existe déjà. */
     void exporterCube(Path nom) {
         for (Assemblage.Face f : Assemblage.Face.values())            // Windows n'a rien pu demander : ces noms ne sont pas celui saisi
             if (Files.exists(f.fichier(nom))) {
@@ -1335,6 +1348,7 @@ class MainController {
         if (fichier != null) extraireSol(fichier.toPath());
     }
 
+    /** Enregistre le sol vu d'en haut, pour le retoucher dans un autre logiciel. */
     void extraireSol(Path destination) {
         // Une retouche déjà posée garde sa place : on la reprend là où elle est.
         if (retouche == null || !retouche.posee()) retouche = Retouche.sous(sphere.cadrage());
@@ -1353,6 +1367,7 @@ class MainController {
         if (fichier != null) remettreSol(fichier.toPath());
     }
 
+    /** Remet dans le panorama l'image du sol retouchée. */
     void remettreSol(Path fichier) {
         Retouche place = retouche != null ? retouche : Retouche.sous(sphere.cadrage());
         Task<Retouche> tache = new Task<>() {

@@ -23,6 +23,7 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
  */
 final class LecteurRaw {
 
+    /** Extensions lues. */
     static final List<String> EXTENSIONS = List.of("cr2", "cr3", "crw", "nef", "nrw", "arw", "sr2", "srf", "dng", "raf",
             "orf", "rw2", "rwl", "pef", "srw", "3fr", "erf", "kdc", "mrw", "iiq");
 

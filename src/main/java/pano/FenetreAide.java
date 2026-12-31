@@ -49,6 +49,7 @@ class FenetreAide extends Stage {
             page.getEngine().getDocument().getDocumentElement().setAttribute("data-theme", Theme.sombre().get() ? "sombre" : "clair");
     }
 
+    /** Montre la fenêtre, même réduite ou cachée derrière une autre. */
     void ouvrir() {
         setIconified(false);
         show();

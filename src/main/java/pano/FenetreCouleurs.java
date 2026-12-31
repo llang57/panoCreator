@@ -83,10 +83,12 @@ class FenetreCouleurs extends Stage {
         if (!silencieux) modifie.run();
     }
 
+    /** Vrai tant qu'un curseur est tenu : l'historique attend qu'il soit lâché. */
     boolean enMouvement() {
         return luminosite.isValueChanging() || contraste.isValueChanging() || chaleur.isValueChanging() || saturation.isValueChanging();
     }
 
+    /** Couleurs réglées par les curseurs. */
     Couleurs lire() {
         return new Couleurs(part(luminosite), part(contraste), part(chaleur), part(saturation));
     }

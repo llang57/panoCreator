@@ -81,6 +81,7 @@ class FenetreParametres extends Stage {
         setResizable(false);
     }
 
+    /** Montre la fenêtre avec les choix en cours. */
     void ouvrir() {
         themes.get(Theme.choisi()).setSelected(true);
         langues.get(Parametres.langue()).setSelected(true);

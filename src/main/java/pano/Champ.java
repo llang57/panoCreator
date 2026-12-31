@@ -13,6 +13,7 @@ import java.util.Locale;
  */
 record Champ(int total, int gauche, int haut, int largeur, int hauteur) {
 
+    /** Champ d'une sphère complète. */
     static Champ complet(int largeur, int hauteur) {
         return new Champ(largeur, 0, 0, largeur, hauteur);
     }
@@ -23,6 +24,7 @@ record Champ(int total, int gauche, int haut, int largeur, int hauteur) {
         return new Champ(total, (total - largeur) / 2, (total / 2 - hauteur) / 2, largeur, hauteur);
     }
 
+    /** Champ de la partie {@code cadre} de l'image. */
     Champ decouper(Rect cadre) {
         return new Champ(total, gauche + cadre.x(), haut + cadre.y(), cadre.width(), cadre.height());
     }
@@ -36,10 +38,12 @@ record Champ(int total, int gauche, int haut, int largeur, int hauteur) {
         return new Champ(t, Math.clamp(Math.round(gauche * echelle), 0, t - l), Math.clamp(Math.round(haut * echelle), 0, t / 2 - h), l, h);
     }
 
+    /** Largeur vue, en degrés. */
     double horizontal() {
         return Math.min(360, 360.0 * largeur / total);
     }
 
+    /** Hauteur vue, en degrés. */
     double vertical() {
         return Math.min(180, 360.0 * hauteur / total);
     }

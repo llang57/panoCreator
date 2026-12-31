@@ -30,6 +30,7 @@ record IndiceObjectif(Objectif.Type type, double focale, boolean impose) {
         return new IndiceObjectif(type, equivalente / GRAND_COTE_24X36, true);
     }
 
+    /** Type et focale tirés des métadonnées, dans la mesure où elles les donnent. */
     static IndiceObjectif lire(Metadata exif, int largeur, int hauteur) {
         double focale = 0, reelle = 0, diagonale = 0;
         Objectif.Type type = null;
@@ -78,14 +79,17 @@ record IndiceObjectif(Objectif.Type type, double focale, boolean impose) {
         return v == null || v.isNaN() || v.isInfinite() ? 0 : v;
     }
 
+    /** Vrai si la focale est connue. */
     boolean focaleConnue() {
         return focale > 0;
     }
 
+    /** Focale équivalente en 24×36, en millimètres. */
     double equivalente() {
         return focale * GRAND_COTE_24X36;
     }
 
+    /** Vrai si l'objectif trouvé s'accorde avec cet indice, à la tolérance près. */
     boolean accepte(Objectif o) {
         return (type == null || (type == Objectif.Type.RECTILIGNE) == (o.type() == Objectif.Type.RECTILIGNE))
                 && (!focaleConnue() || Math.abs(Math.log(o.focale() / focale)) < TOLERANCE);

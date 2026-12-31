@@ -10,6 +10,7 @@ final class Projection {
     private final double cote, cx, cy;
     private final int largeur, hauteur;
 
+    /** Prépare la projection d'une photo de cette taille. */
     Projection(Objectif objectif, double[] rotation, int largeur, int hauteur) {
         this.r = rotation;
         this.type = objectif.type();

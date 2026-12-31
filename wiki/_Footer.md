@@ -1,0 +1,1 @@
+[Télécharger / Download](https://github.com/llang57/panoCreator/releases/latest) · [Discussions](https://github.com/llang57/panoCreator/discussions) · [Signaler un problème / Report a problem](https://github.com/llang57/panoCreator/issues)

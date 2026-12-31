@@ -12,38 +12,46 @@ final class Parametres {
     private Parametres() {
     }
 
+    /** Thème choisi, celui de l'ordinateur au départ. */
     static Theme theme() {
         String nom = PREFERENCES.get(THEME, "");
         for (Theme t : Theme.values()) if (t.name().equals(nom)) return t;
         return Theme.SYSTEME;
     }
 
+    /** Enregistre le thème. */
     static void theme(Theme t) {
         PREFERENCES.put(THEME, t.name());
     }
 
+    /** Langue choisie, celle de l'ordinateur au départ. */
     static Langue langue() {
         String nom = PREFERENCES.get(LANGUE, "");
         for (Langue l : Langue.values()) if (l.name().equals(nom)) return l;
         return Langue.SYSTEME;
     }
 
+    /** Enregistre la langue. */
     static void langue(Langue l) {
         PREFERENCES.put(LANGUE, l.name());
     }
 
+    /** Vrai si la carte graphique peut servir ; c'est le choix de départ. */
     static boolean carteGraphique() {
         return PREFERENCES.getBoolean(CARTE, true);
     }
 
+    /** Enregistre le choix de la carte graphique. */
     static void carteGraphique(boolean oui) {
         PREFERENCES.putBoolean(CARTE, oui);
     }
 
+    /** Vrai si « À propos » s'ouvre au démarrage ; c'est le choix de départ. */
     static boolean aProposAuDemarrage() {
         return PREFERENCES.getBoolean(A_PROPOS, true);
     }
 
+    /** Enregistre l'ouverture de « À propos ». */
     static void aProposAuDemarrage(boolean oui) {
         PREFERENCES.putBoolean(A_PROPOS, oui);
     }

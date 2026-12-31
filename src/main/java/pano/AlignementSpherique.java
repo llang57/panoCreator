@@ -35,6 +35,7 @@ class AlignementSpherique {
     record Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts,
                     List<Commun> communs, Set<Integer> reprises) {
 
+        /** Sans photo reprise d'un autre projet. */
         Resultat(Objectif[] objectifs, int[] groupes, double[][] rotations, double erreur, double[] ecarts, List<Commun> communs) {
             this(objectifs, groupes, rotations, erreur, ecarts, communs, Set.of());
         }
@@ -44,10 +45,12 @@ class AlignementSpherique {
             return objectifs[groupes[i]];
         }
 
+        /** Même calage, avec d'autres rotations. */
         Resultat avec(double[][] nouvelles) {
             return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, reprises);
         }
 
+        /** Même calage, complété par des photos placées comme dans un autre projet. */
         Resultat avecReprises(double[][] nouvelles, Set<Integer> placees) {
             return new Resultat(objectifs, groupes, nouvelles, erreur, ecarts, communs, placees);
         }
@@ -57,6 +60,7 @@ class AlignementSpherique {
             return utilisees().stream().map(i -> groupes[i]).distinct().map(g -> objectifs[g]).toList();
         }
 
+        /** Rangs des photos placées, dans l'ordre. */
         Set<Integer> utilisees() {
             Set<Integer> s = new TreeSet<>();
             for (int i = 0; i < rotations.length; i++) if (rotations[i] != null) s.add(i);
@@ -758,10 +762,12 @@ class AlignementSpherique {
             this.manuels = manuels;
         }
 
+        /** Objectif de la photo indiquée. */
         Objectif objectif(int photo) {
             return objectifs[groupes[photo]];
         }
 
+        /** Écart d'un point manuel, en fraction du grand côté ; ses deux photos doivent être placées. */
         double ecart(Manuel m) {
             return norme(residu(m.i, m.j, m.couple, objectifs, rotations));
         }
@@ -771,26 +777,31 @@ class AlignementSpherique {
             return manuels.stream().filter(m -> rotations[m.i] != null && rotations[m.j] != null).toList();
         }
 
+        /** Nombre de photos placées. */
         int nombre() {
             return (int) Arrays.stream(rotations).filter(Objects::nonNull).count();
         }
 
+        /** Nombre de détails du lien qui se rejoignent à moins de {@code seuil}. */
         int valides(Lien l, double seuil) {
             int n = 0;
             for (double[] c : l.couples) if (norme(residu(l.i, l.j, c, objectifs, rotations)) < seuil) n++;
             return n;
         }
 
+        /** Nombre de détails de la paire qui se rejoignent à moins de {@code seuil}. */
         int valides(Paire p, double seuil) {
             return valides(new Lien(p.i, p.j, p.couples, null), seuil);
         }
 
+        /** Points retenus entre les photos placées, avec leur écart. */
         List<Commun> communs() {
             return liens.stream().filter(l -> rotations[l.i] != null && rotations[l.j] != null)
                     .flatMap(l -> Arrays.stream(l.couples)
                             .map(c -> new Commun(l.i, l.j, c, norme(residu(l.i, l.j, c, objectifs, rotations))))).toList();
         }
 
+        /** Écart médian : quelques mauvais points ne le changent pas. */
         double erreurMediane() {
             double[] e = liens.stream().flatMap(l -> Arrays.stream(l.couples)
                     .map(c -> norme(residu(l.i, l.j, c, objectifs, rotations)))).mapToDouble(x -> x).sorted().toArray();

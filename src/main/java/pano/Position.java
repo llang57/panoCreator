@@ -9,6 +9,7 @@ package pano;
  */
 record Position(double azimut, double elevation, double roulis) {
 
+    /** Rotation de l'appareil vers le monde. */
     double[] rotation() {
         return Rotation.produit(Rotation.exponentielle(0, Math.toRadians(azimut), 0),
                 Rotation.produit(Rotation.exponentielle(Math.toRadians(elevation), 0, 0),

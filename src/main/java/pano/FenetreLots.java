@@ -36,11 +36,14 @@ import java.util.function.Consumer;
 /** Assemble plusieurs panoramas à la suite. */
 class FenetreLots extends Stage {
 
+    /** Avancement d'un panorama. */
     enum Etat { ATTENTE, EN_COURS, FAIT, ECHEC }
 
     /** Un panorama à faire. Ne change que sur le thread de JavaFX. */
     static class Travail {
+        /** Dossier de photos ou projet. */
         final Path source;
+        /** Seconde ligne de la liste : avancement, résultat ou raison de l'échec. */
         final StringProperty detail = new SimpleStringProperty(t("En attente"));
         Etat etat = Etat.ATTENTE;
 
@@ -165,6 +168,7 @@ class FenetreLots extends Stage {
         setMinHeight(400);
     }
 
+    /** Ajoute les dossiers et les projets trouvés, sans doublon. */
     void ajouter(List<Path> sources) {
         int avant = travaux.size();
         for (Path s : sources) {
@@ -197,14 +201,17 @@ class FenetreLots extends Stage {
         if (modele != null) format.setValue(modele.enregistrement().format());
     }
 
+    /** Projet dont les dossiers reprennent les réglages ; null s'ils sont automatiques. */
     Projet modele() {
         return modele;
     }
 
+    /** Vrai pendant le traitement. */
     ReadOnlyBooleanProperty occupeeProperty() {
         return occupee.getReadOnlyProperty();
     }
 
+    /** Passe la fenêtre en traitement, ou affiche le bilan à la fin. */
     void occuper(boolean oui) {
         occupee.set(oui);
         if (oui) {
@@ -215,6 +222,7 @@ class FenetreLots extends Stage {
         message.setText(t("Terminé : {0} réussi(s), {1} échec(s){2}", faits, echecs, (faits + echecs < travaux.size() ? t(", {0} non traité(s).", (travaux.size() - faits - echecs)) : ".")));
     }
 
+    /** Met à jour une ligne de la liste. */
     void changer(Travail t, Etat etat, String detail) {
         t.etat = etat;
         t.detail.set(detail);

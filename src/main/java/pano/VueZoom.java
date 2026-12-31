@@ -36,7 +36,8 @@ class VueZoom extends Pane {
     private final ImageView vue = new ImageView();
     private final List<Repere> reperes = new ArrayList<>();
     private Image image, fine;                  // la seconde, plus détaillée, sert dès qu'on agrandit
-    double marge;                               // autour de l'image entière
+    /** Place laissée autour de l'image entière. */
+    double marge;
     double x, y, echelle = 1;                   // position de l'image dans la vue
     private final ReadOnlyBooleanWrapper ajustee = new ReadOnlyBooleanWrapper(true);
     private double sourisX = -1, sourisY = -1;
@@ -117,6 +118,7 @@ class VueZoom extends Pane {
         }
     }
 
+    /** Montre ou cache la loupe. */
     void activerLoupe(boolean active) {
         loupeActive = active;
         requestLayout();
@@ -128,6 +130,7 @@ class VueZoom extends Pane {
         requestLayout();
     }
 
+    /** Montre une image, sans version plus détaillée. */
     void afficher(Image nouvelle) {
         afficher(nouvelle, null);
     }
@@ -153,15 +156,18 @@ class VueZoom extends Pane {
         ajustee.set(false);
     }
 
+    /** Vrai quand l'image est montrée en entier. */
     ReadOnlyBooleanProperty entiereProperty() {
         return ajustee.getReadOnlyProperty();
     }
 
+    /** Revient à l'image entière. */
     void montrerEntiere() {
         ajustee.set(true);
         requestLayout();
     }
 
+    /** Retire tous les repères et toutes les pastilles. */
     void effacerReperes() {
         for (Repere r : reperes) getChildren().removeAll(r.cercle, r.numero);
         reperes.clear();
@@ -202,6 +208,7 @@ class VueZoom extends Pane {
         return proche;
     }
 
+    /** Ajoute un repère numéroté, à une position donnée en fractions de l'image. */
     void ajouterRepere(double u, double v, String numero, boolean enAttente) {
         Circle cercle = new Circle(8);
         cercle.getStyleClass().add(enAttente ? "repere-attente" : "repere");
@@ -222,6 +229,7 @@ class VueZoom extends Pane {
         if (image != null) zoomer(facteur, getWidth() / 2, getHeight() / 2);
     }
 
+    /** Agrandit ou réduit autour du point (cx, cy) de la vue. */
     void zoomer(double facteur, double cx, double cy) {
         double nouvelle = Math.min(echelleMax(), echelle * facteur);
         if (nouvelle <= echelleAjustee()) {
@@ -244,10 +252,12 @@ class VueZoom extends Pane {
         requestLayout();
     }
 
+    /** Plus fort agrandissement permis. */
     double echelleMax() {
         return Math.max(16, 2 * echelleAjustee());
     }
 
+    /** Échelle qui montre l'image entière. */
     double echelleAjustee() {
         return Math.max(1e-6, Math.min((getWidth() - 2 * marge) / image.getWidth(), (getHeight() - 2 * marge) / image.getHeight()));
     }

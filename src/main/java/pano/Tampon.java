@@ -44,6 +44,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         static final double ETIREMENT_MAX = 2, ROTATION_MAX = 90;
         private static final double PENTE = 0.4;
 
+        /** Relit une forme, ramenée dans les bornes permises. */
         static Forme de(double... v) {
             return new Forme(Math.clamp(v[0], 1 / ETIREMENT_MAX, ETIREMENT_MAX), Math.clamp(v[1], 1 / ETIREMENT_MAX, ETIREMENT_MAX),
                     Math.clamp(v[2], -ROTATION_MAX, ROTATION_MAX), Math.clamp(v[3], -1, 1));
@@ -84,6 +85,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         return t;
     }
 
+    /** Relit une retouche enregistrée dans un projet. */
     static Tampon relire(int essai, double[][] contour, double[] visee, double[] deplacement, Forme forme, double[] bas) {
         Tampon t = entourer(List.of(contour));
         if (t == null || essai < 0) throw new IllegalArgumentException("Zone à recouvrir");
@@ -100,6 +102,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         return new Tampon(cle, essai + 1, contour, direction, null, forme, bas);
     }
 
+    /** Même retouche, dont le morceau copié prend une autre forme. */
     Tampon ajuster(Forme autre, Cadrage cadrage) {
         return new Tampon(cle, essai, contour, visee, deplacement, autre, bas != null ? bas : bas(cadrage.niveau()));
     }
@@ -108,6 +111,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         return Rotation.appliquer(Rotation.transposee(niveau), new double[]{0, 1, 0});
     }
 
+    /** Même retouche, dans un repère tourné par un nouveau calage. */
     Tampon apres(double[] ancienVersNouveau) {
         double[][] tourne = new double[contour.length][];
         for (int i = 0; i < tourne.length; i++) tourne[i] = Rotation.appliquer(ancienVersNouveau, contour[i]);
@@ -125,6 +129,7 @@ record Tampon(long cle, int essai, double[][] contour, double[] visee, double[] 
         return o;
     }
 
+    /** Direction du milieu de la zone entourée. */
     double[] centre() {
         double[] s = new double[3];
         for (double[] d : contour) for (int k = 0; k < 3; k++) s[k] += d[k];

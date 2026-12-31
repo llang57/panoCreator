@@ -41,6 +41,7 @@ class PanoramaStitcher {
     record Resultat(Mat image, Set<Integer> utilisees, Champ champ) {
     }
 
+    /** Assemble les photos, sans jamais utiliser la carte graphique. */
     Resultat assembler(List<Mat> photos, boolean recadrer) throws StitchException {
         if (photos.size() < 2) throw new StitchException(t("Il faut au moins deux photos."));
 
@@ -130,6 +131,7 @@ class PanoramaStitcher {
                 + "environ un tiers de zone commune.");
     }
 
+    /** Grand rectangle sans bord noir. */
     static Rect cadreUtile(Mat masque) {
         return cadreUtile(masque, false, false);
     }

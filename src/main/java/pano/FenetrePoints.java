@@ -44,6 +44,7 @@ class FenetrePoints extends Stage {
             this.libelle = libelle;
         }
 
+        /** Qualité d'un écart. Un point posé à la main est jugé moins sévèrement : il est moins précis. */
         static Qualite de(double ecart, boolean manuel) {
             if (Double.isNaN(ecart)) return ATTENTE;
             return ecart <= (manuel ? 0.0025 : 0.0005) ? BONNE : ecart <= (manuel ? AlignementSpherique.ERREUR_SUSPECTE : 0.0015) ? MOYENNE : MAUVAISE;
@@ -63,15 +64,18 @@ class FenetrePoints extends Stage {
      * @param pixels le même, sur la photo d'origine
      */
     record Ligne(PointControle point, int numero, Photo a, Photo b, double ecart, double pixels) {
+        /** Vrai pour un point posé par l'utilisateur. */
         boolean manuel() {
             return numero > 0;
         }
 
+        /** Qualité du point, d'après son écart. */
         Qualite qualite() {
             return Qualite.de(ecart, manuel());
         }
     }
 
+    /** Photos dont le tableau montre les points. */
     enum Etendue {
         PAIRE("Ces deux photos"), TOUTES("Toutes les photos");
 
@@ -635,6 +639,7 @@ class FenetrePoints extends Stage {
         apresCalcul = "";
     }
 
+    /** Écrit un message au bas de la fenêtre. */
     void afficherMessage(String texte, boolean erreur) {
         message.setText(texte);
         message.getStyleClass().remove("erreur");

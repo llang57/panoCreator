@@ -30,6 +30,7 @@ record Coutures(int largeur, int hauteur, byte[] zones) {
     private static final int LONGUEUR = 6;         // préfère les raccords courts
     private static final double CENTRE = 6;        // préfère le centre des photos, plus net que les bords
 
+    /** Photo qui montre ce point du rendu. */
     int zone(int x, int y) {
         return zones[y * largeur + x] & 0xFF;
     }

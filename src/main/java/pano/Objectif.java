@@ -49,25 +49,31 @@ record Objectif(Type type, double focale, double k1, double k2, double cercle, d
             }
         };
 
+        /** Nom courant, traduit seulement à l'affichage. */
         final String libelle;
 
         Type(String libelle) {
             this.libelle = libelle;
         }
 
+        /** Angle avec l'axe de visée, en radians, d'un rayon exprimé en focales. */
         abstract double angle(double rayon);
 
+        /** Rayon, exprimé en focales, d'un angle avec l'axe de visée. */
         abstract double rayon(double angle);
     }
 
+    /** Objectif classique, sans cercle d'image. */
     Objectif(double focale, double k1, double k2) {
         this(Type.RECTILIGNE, focale, k1, k2, SANS_CERCLE);
     }
 
+    /** Objectif dont l'axe passe par le centre de la photo. */
     Objectif(Type type, double focale, double k1, double k2, double cercle) {
         this(type, focale, k1, k2, cercle, 0, 0);
     }
 
+    /** Vrai si l'image est un disque qui ne remplit pas la photo. */
     boolean circulaire() {
         return cercle < SANS_CERCLE;
     }
@@ -94,6 +100,7 @@ record Objectif(Type type, double focale, double k1, double k2, double cercle, d
         return new double[]{focale, k1, k2, dx, dy};
     }
 
+    /** Même type, avec les paramètres ajustés par l'optimisation. */
     Objectif avec(double[] p) {
         return new Objectif(type, p[0], p[1], p[2], cercle, p[3], p[4]);
     }
@@ -144,6 +151,7 @@ record Objectif(Type type, double focale, double k1, double k2, double cercle, d
         return r * (1 + r * r * (k1 + r * r * k2));
     }
 
+    /** Correction de la distorsion calculée d'avance, lue par interpolation pour chaque pixel du rendu. */
     record Inverse(float[] rapports, double echelle, int limite) {
         /** Rapport à appliquer, ou -1 si le point est hors de la photo. */
         double rapport(double ideal2) {

@@ -25,6 +25,7 @@ final class PageWeb {
     private PageWeb() {
     }
 
+    /** Écrit la page, avec l'image à l'intérieur. */
     static void ecrire(Path page, String titre, byte[] jpeg, Champ champ) throws IOException {
         String modele;
         try (InputStream flux = PageWeb.class.getResourceAsStream("page.html")) {

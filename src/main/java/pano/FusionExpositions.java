@@ -109,6 +109,7 @@ final class FusionExpositions {
         return va < 1e-9 || vb < 1e-9 ? 0 : (sab - sa * sb / n) / Math.sqrt(va * vb);
     }
 
+    /** Regroupe les photos d'une même vue prises en plusieurs expositions, d'après leur direction et leur contenu. */
     static List<Pile> detecter(List<Mat> photos, AlignementSpherique.Resultat alignement) {
         List<Integer> restantes = new ArrayList<>(alignement.utilisees());
         List<Pile> piles = new ArrayList<>();

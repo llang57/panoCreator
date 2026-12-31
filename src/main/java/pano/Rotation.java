@@ -6,10 +6,12 @@ final class Rotation {
     private Rotation() {
     }
 
+    /** Rotation nulle. */
     static double[] identite() {
         return new double[]{1, 0, 0, 0, 1, 0, 0, 0, 1};
     }
 
+    /** Produit a × b : applique b, puis a. */
     static double[] produit(double[] a, double[] b) {
         double[] c = new double[9];
         for (int i = 0; i < 3; i++)
@@ -18,24 +20,29 @@ final class Rotation {
         return c;
     }
 
+    /** Transposée, qui est aussi la rotation inverse. */
     static double[] transposee(double[] a) {
         return new double[]{a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]};
     }
 
+    /** Vecteur v tourné par m. */
     static double[] appliquer(double[] m, double[] v) {
         return new double[]{m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
                 m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
                 m[6] * v[0] + m[7] * v[1] + m[8] * v[2]};
     }
 
+    /** Produit scalaire. */
     static double scalaire(double[] a, double[] b) {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     }
 
+    /** Produit vectoriel. */
     static double[] vectoriel(double[] a, double[] b) {
         return new double[]{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
     }
 
+    /** Vecteur de même direction et de longueur 1. */
     static double[] unitaire(double[] a) {
         double n = Math.sqrt(scalaire(a, a));
         return new double[]{a[0] / n, a[1] / n, a[2] / n};

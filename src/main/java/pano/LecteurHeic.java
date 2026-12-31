@@ -46,6 +46,7 @@ import static org.bytedeco.opencv.global.opencv_core.*;
  */
 final class LecteurHeic {
 
+    /** Extensions lues. */
     static final List<String> EXTENSIONS = List.of("heic", "heif", "hif");
 
     /** Lumière linéaire, dans l'ordre bleu, vert, rouge. */
@@ -59,6 +60,7 @@ final class LecteurHeic {
     private LecteurHeic() {
     }
 
+    /** Lit l'image principale, remise dans le bon sens. À libérer par l'appelant. */
     static Mat lire(Path fichier) throws IOException {
         av_log_set_level(AV_LOG_FATAL);
         AVFormatContext contexte = new AVFormatContext(null);

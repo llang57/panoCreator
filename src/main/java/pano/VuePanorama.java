@@ -57,6 +57,7 @@ class VuePanorama extends Region {
         setOnKeyPressed(this::clavier);
     }
 
+    /** Montre un panorama, regardé en son milieu. */
     void montrer(Panorama nouveau) {
         panorama = nouveau;
         Champ c = nouveau.champ();
@@ -83,12 +84,14 @@ class VuePanorama extends Region {
         e.consume();
     }
 
+    /** Tourne le regard, en radians. */
     void tourner(double droite, double haut) {
         lacet += droite;
         elevation += haut;
         bouger();
     }
 
+    /** Resserre la vue si le facteur est inférieur à 1, l'élargit sinon. */
     void zoomer(double facteur) {
         champ *= facteur;
         bouger();

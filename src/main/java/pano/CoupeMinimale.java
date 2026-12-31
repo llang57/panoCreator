@@ -21,6 +21,7 @@ final class CoupeMinimale {
     private int debutOrphelins, finOrphelins;
     private int aretes, temps;
 
+    /** Prépare un graphe vide. */
     CoupeMinimale(int noeuds, int aretesMax) {
         premier = new int[noeuds];
         Arrays.fill(premier, AUCUN);

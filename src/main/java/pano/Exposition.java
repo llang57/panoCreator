@@ -19,6 +19,7 @@ import static org.bytedeco.opencv.global.opencv_imgproc.resize;
  */
 record Exposition(double[][] gains, double[][] vignettages) {
 
+    /** Coefficients d'assombrissement des bords de la photo. */
     double[] vignettage(int photo) {
         return vignettages[photo];
     }

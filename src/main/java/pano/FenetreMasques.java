@@ -101,6 +101,7 @@ class FenetreMasques extends Stage {
         setMinHeight(600);
     }
 
+    /** Reprend la liste des photos, en gardant si possible celle qui est choisie. */
     void actualiser(List<Photo> nouvelles) {
         photos = List.copyOf(nouvelles);
         anciens.keySet().retainAll(photos.stream().map(Photo::id).toList());
@@ -112,6 +113,7 @@ class FenetreMasques extends Stage {
         anciens.clear();
     }
 
+    /** Montre une photo et son masque. */
     void choisir(Photo photo) {
         boolean meme = photo == choisie;
         choisie = photo;

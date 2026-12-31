@@ -87,6 +87,7 @@ class SphereStitcher {
         return completer(reduites, alignement, suivi);
     }
 
+    /** Cale les photos sans point supprimé ni placement manuel. */
     AlignementSpherique.Resultat aligner(List<Mat> reduites, int[] groupes, List<IndiceObjectif> indices,
                                          List<AlignementSpherique.Manuel> manuels, boolean carteGraphique, Suivi suivi) throws StitchException {
         return aligner(reduites, groupes, indices, manuels, List.of(), Map.of(), carteGraphique, suivi);
@@ -100,6 +101,7 @@ class SphereStitcher {
                 indices, manuels, suivi), gabarit);
     }
 
+    /** Trouve les détails communs, ou reprend ceux déjà trouvés pour les mêmes photos. */
     AlignementSpherique.Detection detecter(List<Mat> reduites, int[] groupes, boolean carteGraphique, Suivi suivi) throws StitchException {
         if (reduites.size() > RenduSpherique.PHOTOS_MAX)
             throw new StitchException(t("Trop de photos : {0} au maximum.", RenduSpherique.PHOTOS_MAX));
@@ -241,6 +243,7 @@ class SphereStitcher {
         return rendu.dessiner(calage.reduites::get, tailles, calage.alignement, calage.exposition, calage.coutures, largeur, false, suivi);
     }
 
+    /** Dessine en 8 bits par couleur. */
     RenduSpherique.Resultat dessiner(RenduSpherique.Source source, int[][] tailles, Calage calage,
                                      int largeurMax, Suivi suivi) throws IOException {
         return dessiner(source, tailles, calage, largeurMax, false, suivi);

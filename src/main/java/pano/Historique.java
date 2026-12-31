@@ -40,10 +40,12 @@ class Historique<T> {
         courant = etat;
     }
 
+    /** Vrai s'il y a une étape à annuler. */
     boolean peutAnnuler() {
         return !avant.isEmpty();
     }
 
+    /** Vrai s'il y a une étape à rétablir. */
     boolean peutRetablir() {
         return !apres.isEmpty();
     }
@@ -54,6 +56,7 @@ class Historique<T> {
         return courant = avant.pop();
     }
 
+    /** Refait l'étape annulée en dernier et la rend. */
     T retablir() {
         avant.push(courant);
         return courant = apres.pop();

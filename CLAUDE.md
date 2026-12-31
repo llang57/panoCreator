@@ -14,7 +14,8 @@ Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dan
 - `MainView` ne contient aucune logique ; `MainController` relie la vue aux services.
 - `Assemblage` fait tout le calcul à partir d'une `Demande` (un `Projet` et ses photos), sans toucher à l'interface : la fenêtre et
   le traitement par lots passent par lui. Aucun calcul dans `MainController`.
-- Les commentaires expliquent pourquoi, pas quoi.
+- Les commentaires expliquent pourquoi, pas quoi. Toute classe et toute méthode non privée ont leur Javadoc, en une phrase si possible ; pas les
+  boutons ni les icônes. Une référence `{@link}` morte fait échouer `mvn javadoc:javadoc`.
 - `docs/aide.html` est le mode d'emploi affiché par le programme : le tenir à jour, avec `docs/captures`, comme le README. Même chose pour la
   version anglaise, `docs/aide-en.html` et `docs/captures/en`.
 - Tout texte affiché passe par `Langue.t("…")`, en français dans le code, avec sa traduction dans `resources/pano/anglais.txt` (la phrase,
@@ -26,6 +27,7 @@ Le mode d'emploi, les formats, les limites et le rôle de chaque classe sont dan
     mvn test                                # tous les tests (ouvre une fenêtre JavaFX)
     mvn test -Dtest=FormatsTest             # une classe
     mvn test -Dtest=SphereStitcherTest#placeLePointChoisiAuCentre
+    mvn javadoc:javadoc                     # documentation du code dans target/reports/apidocs
     mvn package                             # jars réunis dans target/app, prêts pour jpackage
 
 Hors Windows, ajouter `-Djavacpp.platform=linux-x86_64`, `macosx-arm64` ou `macosx-x86_64`.
@@ -129,4 +131,7 @@ fait le parcours complet dans la vraie fenêtre : il a révélé l'arrêt du pro
   chaque modification de `main` (hors `.md`) et sur les branches `ci-*`, à utiliser pour les essais.
 - Nouvelle version : écrire `notes/vX.Y.Z.md`, changer la version dans `pom.xml`, puis envoyer l'étiquette `vX.Y.Z`,
   qui publie la Release. Ne le faire que sur demande.
+- `.github/workflows/documentation.yml` refait le wiki et la Javadoc à chaque modification de `main`. Le wiki vient de `docs/aide*.html` et des pages
+  de `wiki/` (accueil, installation), par `wiki/generer.py` : ne rien corriger sur le site, ce serait écrasé. Une nouvelle rubrique de l'aide est à
+  ranger dans `PAGES`.
 - `.github/workflows/notes.yml` recopie `notes/` dans les Releases publiées.

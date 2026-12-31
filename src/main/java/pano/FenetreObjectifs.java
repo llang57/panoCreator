@@ -36,6 +36,7 @@ class FenetreObjectifs extends Stage {
     record Groupe(String optique, String nom, IndiceObjectif lu, IndiceObjectif choix) {
     }
 
+    /** Réponses proposées pour le type d'objectif. */
     enum Reponse {
         AUTO("Je ne sais pas"), CLASSIQUE("Objectif classique"), FISHEYE("Fisheye");
 
@@ -51,6 +52,7 @@ class FenetreObjectifs extends Stage {
         }
     }
 
+    /** Tailles de capteur proposées, avec leur rapport au plein format. */
     enum Capteur {
         PLEIN("Plein format 24×36", 1), APSC("APS-C", 1.5), APSC_CANON("APS-C Canon", 1.6), MICRO43("Micro 4/3", 2);
 

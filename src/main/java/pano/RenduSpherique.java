@@ -34,11 +34,13 @@ class RenduSpherique {
     private static final int MARGE = 96;         // contexte nécessaire à la fusion autour de chaque zone
     private static final int TRANCHE = 128;
     private static final int VIDE = Coutures.VIDE;
+    /** Le rang de la photo est gardé sur un octet, où {@link Coutures#VIDE} prend une valeur. */
     static final int PHOTOS_MAX = 254;
 
     /** Fournit une photo à la demande, pour ne pas toutes les garder en mémoire. */
     @FunctionalInterface
     interface Source {
+        /** Lit la photo de ce rang, au moment de la dessiner. */
         Mat photo(int indice) throws IOException;
     }
 
@@ -48,6 +50,7 @@ class RenduSpherique {
      * @param bouches    nombre de fentes comblées entre les photos
      */
     record Resultat(Mat image, Mat masque, double couverture, int bouches) implements AutoCloseable {
+        /** Sans fente comblée. */
         Resultat(Mat image, Mat masque, double couverture) {
             this(image, masque, couverture, 0);
         }

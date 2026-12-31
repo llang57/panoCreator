@@ -17,13 +17,14 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
  * coutures et fusion ne dépendent pas de la projection.
  * Les coordonnées planes ont pour unité la focale et pour origine le centre de l'image, y vers le bas.
  *
- * @param reglage dans l'unité de {@link ProjectionSortie#unite}
+ * @param reglage en degrés ou en pourcentage, voir {@link ProjectionSortie#enDegres}
  */
 record MiseAPlat(ProjectionSortie type, double reglage) {
 
     private static final int COTE_MAX = 16384;
     private static final int TRANCHE = 256;
 
+    /** Ramène le réglage dans les bornes de la projection. */
     MiseAPlat {
         reglage = Math.clamp(reglage, type.min, type.max);
     }
@@ -62,6 +63,7 @@ record MiseAPlat(ProjectionSortie type, double reglage) {
         };
     }
 
+    /** Plus grande hauteur montrée au-dessus du centre, dans l'unité des coordonnées planes. */
     double demiHauteur() {
         return switch (type) {
             case CYLINDRIQUE, PANINI -> Math.tan(Math.toRadians(60));

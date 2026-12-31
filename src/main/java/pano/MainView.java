@@ -50,7 +50,8 @@ class MainView extends BorderPane {
     final MenuItem masques = new MenuItem(t("Masques…"));
     final MenuItem couleurs = new MenuItem(t("Couleurs…"));
     final MenuItem defaut = new MenuItem(t("Effacer un défaut…"));
-    final ToggleButton effacer = new ToggleButton();       // le même outil, dans le ruban
+    /** Le même outil, dans le ruban. */
+    final ToggleButton effacer = new ToggleButton();
     final Ruban ruban = new Ruban();
     /** Remplace la barre d'orientation pendant qu'on entoure des défauts. */
     final VBox recouvrement = new VBox(8);
@@ -67,7 +68,8 @@ class MainView extends BorderPane {
     final Slider reglage = new Slider();
     final HBox reglageProjection = new HBox(10);
     private final Label nomReglage = new Label(), valeurReglage = new Label();
-    final CheckBox carteGraphique = new CheckBox(t("Utiliser la carte graphique"));      // montrée dans les paramètres
+    /** Montrée dans la fenêtre des paramètres. */
+    final CheckBox carteGraphique = new CheckBox(t("Utiliser la carte graphique"));
     final MenuItem parametres = new MenuItem(t("Paramètres…"));
     final ProgressBar progression = new ProgressBar();
     final Label statut = new Label();
@@ -367,11 +369,13 @@ class MainView extends BorderPane {
         deformation.getChildren().addAll(titre, s);
     }
 
+    /** Forme du morceau copié, d'après les quatre curseurs. */
     Tampon.Forme forme() {
         return new Tampon.Forme(Math.pow(2, Math.round(largeurCopie.getValue()) / 100.0), Math.pow(2, Math.round(hauteurCopie.getValue()) / 100.0),
                 Math.round(rotationCopie.getValue()), Math.round(trapezeCopie.getValue()) / 100.0);
     }
 
+    /** Place les quatre curseurs sur cette forme. */
     void regler(Tampon.Forme f) {
         largeurCopie.setValue(Math.round(100 * Math.log(f.largeur()) / Math.log(2)));
         hauteurCopie.setValue(Math.round(100 * Math.log(f.hauteur()) / Math.log(2)));
@@ -379,21 +383,25 @@ class MainView extends BorderPane {
         trapezeCopie.setValue(100 * f.trapeze());
     }
 
+    /** Vrai tant qu'un curseur du morceau copié est tenu. */
     boolean deformationEnCours() {
         return largeurCopie.isValueChanging() || hauteurCopie.isValueChanging() || rotationCopie.isValueChanging() || trapezeCopie.isValueChanging();
     }
 
+    /** Tons réglés par les trois curseurs. */
     Tons tons() {
         return new Tons(Math.round(clairs.getValue()) / 100.0, Math.round(moyens.getValue()) / 100.0,
                 Math.round(fonces.getValue()) / 100.0);
     }
 
+    /** Place les trois curseurs sur ces tons. */
     void regler(Tons t) {
         clairs.setValue(100 * t.clairs());
         moyens.setValue(100 * t.moyens());
         fonces.setValue(100 * t.fonces());
     }
 
+    /** Remet les trois curseurs des tons au milieu. */
     void reinitialiserTons() {
         for (Slider s : new Slider[]{clairs, moyens, fonces}) s.setValue(0);
     }
@@ -431,6 +439,7 @@ class MainView extends BorderPane {
         }
     }
 
+    /** Écrit la ligne d'état ; une erreur est mise en évidence. */
     void afficherStatut(String message, boolean erreur) {
         statut.setText(message);
         statut.getStyleClass().remove("erreur");

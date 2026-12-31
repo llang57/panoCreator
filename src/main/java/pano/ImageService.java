@@ -40,6 +40,7 @@ import static org.bytedeco.opencv.global.opencv_imgproc.*;
 /** Lecture, écriture et conversion des images. */
 class ImageService {
 
+    /** Extensions de tous les fichiers lus, en minuscules et sans point. */
     static final List<String> EXTENSIONS = Stream.concat(
             Stream.of("jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp", "insp"), Stream.concat(LecteurHeic.EXTENSIONS.stream(), LecteurRaw.EXTENSIONS.stream())).toList();
 
@@ -51,12 +52,14 @@ class ImageService {
     /** Suffit à un écran 4K sauf en fort zoom, pour environ 180 Mo. */
     private static final int COTE_VISIONNEUSE = 8192;
 
+    /** Extension en minuscules, sans point ; vide s'il n'y en a pas. */
     static String extension(Path fichier) {
         String nom = fichier.getFileName().toString();
         int point = nom.lastIndexOf('.');
         return point < 0 ? "" : nom.substring(point + 1).toLowerCase(Locale.ROOT);
     }
 
+    /** Vrai si l'extension est celle d'un RAW. */
     static boolean estRaw(Path fichier) {
         return LecteurRaw.EXTENSIONS.contains(extension(fichier));
     }
@@ -288,6 +291,7 @@ class ImageService {
         return new Panorama(niveaux, champ);
     }
 
+    /** Pixels d'une image 8 bits, prêts pour la visionneuse. */
     static Panorama.Niveau niveau(Mat image8) {
         try (Mat bgra = new Mat()) {
             cvtColor(image8, bgra, COLOR_BGR2BGRA);
@@ -338,6 +342,7 @@ class ImageService {
         return bgr;
     }
 
+    /** Copie réduite, à libérer par l'appelant. */
     Mat redimensionner(Mat image, int largeur, int hauteur) {
         Mat reduite = new Mat();
         resize(image, reduite, new Size(largeur, hauteur), 0, 0, INTER_AREA);

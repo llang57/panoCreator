@@ -47,6 +47,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
               Map<ProjectionSortie, Double> reglages, Tons tons, boolean recadrer, Enregistrement enregistrement, Retouche retouche,
               Couleurs couleurs, List<Tampon> tampons, Map<String, double[]> gabarit) {
 
+    /** Projet sans couleurs, défaut recouvert ni gabarit. */
     Projet(List<Reference> photos, MainView.Type type, List<PointControle> points, List<PointControle> ecartes,
            Set<String> exclues, Map<String, Position> positions,
            Map<String, Masque> masques, Map<String, IndiceObjectif> objectifs, Cadrage cadrage, Map<String, double[]> reperes,
@@ -60,7 +61,9 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
     /** Un projet n'annonce la version 2 que s'il décrit une surface plate, inconnue des programmes 1.5 et plus anciens. */
     private static final int VERSION = 2;
 
+    /** Photo du projet : son fichier, et la moitié de l'image pour une caméra 360°. */
     record Reference(Path fichier, Photo.Partie partie) {
+        /** Même identifiant que {@link Photo#id()}. */
         String id() {
             return Photo.id(fichier, partie);
         }
@@ -97,16 +100,19 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
                 projectionSphere, reglages, tons, recadrer, enregistrement, retouche, couleurs, tampons, gabarit);
     }
 
+    /** Même projet, avec une autre retouche du sol. */
     Projet avec(Retouche autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
                 projectionSphere, reglages, tons, recadrer, enregistrement, autre, couleurs, tampons, gabarit);
     }
 
+    /** Même projet, avec d'autres couleurs. */
     Projet avec(Couleurs autres) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
                 projectionSphere, reglages, tons, recadrer, enregistrement, retouche, autres, tampons, gabarit);
     }
 
+    /** Même projet, avec d'autres réglages d'enregistrement. */
     Projet avec(Enregistrement autre) {
         return new Projet(photos, type, points, ecartes, exclues, positions, masques, objectifs, cadrage, reperes, orientable, projectionPanorama,
                 projectionSphere, reglages, tons, recadrer, autre, retouche, couleurs, tampons, gabarit);
@@ -269,6 +275,7 @@ record Projet(List<Reference> photos, MainView.Type type, List<PointControle> po
             p.setProperty(cle + ".relatif", dossier.normalize().relativize(absolu).toString().replace('\\', '/'));
     }
 
+    /** Lit un projet ; refuse un fichier abîmé ou écrit par une version plus récente. */
     static Projet lire(Path fichier) throws IOException {
         try {
             Properties p = new Properties();

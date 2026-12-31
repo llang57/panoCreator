@@ -22,6 +22,7 @@ final class Report {
 
     /** Correspondance approchée entre deux photos ; null si le point n'est pas visible sur l'autre. */
     interface Passage {
+        /** Position trouvée sur l'autre photo. */
         double[] de(double u, double v);
     }
 

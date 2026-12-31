@@ -35,10 +35,12 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
         return new Retouche(null, Rotation.produit(Rotation.transposee(cadrage.rotation()), VERS_LE_SOL), null);
     }
 
+    /** Vrai si une image retouchée est posée. */
     boolean posee() {
         return fichier != null;
     }
 
+    /** Même endroit du sol, avec une image retouchée. */
     Retouche avec(Path autre, Mat image) {
         return new Retouche(autre, rotation, image);
     }
@@ -53,6 +55,7 @@ record Retouche(Path fichier, double[] rotation, Mat reduite) {
         return new Retouche(fichier, Rotation.produit(ancienVersNouveau, rotation), reduite);
     }
 
+    /** Vrai si les deux posent la même image, ou n'en posent aucune. */
     static boolean memeImage(Retouche a, Retouche b) {
         return (a == null ? null : a.reduite) == (b == null ? null : b.reduite);
     }

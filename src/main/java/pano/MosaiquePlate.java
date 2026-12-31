@@ -41,6 +41,7 @@ final class MosaiquePlate {
      * @param gains    logarithme du gain, [photo][canal BGR]
      */
     record Calage(double[][] versPlan, double erreur, double retenus, double[][] gains) {
+        /** Rangs des photos placées, dans l'ordre. */
         Set<Integer> utilisees() {
             Set<Integer> s = new TreeSet<>();
             for (int i = 0; i < versPlan.length; i++) if (versPlan[i] != null) s.add(i);
@@ -286,6 +287,7 @@ final class MosaiquePlate {
         return Math.hypot(p[0] - q[0], p[1] - q[1]);
     }
 
+    /** Image du point (u, v) par la perspective {@code h}. */
     static double[] appliquer(double[] h, double u, double v) {
         double w = h[6] * u + h[7] * v + h[8];
         return new double[]{(h[0] * u + h[1] * v + h[2]) / w, (h[3] * u + h[4] * v + h[5]) / w};
@@ -299,6 +301,7 @@ final class MosaiquePlate {
         return m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
     }
 
+    /** Matrice 3×3 inverse. */
     static double[] inverse(double[] m) {
         double d = determinant(m);
         return new double[]{(m[4] * m[8] - m[5] * m[7]) / d, (m[2] * m[7] - m[1] * m[8]) / d, (m[1] * m[5] - m[2] * m[4]) / d,
@@ -332,6 +335,7 @@ final class MosaiquePlate {
         return new Toile(echelle, g, h, Math.max(1, (int) ((d - g) * echelle)), Math.max(1, (int) ((b - h) * echelle)));
     }
 
+    /** Largeur et hauteur du résultat, dont le grand côté ne dépasse pas {@code coteMax}. */
     static int[] taille(Calage calage, int[][] tailles, int coteMax) {
         Toile t = toile(calage, tailles, coteMax);
         return new int[]{t.largeur, t.hauteur};

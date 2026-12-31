@@ -24,6 +24,7 @@ record Masque(int largeur, int hauteur, byte[] teintes) {
         return teintes[Math.clamp((int) (y * hauteur), 0, hauteur - 1) * largeur + Math.clamp((int) (x * largeur), 0, largeur - 1)];
     }
 
+    /** Vrai si rien n'est peint. */
     boolean vide() {
         for (byte t : teintes) if (t != RIEN) return false;
         return true;

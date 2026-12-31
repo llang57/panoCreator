@@ -48,6 +48,7 @@ class VueApercu extends VueZoom {
     private final Path zone = new Path(), origine = new Path();
     private List<double[]> tourZone = List.of(), tourOrigine = List.of();
 
+    /** Suit un déplacement de l'image à la souris. */
     interface Glissement {
         /** @param a position de départ dans l'image, de 0 à 1 ; {@code b} : position actuelle */
         void glisser(double[] a, double[] b, Pivot.Geste geste, boolean fini);
@@ -187,6 +188,7 @@ class VueApercu extends VueZoom {
         return new double[]{(sx - x) / (image.get().getWidth() * echelle), (sy - y) / (image.get().getHeight() * echelle)};
     }
 
+    /** Vrai tant que l'image est tenue à la souris. */
     boolean enMouvement() {
         return saisi;
     }
@@ -200,6 +202,7 @@ class VueApercu extends VueZoom {
         requestLayout();
     }
 
+    /** Remplace l'aperçu ; {@code detaillee}, facultative, sert au zoom. */
     void montrer(Image nouvelle, Image detaillee) {
         finesse = nouvelle == null || detaillee == null ? 1 : detaillee.getWidth() / nouvelle.getWidth();
         simulation.setImage(null);
@@ -207,10 +210,12 @@ class VueApercu extends VueZoom {
         image.set(nouvelle);
     }
 
+    /** Aperçu affiché, null s'il n'y en a pas. */
     Image getImage() {
         return image.get();
     }
 
+    /** Aperçu affiché, à suivre. */
     ReadOnlyObjectProperty<Image> imageProperty() {
         return image.getReadOnlyProperty();
     }

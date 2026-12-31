@@ -18,16 +18,20 @@ import java.util.List;
 record Enregistrement(Format format, int qualite, Compression compression, boolean seizeBits, Taille taille, int largeur,
                       Limites limites, boolean informations) {
 
+    /** Garde la date, l'appareil et le lieu des photos. */
     Enregistrement(Format format, int qualite, Compression compression, boolean seizeBits, Taille taille, int largeur, Limites limites) {
         this(format, qualite, compression, seizeBits, taille, largeur, limites, true);
     }
 
+    /** Types de fichier proposés. */
     enum Format {
         JPEG("JPEG : pour partager, imprimer ou publier", "Image JPEG", "jpg", "jpeg"),
         TIFF("TIFF : pour la retouche", "Image TIFF", "tif", "tiff"),
         PNG("PNG : sans perte", "Image PNG", "png");
 
+        /** Nom montré par la fenêtre de choix du fichier. */
         final String nom;
+        /** Extensions reconnues ; la première est ajoutée au nom saisi. */
         final List<String> extensions;
         private final String libelle;
 
@@ -53,6 +57,7 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
     enum Compression {
         AUCUNE("Aucune : rapide, fichier lourd", 1, 0), NORMALE("Normale", 5, 3), FORTE("Forte : plus lente, fichier plus petit", 8, 9);
 
+        /** Valeurs attendues par OpenCV pour chacun des deux formats. */
         final int tiff, png;
         private final String libelle;
 
@@ -68,6 +73,7 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
         }
     }
 
+    /** Tailles proposées. */
     enum Taille {
         REELLE("Taille réelle", 0), GRANDE("Grande : 8192 pixels", 8192), ECRAN("Écran 4K : 3840 pixels", 3840),
         PARTAGE("E-mail ou réseaux sociaux : 1920 pixels", 1920), LIBRE("Autre largeur…", 0);
@@ -92,16 +98,19 @@ record Enregistrement(Format format, int qualite, Compression compression, boole
 
         static final Limites ENTIERES = new Limites(0, 0, 1, 1);
 
+        /** Partie gardée d'une image de {@code l} × {@code h} pixels, d'au moins un pixel. */
         Rect dans(int l, int h) {
             int x = Math.clamp(Math.round(gauche * l), 0, l - 1), y = Math.clamp(Math.round(haut * h), 0, h - 1);
             return new Rect(x, y, Math.clamp(Math.round(droite * l), x + 1, l) - x, Math.clamp(Math.round(bas * h), y + 1, h) - y);
         }
     }
 
+    /** Réglages de départ : meilleure qualité, taille réelle, image entière. */
     static Enregistrement parDefaut(Format format) {
         return new Enregistrement(format, 95, Compression.NORMALE, true, Taille.REELLE, 0, Limites.ENTIERES);
     }
 
+    /** Mêmes réglages, avec d'autres limites. */
     Enregistrement avec(Limites autres) {
         return new Enregistrement(format, qualite, compression, seizeBits, taille, largeur, autres, informations);
     }

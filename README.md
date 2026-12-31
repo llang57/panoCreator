@@ -52,6 +52,7 @@ Le programme parle français ou anglais, selon la langue de l'ordinateur ; les [
 
 Le mode d'emploi illustré s'ouvre dans le programme avec le menu « Aide » ou la touche F1. C'est la page
 [docs/aide.html](docs/aide.html), ou [docs/aide-en.html](docs/aide-en.html) en anglais, à tenir à jour avec l'interface.
+Le [wiki](https://github.com/llang57/panoCreator/wiki) en reprend le contenu, page par page.
 
 1. Déposez vos photos dans la fenêtre, dans n'importe quel ordre, ou cliquez au milieu pour les choisir.
 2. Le type d'image (panorama ou photo 360°) est reconnu, et l'aperçu se calcule tout seul. Les photos non raccordées sont signalées.
@@ -453,6 +454,10 @@ entier pour l'installer ailleurs ; Java n'est pas nécessaire sur l'autre poste.
 ## Code
 
 Les textes de l'interface sont écrits en français dans le code, et traduits par `src/main/resources/pano/anglais.txt`.
+
+`mvn javadoc:javadoc` écrit la documentation détaillée du code dans `target/reports/apidocs`. GitHub la refait à chaque modification
+([Actions](https://github.com/llang57/panoCreator/actions/workflows/documentation.yml), rubrique « Artifacts »), ainsi que le wiki, à partir
+du mode d'emploi et du dossier `wiki`.
 
 | Classe | Rôle |
 |---|---|

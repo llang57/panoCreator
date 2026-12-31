@@ -79,6 +79,7 @@ class Ruban extends ToolBar {
         getStyleClass().add("ruban");
     }
 
+    /** Trait entre deux groupes de boutons. */
     void separer() {
         getItems().add(new Separator());
     }

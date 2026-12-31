@@ -52,6 +52,7 @@ The program speaks English or French, following the language of the computer; th
 
 The illustrated user guide opens in the program with the "Help" menu or the F1 key. It is the page
 [docs/aide-en.html](docs/aide-en.html).
+The [wiki](https://github.com/llang57/panoCreator/wiki/Home-English) has the same content, page by page.
 
 1. Drop your photos into the window, in any order, or click in the middle to choose them.
 2. The type of image (panorama or 360° photo) is recognised, and the preview is computed by itself. Photos that could not be connected are reported.
@@ -453,6 +454,10 @@ to install it elsewhere; Java is not needed on the other computer.
 
 The code, its comments and the commits are in French. The texts of the interface are written in French in the code and
 translated by `src/main/resources/pano/anglais.txt`.
+
+`mvn javadoc:javadoc` writes the detailed code documentation, in French, to `target/reports/apidocs`. GitHub rebuilds it after each change
+([Actions](https://github.com/llang57/panoCreator/actions/workflows/documentation.yml), "Artifacts" section), as well as the wiki, from
+the user guide and the `wiki` folder.
 
 | Class | Role |
 |---|---|

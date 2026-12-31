@@ -48,6 +48,7 @@ record Panorama(List<Niveau> niveaux, Champ champ) {
         });
     }
 
+    /** Couleur au point (x, y), interpolée entre les quatre pixels voisins. Un tour complet se referme sur lui-même. */
     static int lire(Niveau n, double x, double y, boolean complet) {
         int x0 = (int) Math.floor(x), y0 = (int) Math.floor(y);
         int fx = (int) ((x - x0) * 256), fy = (int) ((y - y0) * 256);

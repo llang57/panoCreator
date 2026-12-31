@@ -27,6 +27,7 @@ class Assemblage {
 
     private static final int LARGEUR_APERCU = 4096;
     private static final int COTE_AFFICHE = 2400;
+    /** Ajouté au message quand un masque ne peut pas être suivi partout ; la fenêtre des masques le reprend. */
     static final String RESTE = "Une partie de ce que vous effacez n'est visible sur aucune autre photo : elle reste dans l'image.";
 
     /** Tout ce qu'il faut pour calculer une image, sans dépendre de ce que l'utilisateur change ensuite. */
@@ -47,10 +48,12 @@ class Assemblage {
             return points.stream().filter(p -> ids.contains(p.photoA()) && ids.contains(p.photoB())).toList();
         }
 
+        /** Points ajoutés à la main, avec le rang de leurs photos. */
         List<AlignementSpherique.Manuel> manuels() {
             return enIndices(points());
         }
 
+        /** Points supprimés par l'utilisateur, avec le rang de leurs photos. */
         List<AlignementSpherique.Manuel> ecartes() {
             return enIndices(presents(projet.ecartes()));
         }
@@ -72,6 +75,7 @@ class Assemblage {
             return parIndice;
         }
 
+        /** Placements faits à la main, par rang de photo. */
         Map<Integer, Position> positions() {
             Map<Integer, Position> parIndice = new HashMap<>();
             for (int i = 0; i < photos.size(); i++) {
@@ -81,6 +85,7 @@ class Assemblage {
             return parIndice;
         }
 
+        /** Projection avec le réglage choisi dans le projet, sinon son réglage de départ. */
         MiseAPlat regler(ProjectionSortie type) {
             return new MiseAPlat(type, projet.reglages().getOrDefault(type, type.depart));
         }
@@ -96,6 +101,7 @@ class Assemblage {
      */
     record Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message, Pivot pivot,
                   MosaiquePlate.Calage plat) {
+        /** Sans gabarit à signaler. */
         Apercu(Image image, Image fine, Set<Integer> utilisees, Sphere sphere, double[] cadre, int[] pleine, double etendue, String message, Pivot pivot) {
             this(image, fine, utilisees, sphere, cadre, pleine, etendue, message, pivot, null);
         }
@@ -113,16 +119,19 @@ class Assemblage {
     record Sphere(List<Photo> photos, SphereStitcher.Calage base, SphereStitcher.Calage calage, Cadrage cadrage,
                           MiseAPlat projection, List<PointControle> points, boolean simple, boolean recadrer, Retouche retouche, List<Tampon> tampons) {
 
+        /** Déduit le calage orienté du calage de base et du cadrage. */
         Sphere(List<Photo> photos, SphereStitcher.Calage base, Cadrage cadrage, MiseAPlat projection,
                List<PointControle> points, boolean simple, boolean recadrer, Retouche retouche, List<Tampon> tampons) {
             this(photos, base, cadrage == Cadrage.NEUTRE ? base : SphereStitcher.orienter(base, cadrage.rotation()),
                     cadrage, projection, points, simple, recadrer, retouche, tampons);
         }
 
+        /** Même sphère, dans une autre projection. */
         Sphere avec(MiseAPlat autre) {
             return new Sphere(photos, base, calage, cadrage, autre, points, simple, recadrer, retouche, tampons);
         }
 
+        /** Même sphère, avec d'autres défauts recouverts. */
         Sphere avec(List<Tampon> autres) {
             return new Sphere(photos, base, calage, cadrage, projection, points, simple, recadrer, retouche, autres);
         }
@@ -134,10 +143,12 @@ class Assemblage {
             return pose;
         }
 
+        /** Vrai si une image retouchée du sol est à poser. */
         boolean retouchee() {
             return !simple && retouche != null && retouche.posee();
         }
 
+        /** Image retouchée du sol, en petit pour l'aperçu ; null sans retouche. */
         Mat solReduit() {
             return retouchee() ? retouche.reduite() : null;
         }
@@ -158,6 +169,7 @@ class Assemblage {
         this.assembleur = assembleur;
     }
 
+    /** Calcule l'aperçu d'une demande, en reconnaissant au besoin le type d'image. À appeler hors du fil de l'interface. */
     Apercu calculer(Demande d, Suivi suivi) throws StitchException, IOException {
         CarteGraphique.activer(d.carteGraphique);
         Projet p = d.projet;
@@ -284,6 +296,7 @@ class Assemblage {
                 d.regler(p.projectionSphere()), d.points(), false, false, reancrer(p.retouche(), pivot), reancrer(p.tampons(), pivot)), (m, f) -> suivi.etape(m, 0.8 + 0.2 * f));
     }
 
+    /** Refait l'image d'une sphère déjà calée, après un changement d'orientation, de projection ou de retouche. */
     Apercu rendre(Sphere demandee, Suivi suivi) throws IOException {
         var calage = demandee.calage;
         var rendu = sansRetouche(demandee, suivi);
@@ -332,6 +345,7 @@ class Assemblage {
                 : t(" {0} photos sans raccord sont placées comme dans le projet repris.", n);
     }
 
+    /** Phrase qui résume le résultat : part de la sphère couverte et part que la projection ne montre pas. */
     static String message(Sphere sphere, double couverture, double perte) {
         if (sphere.simple)
             return t("Le panorama est prêt à être enregistré.{0}", (perte < 0.02 ? "" : t(" La projection « {0} » ne montre pas tout : il manque environ {1} % de la vue.", sphere.projection, Math.round(100 * perte))));
@@ -380,6 +394,7 @@ class Assemblage {
         }
     }
 
+    /** Phrase qui nomme les objectifs reconnus. */
     static String optiques(SphereStitcher.Calage calage) {
         List<String> noms = calage.alignement().optiques().stream()
                 .map(o -> t(o.type().libelle) + ", %.0f°".formatted(o.angleDeVue())).distinct().toList();
@@ -393,6 +408,7 @@ class Assemblage {
         return photos.stream().mapToInt(p -> signatures.indexOf(p.optique())).toArray();
     }
 
+    /** Rotation de chaque photo placée, d'après son identifiant. */
     static Map<String, double[]> rotations(List<Photo> photos, SphereStitcher.Calage calage) {
         Map<String, double[]> r = new HashMap<>();
         for (int i : calage.alignement().utilisees()) r.put(photos.get(i).id(), calage.alignement().rotations()[i]);
@@ -409,14 +425,17 @@ class Assemblage {
         return null;
     }
 
+    /** Même orientation à l'écran, quand un nouveau calage a tourné le repère de {@code pivot}. */
     static Cadrage reancrer(Cadrage cadrage, double[] pivot) {
         return cadrage == Cadrage.NEUTRE || pivot == null ? cadrage : cadrage.apres(pivot);
     }
 
+    /** Même endroit du sol, quand un nouveau calage a tourné le repère de {@code pivot}. */
     static Retouche reancrer(Retouche retouche, double[] pivot) {
         return retouche == null || pivot == null ? retouche : retouche.apres(pivot);
     }
 
+    /** Mêmes défauts recouverts, quand un nouveau calage a tourné le repère de {@code pivot}. */
     static List<Tampon> reancrer(List<Tampon> tampons, double[] pivot) {
         return pivot == null ? tampons : tampons.stream().map(t -> t.apres(pivot)).toList();
     }
@@ -429,6 +448,7 @@ class Assemblage {
         return List.copyOf(parOptique.values());
     }
 
+    /** Masques des photos de la sélection, par rang. */
     static Map<Integer, Masque> masques(Map<String, Masque> masques, List<Photo> selection) {
         Map<Integer, Masque> parIndice = new HashMap<>();
         for (int i = 0; i < selection.size(); i++) {
@@ -519,6 +539,7 @@ class Assemblage {
         }
     }
 
+    /** Largeur et hauteur en pleine taille de chaque photo. */
     static int[][] tailles(List<Photo> photos) {
         return photos.stream().map(p -> new int[]{p.largeur(), p.hauteur()}).toArray(int[][]::new);
     }
@@ -595,7 +616,9 @@ class Assemblage {
         DROITE("_r", 0, 0, 1, 0, 1, 0, -1, 0, 0), GAUCHE("_l", 0, 0, -1, 0, 1, 0, 1, 0, 0),
         HAUT("_u", 1, 0, 0, 0, 0, -1, 0, 1, 0), BAS("_d", Retouche.VERS_LE_SOL);
 
+        /** Ajouté au nom de fichier choisi. */
         final String suffixe;
+        /** Rotation du repère de la face vers celui de la sphère. */
         final double[] versSphere;
 
         Face(String suffixe, double... versSphere) {
@@ -662,6 +685,7 @@ class Assemblage {
     record Ouvert(Projet projet, List<Photo> photos, List<String> absentes) {
     }
 
+    /** Ouvre un projet et lit ses photos ; celles qui manquent sont nommées dans le résultat. */
     Ouvert ouvrir(Path fichier, Suivi suivi) throws IOException {
         Projet projet = Projet.lire(fichier);
         List<Photo> lues = new ArrayList<>();
@@ -690,6 +714,7 @@ class Assemblage {
         return new Ouvert(projet, lues, absentes);
     }
 
+    /** Traite un dossier ou un projet sans reprendre les réglages d'un autre. Rend la phrase à afficher. */
     String traiter(Path source, Enregistrement.Format format, boolean carteGraphique, Suivi suivi) throws StitchException, IOException {
         return traiter(source, format, null, false, carteGraphique, suivi);
     }
@@ -750,6 +775,7 @@ class Assemblage {
         };
     }
 
+    /** Noms des photos qui n'ont pas pu être placées, séparés par des virgules. */
     static String nomsEcartes(List<Photo> selection, Set<Integer> utilisees) {
         return IntStream.range(0, selection.size()).filter(i -> !utilisees.contains(i))
                 .mapToObj(i -> selection.get(i).nom())

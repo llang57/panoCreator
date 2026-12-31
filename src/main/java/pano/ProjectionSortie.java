@@ -21,14 +21,18 @@ enum ProjectionSortie {
     TUNNEL("Planète inversée", "Le ciel est au milieu de l'image, le sol l'entoure.",
             "Taille du ciel", false, 15, 90, 41);
 
+    /** Projections proposées pour un panorama. */
     static final List<ProjectionSortie> POUR_PANORAMA = List.of(SPHERIQUE, CYLINDRIQUE, PANINI, PLANE);
+    /** Projections proposées pour une photo sphérique. */
     static final List<ProjectionSortie> POUR_SPHERE = List.of(EQUIRECTANGULAIRE, PLANETE, TUNNEL);
 
+    /** Explication donnée à l'utilisateur. */
     final String description;
     /** Nom du réglage, ou null s'il n'y en a pas. */
     final String reglage;
     /** Réglage en degrés, sinon en pourcentage. */
     private final boolean degres;
+    /** Bornes et valeur de départ du réglage. */
     final double min, max, depart;
     private final String libelle;
 
@@ -51,6 +55,7 @@ enum ProjectionSortie {
         return reglage == null;
     }
 
+    /** Vrai si le réglage est un angle, faux si c'est un pourcentage. */
     boolean enDegres() {
         return degres;
     }

@@ -18,9 +18,11 @@ enum Langue {
 
     /** Relevée avant tout changement par {@link #appliquer}. */
     private static final String ORDINATEUR = Locale.getDefault().getLanguage();
+    /** Traduction anglaise de chaque texte français. */
     static final Map<String, String> TRADUCTIONS = lire();
     private static volatile boolean anglais;
 
+    /** Nom de la langue, montré dans les paramètres. */
     final String libelle;
 
     Langue(String libelle) {
@@ -38,6 +40,7 @@ enum Langue {
         return this == ANGLAIS || this == SYSTEME && !ORDINATEUR.equals("fr");
     }
 
+    /** Vrai si le programme est en anglais. */
     static boolean anglais() {
         return anglais;
     }

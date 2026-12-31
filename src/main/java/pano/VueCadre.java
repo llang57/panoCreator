@@ -13,9 +13,11 @@ import javafx.scene.shape.Rectangle;
 /** Image avec un cadre dont on tire les bords et les coins ; ce qui est dehors est assombri. */
 class VueCadre extends Pane {
 
+    /** Plus petite part de l'image que l'on peut garder. */
     static final double MINIMUM = 0.02;
     private static final double PRISE = 12, MARGE = 8;
 
+    /** Limites réglées par le cadre. */
     final ObjectProperty<Enregistrement.Limites> limites = new SimpleObjectProperty<>(Enregistrement.Limites.ENTIERES);
     private final ImageView image = new ImageView();
     private final Rectangle cadre = new Rectangle();
@@ -26,6 +28,7 @@ class VueCadre extends Pane {
     private double departX, departY;
     private Enregistrement.Limites depart;
 
+    /** Montre l'aperçu, entier dans le cadre. */
     VueCadre(Image apercu) {
         image.setImage(apercu);
         image.setPreserveRatio(true);

@@ -22,6 +22,7 @@ record Couleurs(double luminosite, double contraste, double chaleur, double satu
 
     private static final float ROUGE = 0.299f, VERT = 0.587f, BLEU = 0.114f;
 
+    /** Vrai si les couleurs ne changent pas. */
     boolean neutre() {
         return equals(NEUTRE);
     }
@@ -113,6 +114,7 @@ record Couleurs(double luminosite, double contraste, double chaleur, double satu
         return copie;
     }
 
+    /** Relit quatre réglages, ramenés entre -1 et 1. */
     static Couleurs de(double[] v) {
         double[] b = Arrays.stream(v).map(x -> Math.clamp(x, -1, 1)).toArray();
         return new Couleurs(b[0], b[1], b[2], b[3]);

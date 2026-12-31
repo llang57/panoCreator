@@ -36,6 +36,7 @@ record Prise(String marque, String modele, String objectif, String date, Rationa
     /** Au-delà, les photos ne viennent pas du même endroit : une moyenne n'aurait pas de sens. */
     private static final double ECART_LIEU = 0.01;
 
+    /** Lit ces informations dans une photo ; ce qui manque reste vide. */
     static Prise lire(Path fichier) {
         try {
             Metadata m = ImageMetadataReader.readMetadata(fichier.toFile());

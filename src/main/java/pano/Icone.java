@@ -29,6 +29,7 @@ final class Icone {
         if (fenetre instanceof Stage s && s.getIcons().isEmpty()) s.getIcons().setAll(TAILLES);
     }
 
+    /** Icône affichée dans une fenêtre, à la taille voulue. */
     static ImageView vue(double cote) {
         ImageView vue = new ImageView(TAILLES.getLast());
         vue.setFitWidth(cote);

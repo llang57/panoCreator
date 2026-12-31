@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 /** Boîte « À propos », aussi affichée au démarrage : version, page du projet et logiciels utilisés. */
 final class APropos {
 
+    /** Page du projet sur GitHub. */
     static final String PROJET = "https://github.com/llang57/panoCreator";
 
     private APropos() {
